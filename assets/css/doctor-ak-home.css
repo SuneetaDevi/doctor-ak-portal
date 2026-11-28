@@ -390,8 +390,14 @@
 		linear-gradient( 125deg, #0b3d2e 0%, #10614a 55%, #0f7a66 100% ) !important;
 }
 
+/* With its photo (assets/images/discount_image.jpg): dark behind the copy,
+   and a light tint on the right so the white offer cards still stand out. */
 .dak-home-hero-slide--offers .dak-home-hero-banner-overlay {
-	background: linear-gradient( 100deg, rgba( 7, 33, 26, 0.55 ) 0%, rgba( 7, 33, 26, 0 ) 60% ) !important;
+	background: linear-gradient( 100deg, rgba( 7, 33, 26, 0.9 ) 0%, rgba( 7, 33, 26, 0.74 ) 36%, rgba( 7, 33, 26, 0.3 ) 62%, rgba( 7, 33, 26, 0.18 ) 100% ) !important;
+}
+
+.dak-home-hero-slide--offers .dak-home-hero-banner-img {
+	object-position: 60% 30% !important;
 }
 
 .dak-home-hero-slide--offers .dak-home-hero-accent {
@@ -4505,6 +4511,10 @@ html[data-theme='dark'] .dak-home .dak-home-help-input::placeholder {
 	/* Copy runs the full width on phones — darken evenly, like the other slides. */
 	.dak-home-hero-slide--labs .dak-home-hero-banner-overlay {
 		background: linear-gradient( 180deg, rgba( 6, 30, 45, 0.55 ) 0%, rgba( 6, 30, 45, 0.82 ) 55%, rgba( 6, 30, 45, 0.92 ) 100% ) !important;
+	}
+
+	.dak-home-hero-slide--offers .dak-home-hero-banner-overlay {
+		background: linear-gradient( 180deg, rgba( 7, 33, 26, 0.55 ) 0%, rgba( 7, 33, 26, 0.82 ) 55%, rgba( 7, 33, 26, 0.92 ) 100% ) !important;
 	}
 }
 

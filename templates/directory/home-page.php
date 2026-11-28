@@ -313,8 +313,9 @@ if ( ! empty( $dak_offer_items ) ) {
 		array(
 			'key'       => 'offers',
 			'name'      => __( 'Offers', 'doctor-ak-portal' ),
-			// No photo: a patterned brand background, so the offers stand out.
-			'image'     => '',
+			// Its own photo (assets/images/discount_image.jpg); without one, the
+			// patterned brand background from the CSS shows instead.
+			'image'     => ! empty( $hero_slide_images['offers'] ) ? (string) $hero_slide_images['offers'] : '',
 			'icon'      => $dak_home_icons['tag'],
 			'eyebrow'   => __( 'Offers running now', 'doctor-ak-portal' ),
 			/* translators: %d: biggest discount percentage on offer. */

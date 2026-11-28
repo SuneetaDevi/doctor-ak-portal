@@ -91,6 +91,7 @@ class Home_Page {
 		'video'   => 'assets/images/our_doctors_banner.jpg',
 		'clinics' => 'assets/images/clinic-banner.avif',
 		'labs'    => 'assets/images/lab-tests.jpg',
+		'offers'  => 'assets/images/discount_image.jpg',
 	);
 
 	/**
