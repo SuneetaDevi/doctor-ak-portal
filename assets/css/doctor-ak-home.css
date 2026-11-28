@@ -4491,8 +4491,21 @@ html[data-theme='dark'] .dak-home .dak-home-help-input::placeholder {
 		linear-gradient( 125deg, #0a3550 0%, #0f5a6b 55%, #10735f 100% ) !important;
 }
 
+/* Dark behind the copy so the white text stays readable over the lab photo
+   (assets/images/lab-tests.jpg), clear on the right so the photo shows. */
 .dak-home-hero-slide--labs .dak-home-hero-banner-overlay {
-	background: linear-gradient( 100deg, rgba( 6, 30, 45, 0.5 ) 0%, rgba( 6, 30, 45, 0 ) 60% ) !important;
+	background: linear-gradient( 100deg, rgba( 6, 30, 45, 0.9 ) 0%, rgba( 6, 30, 45, 0.74 ) 36%, rgba( 6, 30, 45, 0.22 ) 62%, rgba( 6, 30, 45, 0 ) 82% ) !important;
+}
+
+.dak-home-hero-slide--labs .dak-home-hero-banner-img {
+	object-position: center 40% !important;
+}
+
+@media ( max-width: 640px ) {
+	/* Copy runs the full width on phones — darken evenly, like the other slides. */
+	.dak-home-hero-slide--labs .dak-home-hero-banner-overlay {
+		background: linear-gradient( 180deg, rgba( 6, 30, 45, 0.55 ) 0%, rgba( 6, 30, 45, 0.82 ) 55%, rgba( 6, 30, 45, 0.92 ) 100% ) !important;
+	}
 }
 
 .dak-home-labs {

@@ -225,6 +225,7 @@ $dak_back_label = ! empty( $back_url ) && ! empty( $back_label ) ? $back_label :
 					</div>
 					<div id="dak-encounter-bill-list"></div>
 					<p class="dak-encounter-bill-total"><?php esc_html_e( 'Total:', 'doctor-ak-portal' ); ?> <strong id="dak-encounter-bill-total">PKR 0</strong></p>
+					<p class="dak-field-hint dak-hidden" id="dak-encounter-bill-locked-hint"><?php esc_html_e( 'This encounter is closed — only an administrator can add or remove charges now.', 'doctor-ak-portal' ); ?></p>
 					<form id="dak-encounter-add-bill-item-form" class="dak-encounter-inline-form">
 						<div class="dak-field">
 							<label for="dak-encounter-bill-service"><?php esc_html_e( 'Service', 'doctor-ak-portal' ); ?></label>
@@ -285,7 +286,7 @@ $dak_back_label = ! empty( $back_url ) && ! empty( $back_label ) ? $back_label :
 						<?php esc_html_e( 'Close encounter', 'doctor-ak-portal' ); ?>
 					</button>
 					<p class="dak-field-hint<?php echo $is_closed ? ' dak-hidden' : ''; ?>" id="dak-encounter-close-hint"><?php esc_html_e( 'Checks the patient out. You can still edit this record afterwards.', 'doctor-ak-portal' ); ?></p>
-					<p class="dak-field-hint<?php echo $is_closed ? '' : ' dak-hidden'; ?>" id="dak-encounter-closed-hint"><?php esc_html_e( 'This encounter is closed and the patient has been checked out — you can still add or edit its Problems, Prescriptions, Bill, and Documents.', 'doctor-ak-portal' ); ?></p>
+					<p class="dak-field-hint<?php echo $is_closed ? '' : ' dak-hidden'; ?>" id="dak-encounter-closed-hint"><?php echo current_user_can( 'manage_options' ) ? esc_html__( 'This encounter is closed and the patient has been checked out — you can still add or edit its Problems, Prescriptions, Bill, and Documents.', 'doctor-ak-portal' ) : esc_html__( 'This encounter is closed and the patient has been checked out — you can still add or edit its Problems, Prescriptions, and Documents. Only an administrator can change the bill now.', 'doctor-ak-portal' ); ?></p>
 				</section>
 			</div>
 		</div>

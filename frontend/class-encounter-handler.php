@@ -500,6 +500,11 @@ class Encounter_Handler {
 
 		$encounter = self::authorized_encounter_from_request();
 
+		// Once the encounter is closed, only an administrator may add charges.
+		if ( ! self::can_edit_bill( $encounter ) ) {
+			wp_send_json_error( array( 'message' => __( 'This encounter is closed. Only an administrator can add charges now.', 'doctor-ak-portal' ) ), 403 );
+		}
+
 		$service_id       = isset( $_POST['service_id'] ) ? absint( wp_unslash( $_POST['service_id'] ) ) : 0;
 		$description      = isset( $_POST['description'] ) ? sanitize_text_field( wp_unslash( $_POST['description'] ) ) : '';
 		$amount           = isset( $_POST['amount'] ) ? (float) wp_unslash( $_POST['amount'] ) : 0;
@@ -516,6 +521,15 @@ class Encounter_Handler {
 
 		if ( '' === $description ) {
 			wp_send_json_error( array( 'message' => __( 'Please describe this charge.', 'doctor-ak-portal' ) ) );
+		}
+
+		// The appointment's OPD Consultation fee is already on this bill
+		// (the booked charge) — charging it again here would bill the
+		// patient twice. Walk-ins have no booked charge, so they still can.
+		// Administrators may add any charge, OPD included (a deliberate
+		// billing correction).
+		if ( ! self::is_administrator() && self::is_opd_charge( $description ) && self::appointment_includes_opd( $encounter ) ) {
+			wp_send_json_error( array( 'message' => __( 'OPD Consultation is already charged with this appointment, so it can’t be added to the bill again.', 'doctor-ak-portal' ) ) );
 		}
 
 		if ( $amount <= 0 ) {
@@ -553,6 +567,11 @@ class Encounter_Handler {
 		}
 
 		$encounter = self::authorized_encounter_from_request();
+
+		// Once the encounter is closed, only an administrator may change its bill.
+		if ( ! self::can_edit_bill( $encounter ) ) {
+			wp_send_json_error( array( 'message' => __( 'This encounter is closed. Only an administrator can remove charges now.', 'doctor-ak-portal' ) ), 403 );
+		}
 
 		$item_id = isset( $_POST['item_id'] ) ? absint( wp_unslash( $_POST['item_id'] ) ) : 0;
 
@@ -867,6 +886,74 @@ class Encounter_Handler {
 	}
 
 	/**
+	 * Whether the current user is a site administrator.
+	 *
+	 * @return bool
+	 */
+	private static function is_administrator() {
+		return current_user_can( 'manage_options' );
+	}
+
+	/**
+	 * Whether the current user may add/remove charges on this encounter's
+	 * bill: anyone who can open the encounter while it's open; once it's
+	 * closed (the patient checked out, the bill posted to billing), only an
+	 * administrator. Problems, prescriptions and documents aren't affected.
+	 *
+	 * @param array $encounter Decoded encounter row.
+	 * @return bool
+	 */
+	private static function can_edit_bill( array $encounter ) {
+		return Encounters::STATUS_CLOSED !== $encounter['status'] || self::is_administrator();
+	}
+
+	/**
+	 * Whether a bill line is the OPD consultation fee: the default "OPD
+	 * Consultation" service, or a typed charge that starts with "OPD"
+	 * ("OPD", "OPD fee", "OPD consultation charges"…) — but not something
+	 * that merely mentions it, like "Lab tests (OPD)".
+	 *
+	 * @param string $description Charge description or service name.
+	 * @return bool
+	 */
+	private static function is_opd_charge( $description ) {
+		return Services::is_default_opd( $description ) || 1 === preg_match( '/^\s*opd\b/i', (string) $description );
+	}
+
+	/**
+	 * Whether this encounter's appointment was booked for OPD Consultation —
+	 * its fee is then already the bill's booked charge. Always false for a
+	 * walk-in (no appointment, nothing charged yet).
+	 *
+	 * @param array $encounter Decoded encounter row.
+	 * @return bool
+	 */
+	private static function appointment_includes_opd( array $encounter ) {
+		if ( Encounters::is_walk_in( $encounter ) ) {
+			return false;
+		}
+
+		$visit = Encounters::visit_data( $encounter );
+
+		foreach ( (array) ( isset( $visit['service_ids'] ) ? $visit['service_ids'] : array() ) as $service_id ) {
+			$service = Services::find( (int) $service_id );
+
+			if ( $service && Services::is_default_opd( $service['name'] ) ) {
+				return true;
+			}
+		}
+
+		// Fallback: the names saved on the booking (a service since renamed or deleted).
+		foreach ( explode( ',', (string) ( isset( $visit['service_name'] ) ? $visit['service_name'] : '' ) ) as $name ) {
+			if ( Services::is_default_opd( $name ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * The full view-model for the encounter detail screen — see
 	 * handle_get_encounter()'s docblock.
 	 *
@@ -880,11 +967,15 @@ class Encounter_Handler {
 		$bill_items = Encounter_Bill_Items::for_encounter( $encounter['id'] );
 		$bill_total = (float) ( isset( $appointment['charge'] ) ? $appointment['charge'] : 0 ) + Encounter_Bill_Items::total_for_encounter( $encounter['id'] );
 
-		$services = array_values(
+		// The doctor's services for the "Add charge" picker — minus OPD
+		// Consultation when the appointment already charged it (except for
+		// administrators, who may add any charge).
+		$opd_charged = ! self::is_administrator() && self::appointment_includes_opd( $encounter );
+		$services    = array_values(
 			array_filter(
 				Services::get_for_doctor( $encounter['doctor_id'], null ),
-				function ( $service ) {
-					return ! empty( $service['active'] );
+				function ( $service ) use ( $opd_charged ) {
+					return ! empty( $service['active'] ) && ! ( $opd_charged && self::is_opd_charge( $service['name'] ) );
 				}
 			)
 		);
@@ -905,6 +996,8 @@ class Encounter_Handler {
 			'prescriptions' => Encounter_Prescriptions::for_encounter( $encounter['id'] ),
 			'bill_items'    => $bill_items,
 			'bill_total'    => $bill_total,
+			// Whether this viewer may add/remove charges (closed → admins only).
+			'can_edit_bill' => self::can_edit_bill( $encounter ),
 			'services'      => $services,
 			'reports'       => Encounter_Reports::for_encounter( $encounter['id'] ),
 			'labs'          => self::lab_view_model( $encounter['id'] ),

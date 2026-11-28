@@ -90,6 +90,7 @@ class Home_Page {
 	const HERO_SLIDE_IMAGE_PATHS = array(
 		'video'   => 'assets/images/our_doctors_banner.jpg',
 		'clinics' => 'assets/images/clinic-banner.avif',
+		'labs'    => 'assets/images/lab-tests.jpg',
 	);
 
 	/**

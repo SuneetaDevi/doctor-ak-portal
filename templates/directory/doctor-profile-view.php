@@ -200,7 +200,8 @@ if ( ! function_exists( 'dak_profile_view_truncate' ) ) {
 				<a href="<?php echo esc_url( $directory_url ); ?>"><?php esc_html_e( 'Doctors', 'doctor-ak-portal' ); ?></a>
 				<?php if ( '' !== $dak_first_specialization ) : ?>
 					<span aria-hidden="true">›</span>
-					<span><?php echo esc_html( $dak_first_specialization ); ?></span>
+					<?php // Opens Find a Doctor filtered to this speciality — same ?specialization= slug the directory's own speciality links use. ?>
+					<a href="<?php echo esc_url( add_query_arg( 'specialization', rawurlencode( sanitize_title( $dak_first_specialization ) ), $directory_url ) ); ?>"><?php echo esc_html( $dak_first_specialization ); ?></a>
 				<?php endif; ?>
 				<span aria-hidden="true">›</span>
 				<span><?php echo esc_html( $dak_display_name ); ?></span>

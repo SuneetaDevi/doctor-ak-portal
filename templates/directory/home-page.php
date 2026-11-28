@@ -352,8 +352,9 @@ if ( '' !== $lab_tests_url ) {
 		array(
 			'key'       => 'labs',
 			'name'      => __( 'Lab tests', 'doctor-ak-portal' ),
-			// No photo: a patterned brand background, like the offers slide.
-			'image'     => '',
+			// Its own photo (assets/images/lab-tests.jpg); without one, the
+			// patterned brand background from the CSS shows instead.
+			'image'     => ! empty( $hero_slide_images['labs'] ) ? (string) $hero_slide_images['labs'] : '',
 			'icon'      => $dak_home_icons['flask'],
 			'eyebrow'   => __( 'Lab tests', 'doctor-ak-portal' ),
 			'title'     => __( 'Lab tests,', 'doctor-ak-portal' ),

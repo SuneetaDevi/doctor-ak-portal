@@ -477,7 +477,11 @@
 		renderPrescriptions( data.prescriptions, true );
 		renderMedicineSuggestions( data.medicines );
 		renderServiceOptions( data.services );
-		renderBillItems( data.bill_items, data.bill_total, true );
+		// The bill is the exception: once closed, only an administrator may
+		// change it (data.can_edit_bill, enforced server-side too).
+		var canEditBill = false !== data.can_edit_bill;
+
+		renderBillItems( data.bill_items, data.bill_total, canEditBill );
 		renderReports( data.reports, true );
 
 		if ( data.labs ) {
@@ -514,6 +518,18 @@
 		}
 
 		toggleFormsVisible( true );
+
+		var billForm = document.getElementById( 'dak-encounter-add-bill-item-form' );
+
+		if ( billForm ) {
+			billForm.classList.toggle( 'dak-hidden', ! canEditBill );
+		}
+
+		var billLockedHint = document.getElementById( 'dak-encounter-bill-locked-hint' );
+
+		if ( billLockedHint ) {
+			billLockedHint.classList.toggle( 'dak-hidden', canEditBill );
+		}
 
 		var closeHint = document.getElementById( 'dak-encounter-close-hint' );
 
