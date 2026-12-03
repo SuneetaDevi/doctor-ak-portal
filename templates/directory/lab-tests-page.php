@@ -3,24 +3,28 @@
  * Template: the public "Book a lab test" page ([lab_tests]).
  *
  * A promotional header, then two steps on one page: pick tests (search,
- * popular chips, one-tap Add), then book — the labs offering all of the
- * picked tests compared by price, lab visit or home collection, a day and a
- * time. doctor-ak-lab-tests-page.js does the picking and comparing from the
- * JSON below; the test list is also rendered here so it works without it.
+ * popular chips, one-tap Add) into the cart, then the cart — the labs
+ * offering everything in it compared by price — and on to checkout (day,
+ * time, lab visit or home collection). doctor-ak-lab-tests-page.js does the
+ * picking and comparing from the JSON below, keeping the cart
+ * (doctor-ak-lab-cart.js) in step; the test list is also rendered here.
  *
  * @package DoctorAKPortal\Templates
  *
  * @var array      $catalog       Lab_Tests_Page::catalog() — { tests, labs }.
  * @var array|null $promo         Lab_Tests_Page::promo(), null when nothing is bookable.
- * @var int[]      $picked        Test IDs to start with (?tests=, e.g. back from logging in).
- * @var string     $viewer        'member' (logged in — anyone can book) | 'guest' (asked to log in).
- * @var string     $page_url      This page's URL.
- * @var string     $login_url     Login page URL.
- * @var array      $days          Bookable days — { value, label, isToday }.
- * @var array      $windows       Time windows, slug => label.
- * @var int        $hour          Current hour (site time).
- * @var string     $saved_address The patient's last home-collection address.
+ * @var int[]      $picked        Test IDs to add to the cart (?tests=, e.g. from a doctor's suggestion).
+ * @var string     $checkout_url  Checkout (/lab-tests/checkout/).
+ * @var array      $package_data  Packages for the cart script: [ { id, name, lab, price, home, tests } ].
  * @var string     $phone         The website's phone number.
+ * @var int        $picked_lab    Lab to preselect (?lab=, from a test or lab page's Book link).
+ * @var array      $categories    Categories with bookable tests: [ { label, count, url } ].
+ * @var array      $test_urls     test_id => the test's own page.
+ * @var array      $labs          Up to six partner labs (Lab_Catalog::labs() + url).
+ * @var int        $labs_total    How many partner labs take bookings.
+ * @var string     $labs_url      All partner labs.
+ * @var array      $packages      Up to six health packages.
+ * @var array      $icons         Lab_Browse::icons().
  */
 
 // Prevent direct file access.
@@ -41,11 +45,10 @@ $dak_icons = array(
 );
 
 $dak_money       = function ( $amount ) {
-	return 'PKR ' . number_format_i18n( (float) $amount );
+	return \DoctorAKPortal\Includes\Lab_Catalog::money( $amount );
 };
-$dak_window_ends = array( 'morning' => 12, 'afternoon' => 16, 'evening' => 20 );
 ?>
-<div class="dak-portal dak-labs-page" data-dak-labs-page data-viewer="<?php echo esc_attr( $viewer ); ?>" data-hour="<?php echo esc_attr( $hour ); ?>" data-page-url="<?php echo esc_url( $page_url ); ?>" data-login-url="<?php echo esc_url( $login_url ); ?>">
+<div class="dak-portal dak-labs-page" data-dak-labs-page>
 
 	<section class="dak-labs-hero" aria-labelledby="dak-labs-title">
 		<div class="dak-labs-hero-copy">
@@ -85,6 +88,15 @@ $dak_window_ends = array( 'morning' => 12, 'afternoon' => 16, 'evening' => 20 );
 		</ol>
 	</section>
 
+	<?php if ( $promo && count( $categories ) > 1 ) : ?>
+		<nav class="dak-labs-catnav" aria-label="<?php esc_attr_e( 'Browse tests by category', 'doctor-ak-portal' ); ?>">
+			<span><?php esc_html_e( 'Browse by category:', 'doctor-ak-portal' ); ?></span>
+			<?php foreach ( $categories as $dak_category ) : ?>
+				<a class="dak-labs-chip" href="<?php echo esc_url( $dak_category['url'] ); ?>"><?php echo esc_html( $dak_category['label'] ); ?></a>
+			<?php endforeach; ?>
+		</nav>
+	<?php endif; ?>
+
 	<?php if ( ! $promo ) : ?>
 		<div class="dak-labs-empty">
 			<h2><?php esc_html_e( 'Online lab test booking is coming soon', 'doctor-ak-portal' ); ?></h2>
@@ -96,7 +108,7 @@ $dak_window_ends = array( 'morning' => 12, 'afternoon' => 16, 'evening' => 20 );
 			<?php endif; ?>
 		</div>
 	<?php else : ?>
-		<script type="application/json" id="dak-labs-data"><?php echo wp_json_encode( array( 'tests' => $catalog['tests'], 'labs' => $catalog['labs'], 'picked' => $picked ) ); ?></script>
+		<script type="application/json" id="dak-labs-data"><?php echo wp_json_encode( array( 'tests' => $catalog['tests'], 'labs' => $catalog['labs'], 'picked' => $picked, 'lab' => $picked_lab, 'packages' => $package_data ) ); ?></script>
 
 		<div class="dak-labs-layout">
 			<section class="dak-labs-card" id="dak-labs-picker" aria-labelledby="dak-labs-pick-title">
@@ -123,7 +135,11 @@ $dak_window_ends = array( 'morning' => 12, 'afternoon' => 16, 'evening' => 20 );
 					<?php foreach ( $catalog['tests'] as $test ) : ?>
 						<li class="dak-labs-test" data-dak-labs-test="<?php echo esc_attr( $test['id'] ); ?>" data-search="<?php echo esc_attr( mb_strtolower( $test['name'] . ' ' . $test['keywords'] . ' ' . $test['sample'] ) ); ?>">
 							<div class="dak-labs-test-main">
-								<strong><?php echo esc_html( $test['name'] ); ?></strong>
+								<?php if ( ! empty( $test_urls[ $test['id'] ] ) ) : ?>
+									<a class="dak-labs-test-link" href="<?php echo esc_url( $test_urls[ $test['id'] ] ); ?>"><?php echo esc_html( $test['name'] ); ?></a>
+								<?php else : ?>
+									<strong><?php echo esc_html( $test['name'] ); ?></strong>
+								<?php endif; ?>
 								<span class="dak-labs-test-meta"><?php echo esc_html( implode( ' · ', array_filter( array( $test['sample'] ? sprintf( /* translators: %s: sample type. */ __( '%s sample', 'doctor-ak-portal' ), $test['sample'] ) : '', $test['report'] ? sprintf( /* translators: %s: e.g. "Same day". */ __( 'Report: %s', 'doctor-ak-portal' ), $test['report'] ) : '' ) ) ) ); ?></span>
 								<?php if ( '' !== $test['prep'] ) : ?>
 									<span class="dak-labs-prep"><?php echo $dak_icons['alert']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php echo esc_html( $test['prep'] ); ?></span>
@@ -146,67 +162,68 @@ $dak_window_ends = array( 'morning' => 12, 'afternoon' => 16, 'evening' => 20 );
 			</section>
 
 			<section class="dak-labs-card dak-labs-book" id="dak-labs-book" aria-labelledby="dak-labs-book-title" data-dak-labs-book hidden>
-				<h2 id="dak-labs-book-title"><span class="dak-labs-num">2</span><?php esc_html_e( 'Book', 'doctor-ak-portal' ); ?></h2>
+				<h2 id="dak-labs-book-title"><span class="dak-labs-num">2</span><?php esc_html_e( 'Your cart', 'doctor-ak-portal' ); ?></h2>
 
-				<div class="dak-alert dak-alert-success" data-dak-labs-success role="status" hidden></div>
+				<ul class="dak-labs-picked" data-dak-labs-picked aria-label="<?php esc_attr_e( 'In your cart', 'doctor-ak-portal' ); ?>"></ul>
 
-				<ul class="dak-labs-picked" data-dak-labs-picked aria-label="<?php esc_attr_e( 'Your tests', 'doctor-ak-portal' ); ?>"></ul>
-
-				<form data-dak-labs-form novalidate>
+				<div class="dak-labs-cartform" data-dak-labs-form>
 					<fieldset class="dak-labs-step">
 						<legend><?php esc_html_e( 'Choose a lab', 'doctor-ak-portal' ); ?></legend>
+						<p class="dak-labs-package-note" data-dak-labs-package-note hidden></p>
 						<div class="dak-labs-choices" data-dak-labs-choices></div>
 					</fieldset>
 
-					<div data-dak-labs-rest>
-						<fieldset class="dak-labs-step">
-							<legend><?php esc_html_e( 'Where', 'doctor-ak-portal' ); ?></legend>
-							<div class="dak-labs-pills">
-								<label class="dak-labs-pill"><input type="radio" name="collection" value="lab" checked><span><?php echo $dak_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'Visit the lab', 'doctor-ak-portal' ); ?></span></label>
-								<label class="dak-labs-pill"><input type="radio" name="collection" value="home"><span><?php echo $dak_icons['home']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'Home sample collection', 'doctor-ak-portal' ); ?></span></label>
-							</div>
-							<div class="dak-field dak-labs-address" data-dak-labs-address hidden>
-								<label for="dak-labs-address"><?php esc_html_e( 'Address for sample collection', 'doctor-ak-portal' ); ?></label>
-								<textarea id="dak-labs-address" name="address" rows="2" autocomplete="street-address" placeholder="<?php esc_attr_e( 'House, street, area, city', 'doctor-ak-portal' ); ?>"><?php echo esc_textarea( $saved_address ); ?></textarea>
-							</div>
-						</fieldset>
-
-						<fieldset class="dak-labs-step">
-							<legend><?php esc_html_e( 'When', 'doctor-ak-portal' ); ?></legend>
-							<div class="dak-labs-pills dak-labs-days">
-								<?php foreach ( $days as $dak_index => $day ) : ?>
-									<label class="dak-labs-pill"><input type="radio" name="date" value="<?php echo esc_attr( $day['value'] ); ?>" data-today="<?php echo $day['isToday'] ? '1' : '0'; ?>"<?php checked( 0, $dak_index ); ?>><span><?php echo esc_html( $day['label'] ); ?></span></label>
-								<?php endforeach; ?>
-							</div>
-							<div class="dak-labs-pills">
-								<?php $dak_index = 0; ?>
-								<?php foreach ( $windows as $dak_slug => $dak_label ) : ?>
-									<label class="dak-labs-pill"><input type="radio" name="time_window" value="<?php echo esc_attr( $dak_slug ); ?>" data-ends="<?php echo esc_attr( $dak_window_ends[ $dak_slug ] ); ?>"<?php checked( 0, $dak_index++ ); ?>><span><?php echo esc_html( $dak_label ); ?></span></label>
-								<?php endforeach; ?>
-							</div>
-						</fieldset>
-					</div>
-
-					<div class="dak-alert dak-alert-error" data-dak-labs-error role="alert" hidden></div>
-
 					<div class="dak-labs-footer">
 						<div class="dak-labs-total">
-							<span><?php esc_html_e( 'Total', 'doctor-ak-portal' ); ?></span>
-							<strong data-dak-labs-total>PKR 0</strong>
-							<span><?php esc_html_e( 'Pay at collection', 'doctor-ak-portal' ); ?></span>
+							<span><?php esc_html_e( 'Subtotal', 'doctor-ak-portal' ); ?></span>
+							<strong data-dak-labs-total>Rs. 0</strong>
+							<span><?php esc_html_e( 'Pick a day and time at checkout · pay at collection', 'doctor-ak-portal' ); ?></span>
 						</div>
-						<?php if ( 'guest' === $viewer ) : ?>
-							<div class="dak-labs-login">
-								<a class="dak-button dak-button-primary" data-dak-labs-login href="<?php echo esc_url( $login_url ); ?>"><?php esc_html_e( 'Log in to book', 'doctor-ak-portal' ); ?></a>
-								<span><?php esc_html_e( 'New here? You can create a free account from the login page — your tests stay picked.', 'doctor-ak-portal' ); ?></span>
-							</div>
-						<?php else : ?>
-							<button type="submit" class="dak-button dak-button-primary" data-dak-labs-submit><?php esc_html_e( 'Book tests', 'doctor-ak-portal' ); ?></button>
-						<?php endif; ?>
+						<a class="dak-button dak-button-primary" data-dak-labs-checkout href="<?php echo esc_url( $checkout_url ); ?>"><?php esc_html_e( 'Checkout', 'doctor-ak-portal' ); ?></a>
 					</div>
-				</form>
+				</div>
 			</section>
 		</div>
+
+		<?php if ( $packages ) : ?>
+			<section class="dak-labs-section" aria-labelledby="dak-labs-packages-title">
+				<h2 id="dak-labs-packages-title"><?php esc_html_e( 'Health packages', 'doctor-ak-portal' ); ?></h2>
+				<?php
+				$dak_packages = $packages;
+				include __DIR__ . '/lab-package-cards.php';
+				?>
+			</section>
+		<?php endif; ?>
+
+		<?php if ( $labs ) : ?>
+			<section class="dak-labs-section" aria-labelledby="dak-labs-partners-title">
+				<div class="dak-labs-section-head">
+					<h2 id="dak-labs-partners-title"><?php esc_html_e( 'Our partner labs', 'doctor-ak-portal' ); ?></h2>
+					<?php if ( '' !== $labs_url ) : ?>
+						<a class="dak-labs-more" href="<?php echo esc_url( $labs_url ); ?>"><?php echo esc_html( sprintf( /* translators: %d: number of labs. */ _n( 'View %d lab', 'View all %d labs', $labs_total, 'doctor-ak-portal' ), $labs_total ) ); ?><?php echo $icons['arrow']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></a>
+					<?php endif; ?>
+				</div>
+				<ul class="dak-labs-labgrid dak-labs-labgrid-compact">
+					<?php foreach ( $labs as $dak_lab ) : ?>
+						<li class="dak-labs-labcard">
+							<a class="dak-labs-labcard-link" href="<?php echo esc_url( $dak_lab['url'] ); ?>">
+								<span class="dak-labs-logo">
+									<?php if ( '' !== $dak_lab['logo_url'] ) : ?>
+										<img src="<?php echo esc_url( $dak_lab['logo_url'] ); ?>" alt="" width="48" height="48" loading="lazy">
+									<?php else : ?>
+										<span><?php echo esc_html( \DoctorAKPortal\Frontend\Lab_Browse::initials( $dak_lab['name'] ) ); ?></span>
+									<?php endif; ?>
+								</span>
+								<span class="dak-labs-labcard-title">
+									<strong><?php echo esc_html( $dak_lab['name'] ); ?></strong>
+									<span><?php echo esc_html( implode( ' · ', array_filter( array( $dak_lab['place'], sprintf( /* translators: %d: number of tests. */ _n( '%d test', '%d tests', $dak_lab['tests'], 'doctor-ak-portal' ), $dak_lab['tests'] ), $dak_lab['max_discount'] > 0 ? sprintf( /* translators: %d: percent. */ __( 'up to %d%% off', 'doctor-ak-portal' ), $dak_lab['max_discount'] ) : '' ) ) ) ); ?></span>
+								</span>
+							</a>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			</section>
+		<?php endif; ?>
 
 		<div class="dak-labs-cart" data-dak-labs-cart hidden>
 			<span class="dak-labs-cart-text" data-dak-labs-cart-text></span>

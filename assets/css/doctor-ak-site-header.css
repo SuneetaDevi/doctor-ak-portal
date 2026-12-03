@@ -1695,3 +1695,300 @@ html body[class*='elementor-kit-'] .elementor {
 		justify-content: center !important;
 	}
 }
+
+/* ------------------------------------------------- Lab-test cart (header) */
+
+/* Shown by doctor-ak-lab-cart.js once the cart has something in it. */
+.dak-site-header-cart {
+	position: relative !important;
+}
+
+.dak-site-header-cart[hidden] {
+	display: none !important;
+}
+
+.dak-site-header .dak-site-header-cart-trigger {
+	position: relative !important;
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 44px !important;
+	height: 44px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: 1.5px solid var( --hdr-border ) !important;
+	border-radius: 10px !important;
+	background: var( --hdr-surface ) !important;
+	color: var( --hdr-primary ) !important;
+	cursor: pointer !important;
+	box-shadow: none !important;
+	transition: background-color 0.15s ease, border-color 0.15s ease !important;
+}
+
+.dak-site-header .dak-site-header-cart-trigger:hover,
+.dak-site-header .dak-site-header-cart-trigger[aria-expanded='true'] {
+	border-color: var( --hdr-primary ) !important;
+	background: var( --hdr-tint ) !important;
+}
+
+.dak-site-header .dak-site-header-cart-trigger:focus-visible {
+	outline: 2px solid var( --hdr-focus, var( --hdr-primary ) ) !important;
+	outline-offset: 2px !important;
+}
+
+.dak-site-header .dak-site-header-cart-trigger svg {
+	width: 22px !important;
+	height: 22px !important;
+}
+
+.dak-site-header .dak-site-header-cart-count {
+	position: absolute !important;
+	top: -7px !important;
+	right: -7px !important;
+	min-width: 20px !important;
+	height: 20px !important;
+	padding: 0 5px !important;
+	border: 2px solid var( --hdr-surface ) !important;
+	border-radius: 999px !important;
+	background: #d92d20 !important;
+	color: #fff !important;
+	font-size: 11px !important;
+	font-weight: 700 !important;
+	line-height: 16px !important;
+	text-align: center !important;
+	box-sizing: border-box !important;
+}
+
+.dak-lab-minicart {
+	width: 340px !important;
+	max-width: calc( 100vw - 32px ) !important;
+	padding: 14px !important;
+	color: var( --hdr-text ) !important;
+}
+
+.dak-lab-minicart-head {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 2px !important;
+	padding: 0 2px 10px !important;
+	border-bottom: 1px solid var( --hdr-border ) !important;
+}
+
+.dak-lab-minicart-head strong {
+	font-size: 0.9375rem !important;
+}
+
+.dak-lab-minicart-head span {
+	color: var( --hdr-muted ) !important;
+	font-size: 0.8125rem !important;
+}
+
+.dak-lab-minicart-body {
+	max-height: 300px !important;
+	overflow-y: auto !important;
+}
+
+.dak-lab-minicart-items {
+	margin: 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+.dak-lab-minicart-items li {
+	display: grid !important;
+	grid-template-columns: minmax( 0, 1fr ) auto auto !important;
+	align-items: center !important;
+	gap: 8px !important;
+	margin: 0 !important;
+	padding: 8px 2px !important;
+	border-bottom: 1px solid var( --hdr-border ) !important;
+	list-style: none !important;
+}
+
+.dak-lab-minicart-items li::before,
+.dak-lab-minicart-items li::marker {
+	content: none !important;
+}
+
+.dak-lab-minicart-name {
+	display: flex !important;
+	flex-direction: column !important;
+	min-width: 0 !important;
+	font-size: 0.875rem !important;
+}
+
+.dak-lab-minicart-name strong {
+	font-weight: 600 !important;
+	overflow-wrap: anywhere !important;
+}
+
+.dak-lab-minicart-name em {
+	color: var( --hdr-muted ) !important;
+	font-size: 0.75rem !important;
+	font-style: normal !important;
+}
+
+.dak-lab-minicart-name em:empty {
+	display: none !important;
+}
+
+.dak-lab-minicart-price {
+	font-size: 0.875rem !important;
+	font-weight: 700 !important;
+	white-space: nowrap !important;
+}
+
+.dak-site-header .dak-lab-minicart-remove {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 28px !important;
+	height: 28px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: 0 !important;
+	border-radius: 50% !important;
+	background: transparent !important;
+	color: var( --hdr-muted ) !important;
+	font-size: 18px !important;
+	line-height: 1 !important;
+	cursor: pointer !important;
+}
+
+.dak-site-header .dak-lab-minicart-remove:hover,
+.dak-site-header .dak-lab-minicart-remove:focus-visible {
+	background: var( --hdr-subtle ) !important;
+	color: #d92d20 !important;
+}
+
+.dak-lab-minicart-note,
+.dak-lab-minicart-problem {
+	margin: 12px 2px !important;
+	color: var( --hdr-muted ) !important;
+	font-size: 0.875rem !important;
+}
+
+.dak-lab-minicart-problem {
+	color: var( --hdr-warn-text, #92400e ) !important;
+}
+
+.dak-lab-minicart-foot {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 8px !important;
+	padding-top: 10px !important;
+}
+
+.dak-lab-minicart-foot[hidden] {
+	display: none !important;
+}
+
+.dak-lab-minicart-total {
+	display: flex !important;
+	justify-content: space-between !important;
+	margin: 0 2px 2px !important;
+	font-size: 0.9375rem !important;
+}
+
+.dak-site-header .dak-lab-minicart-checkout {
+	display: flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	min-height: 44px !important;
+	border-radius: 10px !important;
+	background: var( --hdr-primary ) !important;
+	color: var( --hdr-on-primary ) !important;
+	font-weight: 600 !important;
+	text-decoration: none !important;
+}
+
+.dak-site-header .dak-lab-minicart-checkout:hover {
+	background: var( --hdr-primary-hover ) !important;
+	color: var( --hdr-on-primary ) !important;
+}
+
+.dak-site-header .dak-lab-minicart-more {
+	align-self: center !important;
+	color: var( --hdr-primary ) !important;
+	font-size: 0.875rem !important;
+	font-weight: 600 !important;
+	text-decoration: none !important;
+}
+
+/* "Added to your cart" toast (any page). */
+.dak-lab-toast {
+	position: fixed !important;
+	left: 50% !important;
+	bottom: 20px !important;
+	z-index: 100000 !important;
+	display: flex !important;
+	align-items: center !important;
+	gap: 14px !important;
+	max-width: calc( 100vw - 24px ) !important;
+	padding: 10px 10px 10px 18px !important;
+	border-radius: 999px !important;
+	background: #0b3d2e !important;
+	color: #fff !important;
+	font-family: var( --hdr-font, inherit ) !important;
+	font-size: 0.9375rem !important;
+	box-shadow: 0 12px 32px rgba( 0, 0, 0, 0.25 ) !important;
+	opacity: 0 !important;
+	pointer-events: none !important;
+	transform: translate( -50%, 16px ) !important;
+	transition: opacity 0.2s ease, transform 0.2s ease !important;
+}
+
+.dak-lab-toast.is-shown {
+	opacity: 1 !important;
+	pointer-events: auto !important;
+	transform: translate( -50%, 0 ) !important;
+}
+
+.dak-lab-toast .dak-lab-toast-link {
+	display: inline-flex !important;
+	align-items: center !important;
+	min-height: 38px !important;
+	padding: 0 16px !important;
+	border-radius: 999px !important;
+	background: #7fd3ab !important;
+	color: #0b3d2e !important;
+	font-weight: 700 !important;
+	text-decoration: none !important;
+	white-space: nowrap !important;
+}
+
+.dak-lab-toast .dak-lab-toast-close {
+	width: 32px !important;
+	height: 32px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: 0 !important;
+	border-radius: 50% !important;
+	background: transparent !important;
+	color: #fff !important;
+	font-size: 20px !important;
+	line-height: 1 !important;
+	cursor: pointer !important;
+}
+
+@media ( prefers-reduced-motion: reduce ) {
+	.dak-lab-toast {
+		transition: none !important;
+	}
+}
+
+@media ( max-width: 1023px ) {
+	.dak-site-header-cart {
+		position: static !important;
+	}
+
+	.dak-lab-minicart {
+		top: calc( 100% + 4px ) !important;
+		right: var( --hdr-gutter ) !important;
+	}
+
+	.dak-site-header .dak-site-header-cart-trigger {
+		width: 40px !important;
+		height: 40px !important;
+	}
+}

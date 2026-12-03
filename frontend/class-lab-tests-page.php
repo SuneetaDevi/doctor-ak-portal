@@ -9,12 +9,14 @@
 namespace DoctorAKPortal\Frontend;
 
 use DoctorAKPortal\Includes\Assets;
+use DoctorAKPortal\Includes\Lab_Catalog;
+use DoctorAKPortal\Includes\Lab_Category_Pages;
 use DoctorAKPortal\Includes\Lab_Orders;
+use DoctorAKPortal\Includes\Lab_Pages;
+use DoctorAKPortal\Includes\Lab_Test_Pages;
 use DoctorAKPortal\Includes\Lab_Tests;
 use DoctorAKPortal\Includes\Labs;
-use DoctorAKPortal\Includes\Notification_Center;
 use DoctorAKPortal\Includes\Page_Finder;
-use DoctorAKPortal\Includes\Roles;
 use DoctorAKPortal\Includes\Template_Loader;
 
 // Prevent direct file access.
@@ -25,20 +27,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Class Lab_Tests_Page
  *
- * Anyone can browse the tests partner labs offer, with prices, and pick
- * some; the page then compares the labs for exactly those tests and books
- * one (lab visit or home sample collection, a day and a time). Anyone
- * logged in can book (patients, doctors, staff — like services); a visitor
- * is sent to log in or register and brought back with the same tests still
- * picked. A booking made here is a normal lab order (no doctor or visit
- * behind it), handled by staff in Dashboard → Lab Tests and followed by a
- * patient in their own Lab Tests tab. The page is always linked; until labs
- * have priced tests it says booking is coming soon.
+ * Anyone can browse the tests partner labs offer, with prices, and add
+ * tests or a package to the cart (Lab_Cart, kept in a cookie for visitors
+ * and on the account once logged in). The page compares the labs for
+ * exactly what's in the cart and settles on one; booking itself — where,
+ * when and contact details — happens at /lab-tests/checkout/
+ * (Lab_Checkout), which needs a logged-in account. A booking is a normal
+ * lab order (no doctor or visit behind it), handled by staff in
+ * Dashboard → Lab Tests and followed by the patient in their own Lab Tests
+ * tab. The page is always linked; until labs have priced tests it says
+ * booking is coming soon.
+ *
+ * Also registers the /lab-tests/ rewrite rules for the labs list, checkout
+ * and booking confirmation pages.
  */
 class Lab_Tests_Page {
 
 	const SHORTCODE_TAG = 'lab_tests';
-	const NONCE_ACTION  = 'doctor_ak_public_lab_book';
 
 	/**
 	 * Template loader.
@@ -63,6 +68,66 @@ class Lab_Tests_Page {
 	 */
 	public function register() {
 		add_shortcode( self::SHORTCODE_TAG, array( $this, 'render' ) );
+
+		// /lab-tests/labs/, /lab-tests/checkout/ and
+		// /lab-tests/booking/LT-2026-000123/ — shown by the same page.
+		foreach ( self::rewrite_rules() as $regex => $query ) {
+			add_rewrite_rule( $regex, $query, 'top' );
+		}
+	}
+
+	/**
+	 * The page's own sub-URLs, regex => query.
+	 *
+	 * @return array
+	 */
+	private static function rewrite_rules() {
+		$path = Lab_Browse::landing_path();
+
+		if ( '' === $path ) {
+			return array();
+		}
+
+		$base = preg_quote( $path, '#' );
+		$page = 'index.php?pagename=' . $path . '&' . Lab_Browse::VIEW_QUERY_VAR . '=';
+
+		return array(
+			$base . '/labs/?$'                          => $page . 'labs',
+			$base . '/checkout/?$'                      => $page . 'checkout',
+			$base . '/booking/(LT-[0-9]{4}-[0-9]{6,10})/?$' => $page . 'booking&' . Lab_Checkout::REF_QUERY_VAR . '=$matches[1]',
+		);
+	}
+
+	/**
+	 * Adds the view query var. Hooked to 'query_vars'.
+	 *
+	 * @param string[] $vars Public query vars.
+	 * @return string[]
+	 */
+	public function add_query_var( $vars ) {
+		$vars[] = Lab_Browse::VIEW_QUERY_VAR;
+		$vars[] = Lab_Checkout::REF_QUERY_VAR;
+
+		return $vars;
+	}
+
+	/**
+	 * Self-repair: if WordPress's saved URL rules miss one of the page's rules
+	 * (first run, or the page moved), rebuild them — at most hourly. Hooked
+	 * to 'init' late, after every post type is registered.
+	 *
+	 * @return void
+	 */
+	public function maybe_flush_rules() {
+		$wanted = self::rewrite_rules();
+		$rules  = get_option( 'rewrite_rules' );
+
+		if ( empty( $wanted ) || ! is_array( $rules ) || empty( $rules ) || ! array_diff_key( $wanted, $rules ) || get_transient( 'dak_lab_rules_flushed' ) ) {
+			return;
+		}
+
+		set_transient( 'dak_lab_rules_flushed', 1, HOUR_IN_SECONDS );
+		flush_rewrite_rules( false );
 	}
 
 	/**
@@ -205,39 +270,131 @@ class Lab_Tests_Page {
 	}
 
 	/**
-	 * Enqueues the page's assets — only where the shortcode is used.
+	 * Whether the current request is the [lab_tests] page.
+	 *
+	 * @return bool
+	 */
+	public static function is_current_page() {
+		$post = is_singular() ? get_queried_object() : null;
+
+		return $post instanceof \WP_Post && has_shortcode( $post->post_content, self::SHORTCODE_TAG );
+	}
+
+	/**
+	 * Document / SEO-plugin title for the lab-tests page. The page otherwise
+	 * shows whatever title the SEO plugin inherited (not one about lab tests).
+	 *
+	 * @param string $title Title about to be used.
+	 * @return string
+	 */
+	public function filter_title( $title ) {
+		if ( ! self::is_current_page() ) {
+			return $title;
+		}
+
+		// /labs/, or a test / lab / category shown here before its own page exists.
+		$meta = Lab_Browse::meta();
+		$site = get_bloginfo( 'name' );
+		$page = $meta ? $meta['title'] : __( 'Book Lab Tests Online — Compare Prices, Home Sampling', 'doctor-ak-portal' );
+
+		return '' !== $site ? $page . ' | ' . $site : $page;
+	}
+
+	/**
+	 * Meta / social description for the lab-tests page.
+	 *
+	 * @param string $description Description about to be used.
+	 * @return string
+	 */
+	public function filter_description( $description ) {
+		if ( ! self::is_current_page() ) {
+			return $description;
+		}
+
+		$meta = Lab_Browse::meta();
+
+		if ( $meta ) {
+			return $meta['description'];
+		}
+
+		$cities = Lab_Catalog::cities_label();
+
+		return '' !== $cities
+			/* translators: %s: cities, e.g. "Karachi". */
+			? sprintf( __( 'Book blood tests, health packages and scans with partner labs in %s. Compare prices and discounts, choose home sampling or a lab visit, and get your reports online.', 'doctor-ak-portal' ), $cities )
+			: __( 'Book blood tests, health packages and scans with our partner labs. Compare prices and discounts, choose home sampling or a lab visit, and get your reports online.', 'doctor-ak-portal' );
+	}
+
+	/**
+	 * Canonical URL for /labs/ and the ?lab_test= / ?partner_lab= /
+	 * ?lab_category= fallbacks (otherwise the SEO plugin would point them
+	 * all at the lab-tests page). Hooked to 'wpseo_canonical' and
+	 * 'wpseo_opengraph_url'.
+	 *
+	 * @param string $url Canonical URL about to be used.
+	 * @return string
+	 */
+	public function filter_canonical( $url ) {
+		if ( ! self::is_current_page() ) {
+			return $url;
+		}
+
+		$meta = Lab_Browse::meta();
+
+		return $meta && '' !== $meta['canonical'] ? $meta['canonical'] : $url;
+	}
+
+	/**
+	 * Whether this request shows lab-test content: the lab-tests page
+	 * (any view) or a test / lab / category SEO page.
+	 *
+	 * @return bool
+	 */
+	public static function is_lab_request() {
+		if ( self::is_current_page() ) {
+			return true;
+		}
+
+		foreach ( Lab_Catalog::page_classes() as $class ) {
+			if ( $class::is_entity_page() ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Enqueues the page's assets — only on lab-test pages.
 	 *
 	 * @return void
 	 */
 	public function enqueue_assets() {
-		global $post;
-
-		if ( ! ( $post instanceof \WP_Post ) || ! has_shortcode( $post->post_content, self::SHORTCODE_TAG ) ) {
+		if ( ! self::is_lab_request() ) {
 			return;
 		}
 
 		wp_enqueue_style( 'doctor-ak-portal-auth', DOCTOR_AK_PORTAL_URL . 'assets/css/doctor-ak-auth.css', array(), Assets::version( 'assets/css/doctor-ak-auth.css' ) );
 		wp_enqueue_style( 'doctor-ak-portal-lab-tests', DOCTOR_AK_PORTAL_URL . 'assets/css/doctor-ak-lab-tests.css', array( 'doctor-ak-portal-auth' ), Assets::version( 'assets/css/doctor-ak-lab-tests.css' ) );
-		wp_enqueue_script( 'doctor-ak-portal-lab-tests', DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-lab-tests-page.js', array(), Assets::version( 'assets/js/doctor-ak-lab-tests-page.js' ), true );
+		Lab_Checkout::enqueue_cart_script();
+		wp_enqueue_script( 'doctor-ak-portal-lab-tests', DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-lab-tests-page.js', array( Lab_Checkout::CART_SCRIPT ), Assets::version( 'assets/js/doctor-ak-lab-tests-page.js' ), true );
 
 		wp_localize_script(
 			'doctor-ak-portal-lab-tests',
 			'dakLabsPage',
 			array(
-				'ajaxUrl'      => admin_url( 'admin-ajax.php' ),
-				'nonce'        => wp_create_nonce( self::NONCE_ACTION ),
-				'genericError' => __( 'Something went wrong. Please try again.', 'doctor-ak-portal' ),
-				'labels'       => array(
+				'checkoutUrl' => Lab_Checkout::checkout_url(),
+				'labels'      => array(
 					'add'          => __( 'Add', 'doctor-ak-portal' ),
 					'added'        => __( 'Added', 'doctor-ak-portal' ),
 					/* translators: %d: number of tests. */
 					'tests'        => __( '%d tests', 'doctor-ak-portal' ),
 					'test'         => __( '1 test', 'doctor-ak-portal' ),
+					/* translators: %d: number of items. */
+					'items'        => __( '%d items', 'doctor-ak-portal' ),
+					'item'         => __( '1 item', 'doctor-ak-portal' ),
 					/* translators: %s: price. */
 					'from'         => __( 'from %s', 'doctor-ak-portal' ),
-					/* translators: %d: number of labs. */
-					'labs'         => __( '%d labs', 'doctor-ak-portal' ),
-					'lab'          => __( '1 lab', 'doctor-ak-portal' ),
 					'lowest'       => __( 'Lowest price', 'doctor-ak-portal' ),
 					/* translators: %s: home collection fee. */
 					'homeFee'      => __( 'Home collection +%s', 'doctor-ak-portal' ),
@@ -246,27 +403,76 @@ class Lab_Tests_Page {
 					/* translators: %s: comma-separated test names. */
 					'missing'      => __( 'Doesn’t offer: %s', 'doctor-ak-portal' ),
 					'noLab'        => __( 'No single lab offers all of these tests. Remove one to see labs that do.', 'doctor-ak-portal' ),
-					'booking'      => __( 'Booking…', 'doctor-ak-portal' ),
+					/* translators: %s: lab name. */
+					'packageLab'   => __( 'Your package is with %s, so this booking is too.', 'doctor-ak-portal' ),
+					/* translators: %s: test or package name. */
+					'remove'       => __( 'Remove %s', 'doctor-ak-portal' ),
+					'package'      => __( 'Package', 'doctor-ak-portal' ),
 					'noMatch'      => __( 'No tests match your search.', 'doctor-ak-portal' ),
 				),
 			)
 		);
 	}
-
 	/**
 	 * Renders the page.
 	 *
 	 * @return string
 	 */
 	public function render() {
-		$user    = wp_get_current_user();
+		// A test, lab, category or the all-labs list, rather than the landing page.
+		$browse = Lab_Browse::render( $this->template_loader );
+
+		if ( null !== $browse ) {
+			return $browse;
+		}
+
 		$picked  = isset( $_GET['tests'] ) ? array_map( 'absint', explode( ',', sanitize_text_field( wp_unslash( $_GET['tests'] ) ) ) ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only preselection.
+		$lab_pre = isset( $_GET['lab'] ) ? absint( $_GET['lab'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only preselection.
 
-		// Anyone logged in can book (patients, doctors, staff) — like services.
-		$viewer = $user->ID ? 'member' : 'guest';
+		// Browse links: categories, each test's page, a few labs, packages.
+		$categories = array();
 
-		$page_url  = Page_Finder::url_for_shortcode( self::SHORTCODE_TAG );
-		$login_url = Page_Finder::url_for_shortcode( 'doctor_login' );
+		foreach ( Lab_Catalog::categories() as $category ) {
+			$categories[] = array(
+				'label' => $category['label'],
+				'count' => $category['tests'],
+				'url'   => Lab_Category_Pages::url( $category['slug'] ),
+			);
+		}
+
+		$test_urls = array();
+
+		foreach ( array_keys( Lab_Catalog::tests() ) as $test_id ) {
+			$test_urls[ $test_id ] = Lab_Test_Pages::url( $test_id );
+		}
+
+		$labs = array();
+
+		foreach ( Lab_Catalog::labs() as $lab ) {
+			$lab['url'] = Lab_Pages::url( $lab['id'] );
+			$labs[]     = $lab;
+		}
+
+		usort(
+			$labs,
+			function ( $a, $b ) {
+				return $b['tests'] - $a['tests'];
+			}
+		);
+
+		// Packages for the cart (its script prices a package in the cart).
+		$package_data = array();
+
+		foreach ( Lab_Catalog::packages() as $package ) {
+			$package_data[] = array(
+				'id'    => $package['id'],
+				'name'  => $package['name'],
+				'lab'   => $package['lab_id'],
+				'price' => $package['price'],
+				'home'  => $package['home_sampling'],
+				'tests' => $package['test_ids'],
+			);
+		}
 
 		return $this->template_loader->get_template(
 			'directory/lab-tests-page.php',
@@ -274,77 +480,17 @@ class Lab_Tests_Page {
 				'catalog'       => self::catalog(),
 				'promo'         => self::promo(),
 				'picked'        => array_values( array_filter( $picked ) ),
-				'viewer'        => $viewer,
-				'page_url'      => $page_url,
-				'login_url'     => $login_url,
-				'days'          => Patient_Lab_Handler::booking_days(),
-				'windows'       => Lab_Orders::time_windows(),
-				'hour'          => (int) current_time( 'G' ),
-				'saved_address' => $user->ID ? (string) get_user_meta( $user->ID, Lab_Orders::ADDRESS_META_KEY, true ) : '',
+				'checkout_url'  => Lab_Checkout::checkout_url(),
+				'package_data'  => $package_data,
 				'phone'         => \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone'],
-			)
-		);
-	}
-
-	/**
-	 * AJAX (logged-in): a patient books the tests they picked.
-	 *
-	 * @return void
-	 */
-	public function handle_book() {
-		if ( ! check_ajax_referer( self::NONCE_ACTION, 'nonce', false ) ) {
-			wp_send_json_error( array( 'message' => __( 'Your session has expired. Please refresh the page and try again.', 'doctor-ak-portal' ) ), 403 );
-		}
-
-		$user = wp_get_current_user();
-
-		if ( ! $user->ID ) {
-			wp_send_json_error( array( 'message' => __( 'Please log in to book.', 'doctor-ak-portal' ) ), 403 );
-		}
-
-		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified above.
-		$test_ids = isset( $_POST['tests'] ) ? array_map( 'absint', explode( ',', sanitize_text_field( wp_unslash( $_POST['tests'] ) ) ) ) : array();
-		$order_id = Lab_Orders::create_for_patient( $user->ID, $test_ids );
-
-		if ( is_wp_error( $order_id ) ) {
-			wp_send_json_error( array( 'message' => $order_id->get_error_message() ) );
-		}
-
-		$result = Lab_Orders::book(
-			$order_id,
-			$user->ID,
-			array(
-				'lab_id'      => isset( $_POST['lab_id'] ) ? absint( wp_unslash( $_POST['lab_id'] ) ) : 0,
-				'collection'  => isset( $_POST['collection'] ) ? sanitize_key( wp_unslash( $_POST['collection'] ) ) : 'lab',
-				'date'        => isset( $_POST['date'] ) ? sanitize_text_field( wp_unslash( $_POST['date'] ) ) : '',
-				'time_window' => isset( $_POST['time_window'] ) ? sanitize_key( wp_unslash( $_POST['time_window'] ) ) : '',
-				'address'     => isset( $_POST['address'] ) ? sanitize_textarea_field( wp_unslash( $_POST['address'] ) ) : '',
-			)
-		);
-		// phpcs:enable
-
-		if ( is_wp_error( $result ) ) {
-			Lab_Orders::delete( $order_id );
-			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
-		}
-
-		Notification_Center::notify_lab_event( Lab_Orders::find( $order_id ), 'booked' );
-
-		// Patients follow it in their portal's Lab Tests tab; staff see it in
-		// Dashboard → Lab Tests; anyone else stays here with a confirmation.
-		$redirect = '';
-
-		if ( in_array( Roles::PATIENT_ROLE, (array) $user->roles, true ) ) {
-			$dashboard = Page_Finder::url_for_shortcode( 'patient_dashboard' );
-			$redirect  = $dashboard ? add_query_arg( 'tab', 'lab-tests', $dashboard ) : '';
-		} elseif ( Admin_Labs::can_manage() ) {
-			$redirect = Admin_Labs::section_url();
-		}
-
-		wp_send_json_success(
-			array(
-				'redirect' => $redirect,
-				'message'  => __( 'Booked! We’ll see you then — pay at collection.', 'doctor-ak-portal' ),
+				'picked_lab'    => $lab_pre,
+				'categories'    => $categories,
+				'test_urls'     => $test_urls,
+				'labs'          => array_slice( $labs, 0, 6 ),
+				'labs_total'    => count( $labs ),
+				'labs_url'      => Lab_Browse::labs_url(),
+				'packages'      => array_slice( Lab_Browse::packages_for_view(), 0, 6 ),
+				'icons'         => Lab_Browse::icons(),
 			)
 		);
 	}

@@ -56,6 +56,9 @@ abstract class Seo_Pages {
 			Doctor_Pages::class,
 			Service_Pages::class,
 			Clinic_Pages::class,
+			Lab_Test_Pages::class,
+			Lab_Pages::class,
+			Lab_Category_Pages::class,
 		);
 	}
 
@@ -165,6 +168,16 @@ abstract class Seo_Pages {
 		return in_array( (string) $key, array_map( 'strval', static::public_keys() ), true );
 	}
 
+	/**
+	 * wp-admin menu: true for its own top-level menu, or a parent menu's
+	 * slug (e.g. 'edit.php?post_type=…') to sit under it.
+	 *
+	 * @return bool|string
+	 */
+	protected static function show_in_menu() {
+		return true;
+	}
+
 	/* ---------------------------------------------------------------------
 	 * Names derived from NAME (kept identical to the first, doctor-only
 	 * release so its settings carry over)
@@ -243,7 +256,7 @@ abstract class Seo_Pages {
 				'publicly_queryable'  => true,
 				'exclude_from_search' => false,
 				'show_ui'             => true,
-				'show_in_menu'        => true,
+				'show_in_menu'        => static::show_in_menu(),
 				'menu_position'       => static::MENU_POSITION,
 				'menu_icon'           => static::MENU_ICON,
 				'show_in_nav_menus'   => false,

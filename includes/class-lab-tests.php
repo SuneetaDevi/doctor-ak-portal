@@ -19,6 +19,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * partner lab — each lab sets its own price for the tests it offers (see
  * Labs::set_prices()). A test is never deleted once it might be on an order
  * (orders snapshot its name anyway); it's switched off instead.
+ *
+ * `keywords` holds the test's other names ("Also known as": CBC, Blood CP,
+ * blood count…) — the public search matches them as well as the name.
+ * `category` is a Lab_Test_Categories slug, `test_type` pathology or
+ * radiology, and `slug` the test's public URL (/lab-tests/test/{slug}/).
  */
 class Lab_Tests {
 
@@ -47,11 +52,24 @@ class Lab_Tests {
 	 */
 	public static function sample_types() {
 		return array(
-			'blood' => __( 'Blood', 'doctor-ak-portal' ),
-			'urine' => __( 'Urine', 'doctor-ak-portal' ),
-			'stool' => __( 'Stool', 'doctor-ak-portal' ),
-			'swab'  => __( 'Swab', 'doctor-ak-portal' ),
-			'other' => __( 'Other', 'doctor-ak-portal' ),
+			'blood'   => __( 'Blood', 'doctor-ak-portal' ),
+			'urine'   => __( 'Urine', 'doctor-ak-portal' ),
+			'stool'   => __( 'Stool', 'doctor-ak-portal' ),
+			'swab'    => __( 'Swab', 'doctor-ak-portal' ),
+			'imaging' => __( 'Imaging (no sample)', 'doctor-ak-portal' ),
+			'other'   => __( 'Other', 'doctor-ak-portal' ),
+		);
+	}
+
+	/**
+	 * Test types, slug => label.
+	 *
+	 * @return array
+	 */
+	public static function types() {
+		return array(
+			'pathology' => __( 'Pathology', 'doctor-ak-portal' ),
+			'radiology' => __( 'Radiology', 'doctor-ak-portal' ),
 		);
 	}
 
@@ -69,13 +87,18 @@ class Lab_Tests {
 		}
 
 		$sample_type = isset( $posted['sample_type'] ) ? sanitize_key( wp_unslash( $posted['sample_type'] ) ) : 'blood';
+		$type        = isset( $posted['test_type'] ) ? sanitize_key( wp_unslash( $posted['test_type'] ) ) : 'pathology';
+		$category    = isset( $posted['category'] ) ? sanitize_key( wp_unslash( $posted['category'] ) ) : '';
 
 		return array(
 			'name'        => mb_substr( $name, 0, 191 ),
+			'category'    => array_key_exists( $category, Lab_Test_Categories::all() ) ? $category : '',
+			'test_type'   => array_key_exists( $type, self::types() ) ? $type : 'pathology',
 			'sample_type' => array_key_exists( $sample_type, self::sample_types() ) ? $sample_type : 'other',
 			'preparation' => isset( $posted['preparation'] ) ? mb_substr( sanitize_text_field( wp_unslash( $posted['preparation'] ) ), 0, 255 ) : '',
 			'report_time' => isset( $posted['report_time'] ) ? mb_substr( sanitize_text_field( wp_unslash( $posted['report_time'] ) ), 0, 100 ) : '',
-			'keywords'    => isset( $posted['keywords'] ) ? mb_substr( sanitize_text_field( wp_unslash( $posted['keywords'] ) ), 0, 255 ) : '',
+			'keywords'    => isset( $posted['keywords'] ) ? mb_substr( implode( ', ', Labs::split_list( wp_unslash( $posted['keywords'] ) ) ), 0, 255 ) : '',
+			'description' => isset( $posted['description'] ) ? sanitize_textarea_field( wp_unslash( $posted['description'] ) ) : '',
 			'active'      => empty( $posted['active'] ) ? 0 : 1,
 		);
 	}
@@ -95,13 +118,17 @@ class Lab_Tests {
 
 		$now = current_time( 'mysql' );
 
+		if ( empty( $fields['slug'] ) ) {
+			$fields['slug'] = self::unique_slug( $fields['name'] );
+		}
+
 		$wpdb->insert( self::table_name(), array_merge( $fields, array( 'created_at' => $now, 'updated_at' => $now ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 
 		return (int) $wpdb->insert_id;
 	}
 
 	/**
-	 * Updates a test.
+	 * Updates a test. Its slug (URL) is kept unless one is passed.
 	 *
 	 * @param int   $id     Test ID.
 	 * @param array $fields Sanitized fields.
@@ -135,6 +162,43 @@ class Lab_Tests {
 	}
 
 	/**
+	 * A URL slug for a test name, unique among tests.
+	 *
+	 * @param string $name       Test name.
+	 * @param int    $exclude_id Test that may keep it.
+	 * @return string
+	 */
+	public static function unique_slug( $name, $exclude_id = 0 ) {
+		global $wpdb;
+
+		$base = sanitize_title( $name );
+		$base = '' !== $base ? $base : 'test';
+		$slug = $base;
+		$n    = 2;
+
+		while ( $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM ' . self::table_name() . ' WHERE slug = %s AND id <> %d LIMIT 1', $slug, (int) $exclude_id ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+			$slug = $base . '-' . $n++;
+		}
+
+		return $slug;
+	}
+
+	/**
+	 * Gives every test without a slug one (tests made before slugs existed).
+	 *
+	 * @return void
+	 */
+	public static function backfill_slugs() {
+		global $wpdb;
+
+		$rows = $wpdb->get_results( 'SELECT id, name FROM ' . self::table_name() . " WHERE slug = ''", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+
+		foreach ( (array) $rows as $row ) {
+			$wpdb->update( self::table_name(), array( 'slug' => self::unique_slug( $row['name'], $row['id'] ) ), array( 'id' => (int) $row['id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+	}
+
+	/**
 	 * One test.
 	 *
 	 * @param int $id Test ID.
@@ -144,6 +208,20 @@ class Lab_Tests {
 		global $wpdb;
 
 		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::table_name() . ' WHERE id = %d', (int) $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+
+		return $row ? self::decode( $row ) : null;
+	}
+
+	/**
+	 * One test by its URL slug.
+	 *
+	 * @param string $slug Slug.
+	 * @return array|null
+	 */
+	public static function find_by_slug( $slug ) {
+		global $wpdb;
+
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::table_name() . ' WHERE slug = %s', sanitize_title( $slug ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 
 		return $row ? self::decode( $row ) : null;
 	}
@@ -190,23 +268,44 @@ class Lab_Tests {
 	}
 
 	/**
+	 * A test's other names as a list.
+	 *
+	 * @param array $test Decoded test.
+	 * @return string[]
+	 */
+	public static function aliases( array $test ) {
+		return Labs::split_list( $test['keywords'] );
+	}
+
+	/**
 	 * Casts a raw row.
 	 *
 	 * @param array $row Raw row.
 	 * @return array
 	 */
 	private static function decode( array $row ) {
-		$types = self::sample_types();
+		$samples    = self::sample_types();
+		$types      = self::types();
+		$categories = Lab_Test_Categories::all();
+		$category   = isset( $row['category'] ) ? (string) $row['category'] : '';
+		$type       = isset( $row['test_type'] ) && '' !== $row['test_type'] ? (string) $row['test_type'] : 'pathology';
 
 		return array(
 			'id'                => (int) $row['id'],
 			'name'              => (string) $row['name'],
+			'slug'              => isset( $row['slug'] ) ? (string) $row['slug'] : '',
+			'category'          => $category,
+			'category_label'    => isset( $categories[ $category ] ) ? $categories[ $category ] : '',
+			'test_type'         => $type,
+			'test_type_label'   => isset( $types[ $type ] ) ? $types[ $type ] : '',
 			'sample_type'       => (string) $row['sample_type'],
-			'sample_type_label' => isset( $types[ $row['sample_type'] ] ) ? $types[ $row['sample_type'] ] : '',
+			'sample_type_label' => isset( $samples[ $row['sample_type'] ] ) ? $samples[ $row['sample_type'] ] : '',
 			'preparation'       => (string) $row['preparation'],
 			'report_time'       => (string) $row['report_time'],
 			'keywords'          => (string) $row['keywords'],
+			'description'       => isset( $row['description'] ) ? (string) $row['description'] : '',
 			'active'            => ! empty( $row['active'] ),
+			'is_demo'           => ! empty( $row['is_demo'] ),
 		);
 	}
 }

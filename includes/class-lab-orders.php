@@ -712,6 +712,12 @@ class Lab_Orders {
 			'booked_at'         => $row['booked_at'] ? (string) $row['booked_at'] : '',
 			'collected_at'      => $row['collected_at'] ? (string) $row['collected_at'] : '',
 			'ready_at'          => $row['ready_at'] ? (string) $row['ready_at'] : '',
+			'booking_ref'       => isset( $row['booking_ref'] ) ? (string) $row['booking_ref'] : '',
+			'source'            => isset( $row['source'] ) ? (string) $row['source'] : '',
+			'phone'             => isset( $row['phone'] ) ? (string) $row['phone'] : '',
+			'package_id'        => isset( $row['package_id'] ) ? (int) $row['package_id'] : 0,
+			'package_name'      => isset( $row['package_name'] ) ? (string) $row['package_name'] : '',
+			'package_price'     => isset( $row['package_price'] ) ? (float) $row['package_price'] : 0.0,
 			'created_at'        => (string) $row['created_at'],
 			'items'             => self::items( (int) $row['id'] ),
 		);

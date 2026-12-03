@@ -27,6 +27,7 @@
  * @var string   $services_url       [services_directory] page URL, or ''.
  * @var string   $videos_url         The Videos page ([videos_gallery]), or the home page's videos section if that page is missing.
  * @var string   $clinics_url        [clinics_directory] page URL, or ''. Reads ?q= (name/address search) and ?city=.
+ * @var string   $lab_cart_url       Lab-test checkout URL — the cart button and mini cart show when it's set and the cart isn't empty.
  * @var string   $lab_tests_url      [lab_tests] "Book a lab test" page URL (always linked, like Services), or '' if the page is missing.
  * @var string   $blogs_url          [blogs_directory] page URL, or ''.
  * @var string   $booking_url        [book_appointment] page URL, or ''.
@@ -110,6 +111,7 @@ $dak_header_icons = array(
 	'menu'     => $dak_icon( '<path d="M3 5.5h14M3 10h14M3 14.5h14"/>' ),
 	'calendar' => $dak_icon( '<rect x="2.5" y="4" width="15" height="13" rx="1.5"/><path d="M2.5 8h15"/><path d="M6 2.5v3M14 2.5v3"/>' ),
 	'tag'      => $dak_icon( '<path d="M10 2.5l6.5 6.5-7.5 7.5-6.5-6.5V3.5z"/><circle cx="6.5" cy="6.5" r="1.2"/>' ),
+	'cart'     => $dak_icon( '<path d="M2.5 3.5h2l1.8 9h9l1.7-6.5H5.4"/><circle cx="7.5" cy="16" r="1.2"/><circle cx="14" cy="16" r="1.2"/>' ),
 	'flask'    => $dak_icon( '<path d="M8 2.5h4M8.4 2.5v4.6L4.3 14a1.6 1.6 0 0 0 1.4 2.5h8.6a1.6 1.6 0 0 0 1.4-2.5l-4.1-6.9V2.5"/><path d="M6.2 12.3h7.6"/>' ),
 	'pill'     => $dak_icon( '<rect x="2.8" y="7.2" width="14.4" height="7.6" rx="3.8" transform="rotate(-45 10 10)"/><path d="M8.3 11.7l3.4-3.4"/>' ),
 	'scalpel'  => $dak_icon( '<path d="M16.2 3.8L8.5 11.5a2 2 0 0 0-.5.9L7.2 15l2.6-.8a2 2 0 0 0 .9-.5l7.7-7.7a1.4 1.4 0 0 0-2.2-2.2z"/><path d="M3.5 16.5l3-3"/>' ),
@@ -688,6 +690,29 @@ $dak_nav_strings = array(
 		<div class="dak-site-header-actions">
 			<?php if ( $doctor_join_url ) : ?>
 				<a class="dak-site-header-join" href="<?php echo esc_url( $doctor_join_url ); ?>"><?php esc_html_e( 'Join as Doctor', 'doctor-ak-portal' ); ?></a>
+			<?php endif; ?>
+			<?php if ( ! empty( $lab_cart_url ) ) : ?>
+				<?php // The cart's count comes from doctor-ak-lab-cart.js (pages may be cached), so it starts hidden. ?>
+				<div class="dak-site-header-cart" data-dak-nav-item="cart" data-dak-lab-cart hidden>
+					<button type="button" class="dak-site-header-cart-trigger" id="dak-nav-trigger-cart" aria-expanded="false" aria-controls="dak-nav-panel-cart" data-dak-lab-cart-trigger aria-label="<?php esc_attr_e( 'Lab test cart', 'doctor-ak-portal' ); ?>">
+						<?php echo $dak_header_icons['cart']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?>
+						<span class="dak-site-header-cart-count" data-dak-lab-cart-count aria-hidden="true">0</span>
+					</button>
+					<div class="dak-nav-dropdown dak-lab-minicart" id="dak-nav-panel-cart" hidden>
+						<div class="dak-lab-minicart-head">
+							<strong><?php esc_html_e( 'Your lab tests', 'doctor-ak-portal' ); ?></strong>
+							<span data-dak-lab-minicart-lab></span>
+						</div>
+						<div class="dak-lab-minicart-body" data-dak-lab-minicart-body aria-live="polite"></div>
+						<div class="dak-lab-minicart-foot" data-dak-lab-minicart-foot>
+							<p class="dak-lab-minicart-total"><span><?php esc_html_e( 'Subtotal', 'doctor-ak-portal' ); ?></span><strong data-dak-lab-minicart-total></strong></p>
+							<a class="dak-lab-minicart-checkout" href="<?php echo esc_url( $lab_cart_url ); ?>"><?php esc_html_e( 'Checkout', 'doctor-ak-portal' ); ?></a>
+							<?php if ( ! empty( $lab_tests_url ) ) : ?>
+								<a class="dak-lab-minicart-more" href="<?php echo esc_url( $lab_tests_url ); ?>"><?php esc_html_e( 'Add more tests', 'doctor-ak-portal' ); ?></a>
+							<?php endif; ?>
+						</div>
+					</div>
+				</div>
 			<?php endif; ?>
 			<div class="dak-site-header-book" data-dak-nav-item="book">
 				<button type="button" class="dak-site-header-cta" id="dak-nav-trigger-book" aria-expanded="false" aria-controls="dak-nav-panel-book">

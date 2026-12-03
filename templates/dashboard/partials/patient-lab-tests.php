@@ -95,6 +95,13 @@ $dak_phone       = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()[
 							)
 						);
 						?>
+						<?php if ( '' !== $order['booking_ref'] ) : ?>
+							<?php $dak_booking_url = \DoctorAKPortal\Frontend\Lab_Checkout::booking_url( $order['booking_ref'] ); ?>
+							· <?php if ( '' !== $dak_booking_url ) : ?><a href="<?php echo esc_url( $dak_booking_url ); ?>"><?php echo esc_html( $order['booking_ref'] ); ?></a><?php else : ?><?php echo esc_html( $order['booking_ref'] ); ?><?php endif; ?>
+						<?php endif; ?>
+						<?php if ( '' !== $order['package_name'] ) : ?>
+							<br><?php echo esc_html( sprintf( /* translators: %s: package name. */ __( 'Package: %s', 'doctor-ak-portal' ), $order['package_name'] ) ); ?>
+						<?php endif; ?>
 					</p>
 				</div>
 				<span class="dak-status-pill <?php echo esc_attr( isset( $dak_status_pill[ $order['status'] ] ) ? $dak_status_pill[ $order['status'] ] : 'dak-status-pill-is-neutral' ); ?>"><?php echo esc_html( $order['status_label'] ); ?></span>

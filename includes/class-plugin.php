@@ -371,6 +371,12 @@ class Plugin {
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::UPLOAD_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_upload_results' );
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::LAB_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_save_lab' );
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::TEST_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_save_test' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::PACKAGE_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_save_package' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::CATEGORIES_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_save_categories' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::CSV_EXPORT_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_prices_export' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::CSV_UPLOAD_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_prices_upload' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::CSV_APPLY_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_prices_apply' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::DEMO_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_demo' );
 
 		// Self-healing: installs that were activated before this cron event
 		// existed only get it scheduled on Activator::activate(), which
@@ -554,11 +560,34 @@ class Plugin {
 		// reviewed mappings and the approved notice are in place and it's
 		// switched on — see Symptom_Mappings) and the "Symptom mappings"
 		// screen's endpoint (logged-in staff only; no nopriv action).
-		// Public "Book a lab test" page ([lab_tests]); booking needs a patient login.
+		// Public "Book a lab test" page ([lab_tests]) and its test / lab / category views.
 		$lab_tests_page = new \DoctorAKPortal\Frontend\Lab_Tests_Page( new Template_Loader() );
 		$this->loader->add_action( 'init', $lab_tests_page, 'register' );
 		$this->loader->add_action( 'wp_enqueue_scripts', $lab_tests_page, 'enqueue_assets' );
-		$this->loader->add_action( 'wp_ajax_doctor_ak_public_lab_book', $lab_tests_page, 'handle_book' );
+		$this->loader->add_filter( 'query_vars', $lab_tests_page, 'add_query_var' );
+		$this->loader->add_action( 'init', $lab_tests_page, 'maybe_flush_rules', 100 );
+		$this->loader->add_filter( 'wpseo_canonical', $lab_tests_page, 'filter_canonical', 99 );
+		$this->loader->add_filter( 'wpseo_opengraph_url', $lab_tests_page, 'filter_canonical', 99 );
+		foreach ( array( 'pre_get_document_title', 'wpseo_title', 'wpseo_opengraph_title', 'wpseo_twitter_title' ) as $lab_title_hook ) {
+			$this->loader->add_filter( $lab_title_hook, $lab_tests_page, 'filter_title', 99 );
+		}
+		foreach ( array( 'wpseo_metadesc', 'wpseo_opengraph_desc', 'wpseo_twitter_description' ) as $lab_desc_hook ) {
+			$this->loader->add_filter( $lab_desc_hook, $lab_tests_page, 'filter_description', 99 );
+		}
+
+		// Lab-test cart and checkout: the cart is a cookie of IDs (kept on the
+		// account too, and carried through logging in); checkout and the
+		// booking confirmation are private, uncached, unindexed views of the
+		// same page. The mini cart's summary is read-only, so guests get it too.
+		$lab_checkout = new \DoctorAKPortal\Frontend\Lab_Checkout();
+		$this->loader->add_action( 'template_redirect', $lab_checkout, 'handle_request', 5 );
+		$this->loader->add_filter( 'wp_robots', $lab_checkout, 'filter_robots', 99 );
+		$this->loader->add_filter( 'wpseo_robots', $lab_checkout, 'filter_yoast_robots', 99 );
+		$this->loader->add_action( 'wp_ajax_doctor_ak_lab_cart', $lab_checkout, 'ajax_summary' );
+		$this->loader->add_action( 'wp_ajax_nopriv_doctor_ak_lab_cart', $lab_checkout, 'ajax_summary' );
+		$this->loader->add_action( 'wp_login', 'DoctorAKPortal\Includes\Lab_Cart', 'on_login', 10, 2 );
+		$this->loader->add_action( 'wp_logout', 'DoctorAKPortal\Includes\Lab_Cart', 'on_logout' );
+		$this->loader->add_action( 'init', 'DoctorAKPortal\Includes\Lab_Cart', 'sync_account', 20 );
 
 		$symptom_checker = new Symptom_Checker( new Template_Loader() );
 		$this->loader->add_action( 'init', $symptom_checker, 'register' );

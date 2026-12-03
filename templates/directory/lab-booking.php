@@ -1,0 +1,165 @@
+<?php
+/**
+ * Template: a lab-test booking's confirmation (/lab-tests/booking/LT-…/).
+ *
+ * Only for the account that booked (and lab staff); anyone else is asked to
+ * log in or told the booking can't be found — the page never says whether
+ * a booking number exists.
+ *
+ * @package DoctorAKPortal\Templates
+ *
+ * @var string     $state        'ok' | 'login' | 'missing'.
+ * @var array|null $order        Lab_Orders::find().
+ * @var array|null $lab          Labs::find().
+ * @var array      $centres      The lab's collection centres.
+ * @var array      $preparation  [ [ test name, preparation ] ].
+ * @var bool       $just_booked  Arrived straight from checkout.
+ * @var string     $when         "Monday 7 December, Morning (8 am – 12 pm)".
+ * @var string     $portal_url   The patient's Lab Tests tab, or ''.
+ * @var string     $login_url    Log in, then back here.
+ * @var string     $landing_url  The lab-tests page.
+ * @var string     $phone        The website's phone number.
+ * @var array      $icons        Lab_Browse::icons().
+ * @var callable   $money        Lab_Catalog::money.
+ */
+
+// Prevent direct file access.
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- $icons are fixed SVG.
+$dak_tel = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
+?>
+<div class="dak-portal dak-labs-page dak-labs-browse dak-labs-booked">
+	<?php if ( 'ok' !== $state ) : ?>
+		<section class="dak-labs-card dak-labs-co-empty">
+			<span class="dak-labs-co-empty-icon"><?php echo $icons['lock']; ?></span>
+			<?php if ( 'login' === $state ) : ?>
+				<h1><?php esc_html_e( 'Log in to see this booking', 'doctor-ak-portal' ); ?></h1>
+				<p><?php esc_html_e( 'Booking details are only shown to the account that made the booking.', 'doctor-ak-portal' ); ?></p>
+				<?php if ( '' !== $login_url ) : ?>
+					<a class="dak-button dak-button-primary" href="<?php echo esc_url( $login_url ); ?>"><?php esc_html_e( 'Log in', 'doctor-ak-portal' ); ?></a>
+				<?php endif; ?>
+			<?php else : ?>
+				<h1><?php esc_html_e( 'Booking not found', 'doctor-ak-portal' ); ?></h1>
+				<p><?php esc_html_e( 'We couldn’t find this booking on your account. Your bookings are listed under Lab Tests in your patient portal.', 'doctor-ak-portal' ); ?></p>
+				<?php if ( '' !== $landing_url ) : ?>
+					<a class="dak-button dak-button-primary" href="<?php echo esc_url( $landing_url ); ?>"><?php esc_html_e( 'Book lab tests', 'doctor-ak-portal' ); ?></a>
+				<?php endif; ?>
+			<?php endif; ?>
+		</section>
+	<?php else : ?>
+		<section class="dak-labs-card dak-labs-booked-hero" aria-labelledby="dak-booked-title">
+			<span class="dak-labs-booked-check"><?php echo $icons['check']; ?></span>
+			<div>
+				<h1 id="dak-booked-title"><?php echo esc_html( $just_booked ? __( 'Your lab tests are booked', 'doctor-ak-portal' ) : __( 'Your lab test booking', 'doctor-ak-portal' ) ); ?></h1>
+				<p>
+					<?php esc_html_e( 'Booking number', 'doctor-ak-portal' ); ?>
+					<strong class="dak-labs-booked-ref"><?php echo esc_html( $order['booking_ref'] ); ?></strong>
+					<span class="dak-labs-booked-status"><?php echo esc_html( $order['status_label'] ); ?></span>
+				</p>
+				<?php if ( $just_booked ) : ?>
+					<p class="dak-labs-booked-sub">
+						<?php
+						echo esc_html(
+							'' !== $order['phone']
+								/* translators: %s: phone number. */
+								? sprintf( __( 'We’ve emailed you the details. The lab may call you on %s to confirm the time.', 'doctor-ak-portal' ), $order['phone'] )
+								: __( 'We’ve emailed you the details.', 'doctor-ak-portal' )
+						);
+						?>
+					</p>
+				<?php endif; ?>
+			</div>
+		</section>
+
+		<div class="dak-labs-co-grid">
+			<div class="dak-labs-co-main">
+				<section class="dak-labs-card" aria-labelledby="dak-booked-details-title">
+					<h2 id="dak-booked-details-title"><?php esc_html_e( 'Booking details', 'doctor-ak-portal' ); ?></h2>
+					<dl class="dak-labs-booked-facts">
+						<div><dt><?php echo $icons['flask']; ?><?php esc_html_e( 'Lab', 'doctor-ak-portal' ); ?></dt><dd><?php echo esc_html( $lab ? $lab['name'] : '' ); ?><?php echo $lab && '' !== $lab['phone'] ? '<span>' . esc_html( $lab['phone'] ) . '</span>' : ''; ?></dd></div>
+						<div><dt><?php echo $icons['cal']; ?><?php esc_html_e( 'When', 'doctor-ak-portal' ); ?></dt><dd><?php echo esc_html( $when ); ?></dd></div>
+						<?php if ( 'home' === $order['collection'] ) : ?>
+							<div><dt><?php echo $icons['home']; ?><?php esc_html_e( 'Home sample collection', 'doctor-ak-portal' ); ?></dt><dd><?php echo esc_html( $order['address'] ); ?></dd></div>
+						<?php else : ?>
+							<div>
+								<dt><?php echo $icons['pin']; ?><?php esc_html_e( 'Lab visit', 'doctor-ak-portal' ); ?></dt>
+								<dd>
+									<?php echo esc_html( $lab ? implode( ', ', array_filter( array( $lab['address'], $lab['city'] ) ) ) : '' ); ?>
+									<?php if ( $centres ) : ?>
+										<span><?php echo esc_html( sprintf( /* translators: %s: centre names. */ __( 'Or any of its centres: %s', 'doctor-ak-portal' ), implode( ', ', wp_list_pluck( $centres, 'name' ) ) ) ); ?></span>
+									<?php endif; ?>
+								</dd>
+							</div>
+						<?php endif; ?>
+						<div><dt><?php echo $icons['wallet']; ?><?php esc_html_e( 'Payment', 'doctor-ak-portal' ); ?></dt><dd><?php echo esc_html( $order['is_paid'] ? __( 'Paid', 'doctor-ak-portal' ) : __( 'Pay at collection', 'doctor-ak-portal' ) ); ?></dd></div>
+					</dl>
+					<?php if ( '' !== $order['patient_notes'] ) : ?>
+						<p class="dak-labs-booked-notes"><strong><?php esc_html_e( 'Your notes:', 'doctor-ak-portal' ); ?></strong> <?php echo esc_html( $order['patient_notes'] ); ?></p>
+					<?php endif; ?>
+				</section>
+
+				<?php if ( $preparation ) : ?>
+					<section class="dak-labs-prepbox" aria-labelledby="dak-booked-prep-title">
+						<h2 id="dak-booked-prep-title"><?php echo $icons['alert']; ?><?php esc_html_e( 'Before your tests', 'doctor-ak-portal' ); ?></h2>
+						<ul>
+							<?php foreach ( $preparation as $dak_prep ) : ?>
+								<li><strong><?php echo esc_html( $dak_prep[0] ); ?>:</strong> <?php echo esc_html( $dak_prep[1] ); ?></li>
+							<?php endforeach; ?>
+						</ul>
+					</section>
+				<?php endif; ?>
+
+				<section class="dak-labs-card" aria-labelledby="dak-booked-next-title">
+					<h2 id="dak-booked-next-title"><?php esc_html_e( 'What happens next', 'doctor-ak-portal' ); ?></h2>
+					<ol class="dak-labs-howlist">
+						<li><span>1</span><p><strong><?php esc_html_e( 'The lab confirms', 'doctor-ak-portal' ); ?></strong><em><?php esc_html_e( 'They may call you to confirm the time.', 'doctor-ak-portal' ); ?></em></p></li>
+						<li><span>2</span><p><strong><?php echo esc_html( 'home' === $order['collection'] ? __( 'Sample collected at home', 'doctor-ak-portal' ) : __( 'Visit the lab', 'doctor-ak-portal' ) ); ?></strong><em><?php esc_html_e( 'Pay at collection.', 'doctor-ak-portal' ); ?></em></p></li>
+						<li><span>3</span><p><strong><?php esc_html_e( 'Results online', 'doctor-ak-portal' ); ?></strong><em><?php esc_html_e( 'Your report appears in your patient portal when it’s ready.', 'doctor-ak-portal' ); ?></em></p></li>
+					</ol>
+				</section>
+			</div>
+
+			<aside class="dak-labs-card dak-labs-co-summary" aria-labelledby="dak-booked-summary-title">
+				<h2 id="dak-booked-summary-title"><?php esc_html_e( 'Tests', 'doctor-ak-portal' ); ?></h2>
+				<?php if ( '' !== $order['package_name'] ) : ?>
+					<p class="dak-labs-co-at"><?php echo $icons['box']; ?><span><?php echo esc_html( $order['package_name'] ); ?> · <?php echo esc_html( call_user_func( $money, $order['package_price'] ) ); ?></span></p>
+				<?php endif; ?>
+				<ul class="dak-labs-co-lines">
+					<?php foreach ( $order['items'] as $dak_item ) : ?>
+						<li class="dak-labs-co-line">
+							<div class="dak-labs-co-line-name">
+								<strong><?php echo esc_html( $dak_item['test_name'] ); ?></strong>
+								<?php if ( '' !== $dak_item['note'] ) : ?>
+									<span><?php echo esc_html( sprintf( /* translators: %s: package name. */ __( 'In %s', 'doctor-ak-portal' ), $dak_item['note'] ) ); ?></span>
+								<?php endif; ?>
+							</div>
+							<span class="dak-labs-co-line-price"><?php echo $dak_item['price'] > 0 ? esc_html( call_user_func( $money, $dak_item['price'] ) ) : ''; ?></span>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+				<dl class="dak-labs-co-totals">
+					<?php if ( $order['home_fee'] > 0 ) : ?>
+						<div><dt><?php esc_html_e( 'Home collection', 'doctor-ak-portal' ); ?></dt><dd><?php echo esc_html( call_user_func( $money, $order['home_fee'] ) ); ?></dd></div>
+					<?php endif; ?>
+					<div class="dak-labs-co-total"><dt><?php esc_html_e( 'Total', 'doctor-ak-portal' ); ?></dt><dd><?php echo esc_html( call_user_func( $money, $order['total'] ) ); ?></dd></div>
+				</dl>
+				<div class="dak-labs-booked-actions">
+					<?php if ( '' !== $portal_url ) : ?>
+						<a class="dak-button dak-button-primary" href="<?php echo esc_url( $portal_url ); ?>"><?php esc_html_e( 'View in my patient portal', 'doctor-ak-portal' ); ?></a>
+					<?php endif; ?>
+					<?php if ( '' !== $landing_url ) : ?>
+						<a class="dak-button dak-button-secondary" href="<?php echo esc_url( $landing_url ); ?>"><?php esc_html_e( 'Book more tests', 'doctor-ak-portal' ); ?></a>
+					<?php endif; ?>
+				</div>
+				<?php if ( '' !== $dak_tel ) : ?>
+					<p class="dak-labs-co-more"><?php esc_html_e( 'Need to change something?', 'doctor-ak-portal' ); ?> <a href="tel:<?php echo esc_attr( $dak_tel ); ?>"><?php echo $icons['phone']; ?><?php echo esc_html( $phone ); ?></a></p>
+				<?php endif; ?>
+			</aside>
+		</div>
+	<?php endif; ?>
+</div>
+<?php
+// phpcs:enable

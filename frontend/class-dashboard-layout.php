@@ -58,6 +58,7 @@ class Dashboard_Layout {
 		'clinics_directory',
 		'clinic_profile_view',
 		'book_appointment',
+		'lab_tests',
 		'doctor_register',
 		'doctor_login',
 		'doctor_forgot_password',

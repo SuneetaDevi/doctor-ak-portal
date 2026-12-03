@@ -285,7 +285,7 @@ class Db_Installer {
 	 * @var string
 	 */
 	const LABS_DB_VERSION_OPTION = 'dak_labs_db_version';
-	const LABS_DB_VERSION        = '1.0.0';
+	const LABS_DB_VERSION        = '1.2.0';
 
 	/**
 	 * Doctor change requests: clinic/session/service/video-price edits a
@@ -910,19 +910,37 @@ class Db_Installer {
 
 		$charset_collate = $wpdb->get_charset_collate();
 
+		// 1.1.0 (lab-test booking workflow): labs gain a slug, logo, phone,
+		// service areas, open days/time windows and blocked dates; tests gain
+		// a slug, category, type (pathology/radiology) and description; each
+		// lab price gains an original (struck-through) price, home-sampling
+		// availability and an on/off switch. New: collection centres and
+		// per-lab packages. is_demo marks demo rows (Lab_Demo_Data).
+		// 1.2.0 (cart and checkout): orders gain a booking number
+		// (LT-YYYY-NNNNNN), where they came from, a contact phone and the
+		// health package they include (one per booking).
 		dbDelta(
 			'CREATE TABLE ' . Labs::table_name() . " (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			name VARCHAR(191) NOT NULL DEFAULT '',
+			slug VARCHAR(191) NOT NULL DEFAULT '',
+			logo_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			phone VARCHAR(30) NOT NULL DEFAULT '',
 			address VARCHAR(255) NOT NULL DEFAULT '',
 			city VARCHAR(100) NOT NULL DEFAULT '',
+			areas TEXT NULL,
 			home_collection TINYINT(1) NOT NULL DEFAULT 0,
 			home_collection_fee DECIMAL(10,2) NOT NULL DEFAULT 0,
+			open_days VARCHAR(20) NOT NULL DEFAULT '1,2,3,4,5,6',
+			time_windows VARCHAR(60) NOT NULL DEFAULT 'morning,afternoon,evening',
+			blocked_dates TEXT NULL,
 			active TINYINT(1) NOT NULL DEFAULT 1,
+			is_demo TINYINT(1) NOT NULL DEFAULT 0,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
-			KEY active (active)
+			KEY active (active),
+			KEY slug (slug)
 		) {$charset_collate};"
 		);
 
@@ -930,16 +948,23 @@ class Db_Installer {
 			'CREATE TABLE ' . Lab_Tests::table_name() . " (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			name VARCHAR(191) NOT NULL DEFAULT '',
+			slug VARCHAR(191) NOT NULL DEFAULT '',
+			category VARCHAR(60) NOT NULL DEFAULT '',
+			test_type VARCHAR(20) NOT NULL DEFAULT 'pathology',
 			sample_type VARCHAR(20) NOT NULL DEFAULT 'blood',
 			preparation VARCHAR(255) NOT NULL DEFAULT '',
 			report_time VARCHAR(100) NOT NULL DEFAULT '',
 			keywords VARCHAR(255) NOT NULL DEFAULT '',
+			description TEXT NULL,
 			active TINYINT(1) NOT NULL DEFAULT 1,
+			is_demo TINYINT(1) NOT NULL DEFAULT 0,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
 			KEY name (name),
-			KEY active (active)
+			KEY active (active),
+			KEY slug (slug),
+			KEY category (category)
 		) {$charset_collate};"
 		);
 
@@ -948,7 +973,55 @@ class Db_Installer {
 			lab_id BIGINT UNSIGNED NOT NULL,
 			test_id BIGINT UNSIGNED NOT NULL,
 			price DECIMAL(10,2) NOT NULL DEFAULT 0,
+			original_price DECIMAL(10,2) NOT NULL DEFAULT 0,
+			home_sampling TINYINT(1) NOT NULL DEFAULT 1,
+			active TINYINT(1) NOT NULL DEFAULT 1,
+			updated_at DATETIME NULL,
 			PRIMARY KEY  (lab_id,test_id),
+			KEY test_id (test_id)
+		) {$charset_collate};"
+		);
+
+		dbDelta(
+			'CREATE TABLE ' . Labs::centres_table_name() . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			lab_id BIGINT UNSIGNED NOT NULL,
+			name VARCHAR(191) NOT NULL DEFAULT '',
+			area VARCHAR(100) NOT NULL DEFAULT '',
+			address VARCHAR(255) NOT NULL DEFAULT '',
+			phone VARCHAR(30) NOT NULL DEFAULT '',
+			active TINYINT(1) NOT NULL DEFAULT 1,
+			sort_order INT NOT NULL DEFAULT 0,
+			PRIMARY KEY  (id),
+			KEY lab_id (lab_id)
+		) {$charset_collate};"
+		);
+
+		dbDelta(
+			'CREATE TABLE ' . Lab_Packages::table_name() . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			lab_id BIGINT UNSIGNED NOT NULL,
+			name VARCHAR(191) NOT NULL DEFAULT '',
+			slug VARCHAR(191) NOT NULL DEFAULT '',
+			description TEXT NULL,
+			price DECIMAL(10,2) NOT NULL DEFAULT 0,
+			original_price DECIMAL(10,2) NOT NULL DEFAULT 0,
+			home_sampling TINYINT(1) NOT NULL DEFAULT 1,
+			active TINYINT(1) NOT NULL DEFAULT 1,
+			is_demo TINYINT(1) NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			KEY lab_id (lab_id),
+			KEY slug (slug)
+		) {$charset_collate};"
+		);
+
+		dbDelta(
+			'CREATE TABLE ' . Lab_Packages::items_table_name() . " (
+			package_id BIGINT UNSIGNED NOT NULL,
+			test_id BIGINT UNSIGNED NOT NULL,
+			PRIMARY KEY  (package_id,test_id),
 			KEY test_id (test_id)
 		) {$charset_collate};"
 		);
@@ -974,12 +1047,19 @@ class Db_Installer {
 			booked_at DATETIME NULL,
 			collected_at DATETIME NULL,
 			ready_at DATETIME NULL,
+			booking_ref VARCHAR(20) NOT NULL DEFAULT '',
+			source VARCHAR(20) NOT NULL DEFAULT '',
+			phone VARCHAR(30) NOT NULL DEFAULT '',
+			package_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			package_name VARCHAR(191) NOT NULL DEFAULT '',
+			package_price DECIMAL(10,2) NOT NULL DEFAULT 0,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
 			KEY patient_id (patient_id),
 			KEY encounter_id (encounter_id),
-			KEY status (status)
+			KEY status (status),
+			KEY booking_ref (booking_ref)
 		) {$charset_collate};"
 		);
 
@@ -995,6 +1075,10 @@ class Db_Installer {
 			KEY order_id (order_id)
 		) {$charset_collate};"
 		);
+
+		// Labs and tests made before 1.1.0 have no slug yet (their public pages need one).
+		Labs::backfill_slugs();
+		Lab_Tests::backfill_slugs();
 	}
 
 	/**

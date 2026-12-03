@@ -88,6 +88,9 @@ class Site_Header {
 			true
 		);
 
+		// The lab-test cart (header button, mini cart, Add to cart buttons).
+		Lab_Checkout::enqueue_cart_script();
+
 		// Loaded in the <head> (in_footer = false), not the footer like
 		// everything else here — it needs to apply a returning visitor's
 		// saved theme before the page paints, or dark-mode visitors would
@@ -228,6 +231,7 @@ class Site_Header {
 			'clinics_url'        => Page_Finder::url_for_shortcode( 'clinics_directory' ),
 			// "Book a lab test" — always linked, like Services.
 			'lab_tests_url'      => Lab_Tests_Page::public_url(),
+			'lab_cart_url'       => Lab_Checkout::checkout_url(),
 			'blogs_url'          => Page_Finder::url_for_shortcode( 'blogs_directory' ),
 			'doctor_specialties' => Home_Page::specialties_in_use( $directory_url ),
 			'doctor_index'       => self::doctors_for_menu(),

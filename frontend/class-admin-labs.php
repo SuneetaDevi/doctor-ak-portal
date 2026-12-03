@@ -1,7 +1,7 @@
 <?php
 /**
- * Dashboard → Lab Tests: lab orders, partner labs and their prices, and the
- * test catalog.
+ * Dashboard → Lab Tests: lab orders, partner labs and their prices, the
+ * test catalog, packages, CSV price import/export and demo data.
  *
  * @package DoctorAKPortal\Frontend
  */
@@ -9,11 +9,16 @@
 namespace DoctorAKPortal\Frontend;
 
 use DoctorAKPortal\Includes\Encounter_Report_Uploader;
+use DoctorAKPortal\Includes\Lab_Demo_Data;
 use DoctorAKPortal\Includes\Lab_Orders;
+use DoctorAKPortal\Includes\Lab_Packages;
+use DoctorAKPortal\Includes\Lab_Price_Csv;
+use DoctorAKPortal\Includes\Lab_Test_Categories;
 use DoctorAKPortal\Includes\Lab_Tests;
 use DoctorAKPortal\Includes\Labs;
 use DoctorAKPortal\Includes\Notification_Center;
 use DoctorAKPortal\Includes\Page_Finder;
+use DoctorAKPortal\Includes\Profile_Picture_Uploader;
 use DoctorAKPortal\Includes\Role_Permissions;
 use DoctorAKPortal\Includes\Template_Loader;
 
@@ -28,21 +33,31 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Administrators and receptionists (on by default for receptionists, who
  * run the front desk; switchable in Roles & Permissions). Orders: mark the
  * sample collected, record payment, upload the results (the patient and
- * doctor are told), cancel. Labs: name, place, home collection and fee, and
- * the lab's price for each test. Tests: the catalog doctors pick from.
+ * doctor are told), cancel. Labs: name, logo, place, areas, home
+ * collection and fee, booking days/times, closed dates, collection
+ * centres, and the lab's price for each test. Tests: the catalog and its
+ * categories. Packages: bundles of tests per lab. Prices: CSV export and
+ * import (with a preview before anything changes). Demo data: install or
+ * remove sample labs/tests for trying the flow.
  *
  * Every change is a plain form POST to admin-post.php that redirects back
  * with a notice.
  */
 class Admin_Labs {
 
-	const SECTION       = 'lab-tests';
-	const NONCE_ACTION  = 'doctor_ak_admin_labs';
-	const ORDER_ACTION  = 'doctor_ak_lab_order_action';
-	const UPLOAD_ACTION = 'doctor_ak_lab_results_upload';
-	const LAB_ACTION    = 'doctor_ak_lab_save';
-	const TEST_ACTION   = 'doctor_ak_lab_test_save';
-	const PER_PAGE      = 20;
+	const SECTION           = 'lab-tests';
+	const NONCE_ACTION      = 'doctor_ak_admin_labs';
+	const ORDER_ACTION      = 'doctor_ak_lab_order_action';
+	const UPLOAD_ACTION     = 'doctor_ak_lab_results_upload';
+	const LAB_ACTION        = 'doctor_ak_lab_save';
+	const TEST_ACTION       = 'doctor_ak_lab_test_save';
+	const PACKAGE_ACTION    = 'doctor_ak_lab_package_save';
+	const CATEGORIES_ACTION = 'doctor_ak_lab_categories_save';
+	const CSV_EXPORT_ACTION = 'doctor_ak_lab_prices_export';
+	const CSV_UPLOAD_ACTION = 'doctor_ak_lab_prices_upload';
+	const CSV_APPLY_ACTION  = 'doctor_ak_lab_prices_apply';
+	const DEMO_ACTION       = 'doctor_ak_lab_demo';
+	const PER_PAGE          = 20;
 
 	/**
 	 * Whether the current user may use this section.
@@ -92,31 +107,43 @@ class Admin_Labs {
 		$view   = isset( $_GET['view'] ) ? sanitize_key( wp_unslash( $_GET['view'] ) ) : 'orders';
 		$notice = isset( $_GET['labs_notice'] ) ? sanitize_key( wp_unslash( $_GET['labs_notice'] ) ) : '';
 		$error  = isset( $_GET['labs_error'] ) ? sanitize_text_field( wp_unslash( $_GET['labs_error'] ) ) : '';
+		$detail = isset( $_GET['labs_detail'] ) ? sanitize_text_field( wp_unslash( $_GET['labs_detail'] ) ) : '';
 		$id     = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0;
 		$status = isset( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : Lab_Orders::STATUS_BOOKED;
 		$search = isset( $_GET['search'] ) ? sanitize_text_field( wp_unslash( $_GET['search'] ) ) : '';
 		$page   = isset( $_GET['lpage'] ) ? max( 1, absint( $_GET['lpage'] ) ) : 1;
+		$import = isset( $_GET['import'] ) ? sanitize_key( wp_unslash( $_GET['import'] ) ) : '';
 		// phpcs:enable
 
-		$view = in_array( $view, array( 'orders', 'labs', 'tests', 'lab', 'test' ), true ) ? $view : 'orders';
+		$view = in_array( $view, array( 'orders', 'labs', 'tests', 'lab', 'test', 'packages', 'package', 'prices' ), true ) ? $view : 'orders';
 		$data = array(
 			'view'         => $view,
 			'notice'       => $notice,
 			'error'        => $error,
+			'detail'       => $detail,
 			'nonce_action' => self::NONCE_ACTION,
 			'post_url'     => admin_url( 'admin-post.php' ),
 			'urls'         => array(
-				'orders' => self::section_url(),
-				'labs'   => self::section_url( array( 'view' => 'labs' ) ),
-				'tests'  => self::section_url( array( 'view' => 'tests' ) ),
+				'orders'   => self::section_url(),
+				'labs'     => self::section_url( array( 'view' => 'labs' ) ),
+				'tests'    => self::section_url( array( 'view' => 'tests' ) ),
+				'packages' => self::section_url( array( 'view' => 'packages' ) ),
+				'prices'   => self::section_url( array( 'view' => 'prices' ) ),
 			),
 			'actions'      => array(
-				'order'  => self::ORDER_ACTION,
-				'upload' => self::UPLOAD_ACTION,
-				'lab'    => self::LAB_ACTION,
-				'test'   => self::TEST_ACTION,
+				'order'      => self::ORDER_ACTION,
+				'upload'     => self::UPLOAD_ACTION,
+				'lab'        => self::LAB_ACTION,
+				'test'       => self::TEST_ACTION,
+				'package'    => self::PACKAGE_ACTION,
+				'categories' => self::CATEGORIES_ACTION,
+				'csv_export' => self::CSV_EXPORT_ACTION,
+				'csv_upload' => self::CSV_UPLOAD_ACTION,
+				'csv_apply'  => self::CSV_APPLY_ACTION,
+				'demo'       => self::DEMO_ACTION,
 			),
 			'counts'       => Lab_Orders::status_counts(),
+			'demo'         => Lab_Demo_Data::installed(),
 		);
 
 		if ( 'orders' === $view ) {
@@ -136,12 +163,12 @@ class Admin_Labs {
 				$labs[ $lab['id'] ] = $lab;
 			}
 
-			$data['status']   = $status;
-			$data['search']   = $search;
-			$data['page']     = $page;
-			$data['pages']    = max( 1, (int) ceil( $result['total'] / self::PER_PAGE ) );
-			$data['total']    = $result['total'];
-			$data['orders']   = array_map(
+			$data['status'] = $status;
+			$data['search'] = $search;
+			$data['page']   = $page;
+			$data['pages']  = max( 1, (int) ceil( $result['total'] / self::PER_PAGE ) );
+			$data['total']  = $result['total'];
+			$data['orders'] = array_map(
 				function ( $order ) use ( $labs ) {
 					$patient = get_userdata( $order['patient_id'] );
 					$doctor  = get_userdata( $order['doctor_id'] );
@@ -157,17 +184,43 @@ class Admin_Labs {
 				$result['rows']
 			);
 		} elseif ( 'labs' === $view ) {
-			$data['labs']    = Labs::all();
-			$data['offered'] = Labs::offered_counts();
+			$data['labs']      = Labs::all();
+			$data['offered']   = Labs::offered_counts();
+			$data['discounts'] = Labs::max_discounts();
 		} elseif ( 'tests' === $view ) {
-			$data['tests'] = Lab_Tests::all();
+			$data['tests']           = Lab_Tests::all();
+			$data['categories']      = Lab_Test_Categories::all();
+			$data['categories_text'] = Lab_Test_Categories::as_text();
 		} elseif ( 'lab' === $view ) {
-			$data['lab']    = $id > 0 ? Labs::find( $id ) : null;
-			$data['prices'] = $data['lab'] ? Labs::prices_for_lab( $id ) : array();
-			$data['tests']  = Lab_Tests::all();
+			$data['lab']          = $id > 0 ? Labs::find( $id ) : null;
+			$data['prices']       = $data['lab'] ? Labs::price_rows_for_lab( $id ) : array();
+			$data['centres']      = $data['lab'] ? Labs::centres_for_lab( $id ) : array();
+			$data['tests']        = Lab_Tests::all();
+			$data['days']         = Labs::days();
+			$data['time_windows'] = Lab_Orders::time_windows();
 		} elseif ( 'test' === $view ) {
 			$data['test']         = $id > 0 ? Lab_Tests::find( $id ) : null;
 			$data['sample_types'] = Lab_Tests::sample_types();
+			$data['types']        = Lab_Tests::types();
+			$data['categories']   = Lab_Test_Categories::all();
+		} elseif ( 'packages' === $view ) {
+			$data['packages'] = Lab_Packages::all();
+			$data['labs']     = array();
+			$data['tests']    = Lab_Tests::find_many( array_merge( array( 0 ), ...array_map( function ( $p ) {
+				return $p['test_ids'];
+			}, $data['packages'] ) ) );
+
+			foreach ( Labs::all() as $lab ) {
+				$data['labs'][ $lab['id'] ] = $lab;
+			}
+		} elseif ( 'package' === $view ) {
+			$data['package'] = $id > 0 ? Lab_Packages::find( $id ) : null;
+			$data['labs']    = Labs::all();
+			$data['tests']   = Lab_Tests::all();
+		} elseif ( 'prices' === $view ) {
+			$data['labs']   = Labs::all();
+			$data['import'] = '' !== $import ? Lab_Price_Csv::stored( $import ) : null;
+			$data['key']    = $import;
 		}
 
 		return $loader->get_template( 'dashboard/partials/admin-lab-tests.php', $data );
@@ -191,16 +244,28 @@ class Admin_Labs {
 	/**
 	 * Redirects back to the section.
 	 *
-	 * @param array           $args   Query args (view, status, …).
-	 * @param string          $notice Notice slug.
-	 * @param \WP_Error|null  $error  Error to show instead.
+	 * @param array          $args   Query args (view, status, …).
+	 * @param string         $notice Notice slug.
+	 * @param \WP_Error|null $error  Error to show instead.
+	 * @param string         $detail Extra text for the notice (e.g. counts).
 	 * @return void
 	 */
-	private static function back( array $args, $notice, $error = null ) {
+	private static function back( array $args, $notice, $error = null, $detail = '' ) {
 		if ( $error instanceof \WP_Error ) {
 			$args['labs_error'] = rawurlencode( $error->get_error_message() );
 		} else {
+			// The public test / lab / category pages follow the catalog.
+			if ( in_array( $notice, array( 'lab_saved', 'test_saved', 'categories_saved', 'package_saved' ), true ) ) {
+				\DoctorAKPortal\Includes\Lab_Catalog::changed();
+			} elseif ( in_array( $notice, array( 'csv_imported', 'demo_installed', 'demo_removed' ), true ) ) {
+				\DoctorAKPortal\Includes\Lab_Catalog::changed( true );
+			}
+
 			$args['labs_notice'] = $notice;
+
+			if ( '' !== $detail ) {
+				$args['labs_detail'] = rawurlencode( $detail );
+			}
 		}
 
 		wp_safe_redirect( self::section_url( $args ) );
@@ -286,7 +351,8 @@ class Admin_Labs {
 	}
 
 	/**
-	 * POST: adds or updates a lab and its price list.
+	 * POST (multipart): adds or updates a lab — details, logo, centres and
+	 * its price list.
 	 *
 	 * @return void
 	 */
@@ -294,13 +360,28 @@ class Admin_Labs {
 		self::guard();
 
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in guard().
-		$id     = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
-		$fields = Labs::sanitize_from_request( $_POST );
-		$prices = Labs::sanitize_prices( isset( $_POST['prices'] ) ? $_POST['prices'] : array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- sanitized by sanitize_prices().
+		$id      = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
+		$fields  = Labs::sanitize_from_request( $_POST );
+		$prices  = Labs::sanitize_prices( isset( $_POST['prices'] ) ? $_POST['prices'] : array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- sanitized by sanitize_prices().
+		$centres = Labs::sanitize_centres( isset( $_POST['centres'] ) ? $_POST['centres'] : array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- sanitized by sanitize_centres().
+		$no_logo = ! empty( $_POST['remove_logo'] );
 		// phpcs:enable
 
 		if ( is_wp_error( $fields ) ) {
 			self::back( array( 'view' => 'lab', 'id' => $id ), '', $fields );
+		}
+
+		// Logo: a new upload replaces the old one; "remove" clears it.
+		if ( ! empty( $_FILES['logo']['name'] ) ) {
+			$logo_id = ( new Profile_Picture_Uploader() )->upload( $_FILES['logo'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- validated by the uploader.
+
+			if ( is_wp_error( $logo_id ) ) {
+				self::back( array( 'view' => 'lab', 'id' => $id ), '', $logo_id );
+			}
+
+			$fields['logo_id'] = (int) $logo_id;
+		} elseif ( $no_logo ) {
+			$fields['logo_id'] = 0;
 		}
 
 		if ( $id > 0 && Labs::find( $id ) ) {
@@ -309,6 +390,7 @@ class Admin_Labs {
 			$id = Labs::create( $fields );
 		}
 
+		Labs::save_centres( $id, $centres );
 		Labs::set_prices( $id, $prices );
 
 		self::back( array( 'view' => 'labs' ), 'lab_saved' );
@@ -338,5 +420,127 @@ class Admin_Labs {
 		}
 
 		self::back( array( 'view' => 'tests' ), 'test_saved' );
+	}
+
+	/**
+	 * POST: saves the category list.
+	 *
+	 * @return void
+	 */
+	public static function handle_save_categories() {
+		self::guard();
+
+		$result = Lab_Test_Categories::save_from_text( isset( $_POST['categories'] ) ? sanitize_textarea_field( wp_unslash( $_POST['categories'] ) ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+
+		self::back( array( 'view' => 'tests' ), 'categories_saved', is_wp_error( $result ) ? $result : null );
+	}
+
+	/**
+	 * POST: adds or updates a package.
+	 *
+	 * @return void
+	 */
+	public static function handle_save_package() {
+		self::guard();
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$id    = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
+		$clean = Lab_Packages::sanitize_from_request( $_POST );
+		// phpcs:enable
+
+		if ( is_wp_error( $clean ) ) {
+			self::back( array( 'view' => 'package', 'id' => $id ), '', $clean );
+		}
+
+		Lab_Packages::save( $id, $clean['fields'], $clean['test_ids'] );
+
+		self::back( array( 'view' => 'packages' ), 'package_saved' );
+	}
+
+	/**
+	 * POST: downloads every price as CSV.
+	 *
+	 * @return void
+	 */
+	public static function handle_prices_export() {
+		self::guard();
+
+		Lab_Price_Csv::export();
+	}
+
+	/**
+	 * POST (multipart): reads a price CSV and shows what importing it would
+	 * change — nothing is saved yet.
+	 *
+	 * @return void
+	 */
+	public static function handle_prices_upload() {
+		self::guard();
+
+		$file = isset( $_FILES['csv'] ) && is_array( $_FILES['csv'] ) ? $_FILES['csv'] : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- validated by the parser.
+		$plan = Lab_Price_Csv::parse( $file );
+
+		if ( is_wp_error( $plan ) ) {
+			self::back( array( 'view' => 'prices' ), '', $plan );
+		}
+
+		self::back( array( 'view' => 'prices', 'import' => Lab_Price_Csv::store( $plan ) ), 'csv_preview' );
+	}
+
+	/**
+	 * POST: carries out a previewed import.
+	 *
+	 * @return void
+	 */
+	public static function handle_prices_apply() {
+		self::guard();
+
+		$key    = isset( $_POST['import'] ) ? sanitize_key( wp_unslash( $_POST['import'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$result = Lab_Price_Csv::apply( $key );
+
+		if ( is_wp_error( $result ) ) {
+			self::back( array( 'view' => 'prices' ), '', $result );
+		}
+
+		self::back(
+			array( 'view' => 'prices' ),
+			'csv_imported',
+			null,
+			sprintf(
+				/* translators: 1: new tests, 2: prices added, 3: prices updated, 4: unchanged. */
+				__( '%1$d new tests, %2$d prices added, %3$d updated, %4$d unchanged.', 'doctor-ak-portal' ),
+				$result['new_tests'],
+				$result['added'],
+				$result['updated'],
+				$result['unchanged']
+			)
+		);
+	}
+
+	/**
+	 * POST: installs or removes the demo data.
+	 *
+	 * @return void
+	 */
+	public static function handle_demo() {
+		self::guard();
+
+		$do = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+
+		if ( 'remove' === $do ) {
+			$counts = Lab_Demo_Data::remove();
+
+			/* translators: 1: labs removed, 2: tests removed. */
+			self::back( array( 'view' => 'labs' ), 'demo_removed', null, sprintf( __( '%1$d demo labs and %2$d demo tests removed.', 'doctor-ak-portal' ), $counts['labs'], $counts['tests'] ) );
+		}
+
+		$counts = Lab_Demo_Data::install();
+
+		if ( is_wp_error( $counts ) ) {
+			self::back( array( 'view' => 'labs' ), '', $counts );
+		}
+
+		/* translators: 1: labs, 2: tests, 3: prices, 4: packages. */
+		self::back( array( 'view' => 'labs' ), 'demo_installed', null, sprintf( __( '%1$d labs, %2$d tests, %3$d prices and %4$d packages added.', 'doctor-ak-portal' ), $counts['labs'], $counts['tests'], $counts['prices'], $counts['packages'] ) );
 	}
 }
