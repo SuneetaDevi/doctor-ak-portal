@@ -4,8 +4,8 @@
  * CRM tab (same screen; what each person can do comes from their role and
  * is enforced on the server by Crm_Handler).
  *
- * The table, filters, side panel and dialogs are drawn by
- * assets/js/doctor-ak-crm.js. The Emails tab (group emails and templates)
+ * The table (or calendar / timeline), filters, side panel and dialogs are
+ * drawn by assets/js/doctor-ak-crm.js. The Emails tab (group emails and templates)
  * and the Reports tab are for clinic staff only.
  *
  * @package DoctorAKPortal\Templates
@@ -46,7 +46,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	</div>
 
 	<section class="dak-dashboard-card dak-crm-card" id="dak-crm-people" role="tabpanel" aria-labelledby="dak-crm-tab-people" data-crm-people>
-		<div class="dak-crm-views" role="tablist" aria-label="<?php esc_attr_e( 'Saved views', 'doctor-ak-portal' ); ?>" data-crm-views></div>
+		<div class="dak-crm-viewbar">
+			<div class="dak-crm-views" role="tablist" aria-label="<?php esc_attr_e( 'Saved views', 'doctor-ak-portal' ); ?>" data-crm-views></div>
+			<div class="dak-crm-layouts" role="group" aria-label="<?php esc_attr_e( 'Show as', 'doctor-ak-portal' ); ?>" data-crm-layouts></div>
+		</div>
 		<form class="dak-crm-filters" data-crm-filters role="search" aria-label="<?php esc_attr_e( 'Filter people', 'doctor-ak-portal' ); ?>"></form>
 		<div class="dak-crm-bulk" data-crm-bulk hidden></div>
 		<div class="dak-crm-summary-row">
@@ -54,6 +57,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<div class="dak-crm-summary-actions" data-crm-summary-actions></div>
 		</div>
 		<div class="dak-crm-table-wrap" data-crm-table></div>
+		<div class="dak-crm-cal" data-crm-calendar hidden></div>
+		<div class="dak-crm-gantt" data-crm-gantt hidden></div>
 		<nav class="dak-crm-pager" aria-label="<?php esc_attr_e( 'Pages', 'doctor-ak-portal' ); ?>" data-crm-pager></nav>
 	</section>
 

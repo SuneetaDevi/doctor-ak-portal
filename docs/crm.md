@@ -103,9 +103,19 @@ New lead → Contacted → Booked → Patient, or Lost.
 | Possible no-shows | A past appointment, 3+ hours after its start, with no check-in, completion or cancellation (staff only). This is a hint for a phone call, not a record of a missed visit. |
 | Inactive patients | Patients with no visit in the last 6 months |
 
-Filters: search (name, phone, email), stage, source, doctor, owner, tag, date added and **last visit date**.
+**Filter bar.** The bar above the list has search (name, phone, email), stage, source and doctor (staff), plus sorting on the right. **More filters** opens owner, tag, date added and **last visit date**, and saved segments; its badge counts how many of those are in use. Every filter in use shows as a chip under the bar: click a chip's × to remove it, or **Clear all**.
 
-**Saved segments** store a view together with its filters under a name (e.g. "Diabetic patients, no visit in 6 months"). Use **Save as segment** under the filters, and pick a saved segment from the first filter. Segments are shared by all staff, and there can be up to 50. A segment is re-applied each time it's chosen, so it always shows who matches today.
+**Saved segments** store a view together with its filters under a name (e.g. "Diabetic patients, no visit in 6 months"). Under **More filters**, use **Save current filters** and pick a saved segment from the list. Segments are shared by all staff, and there can be up to 50. A segment is re-applied each time it's chosen, so it always shows who matches today.
+
+## List, Calendar and Timeline
+
+The switch next to the saved views shows the same people (same view and filters) in three ways. Each browser remembers the last one used.
+
+- **List**: the table, with bulk actions.
+- **Calendar**: a month (Monday first) of follow-up dates, tasks due, next appointments, last visits and when people were added. The coloured buttons above it switch each kind on or off; "New contacts" starts off. Up to three items show per day; **+N more** or clicking a day lists everything for that day on the right (below on phones, where days show coloured dots). Overdue follow-ups and tasks are red, finished tasks are crossed out. Click any item to open the person. **Drag a follow-up to another day** to move it, which saves straight away. Up to 400 of each kind are shown per month; a notice says when there are more.
+- **Timeline**: one row per person on the current page (25 per page). The bar runs from when they were added to today, or to their latest planned date. The darker end is the time in their current stage. Markers: ◆ visits, ● next appointment, ● follow-up, ■ tasks (green when done, red when overdue). Choose 1 month, 3 months, 6 months or 1 year, and move earlier or later with the arrows. Click a bar or marker to open the person.
+
+Doctors get the same three layouts for their own patients. Their calendar and timeline leave out appointments and visits, because those can be with other doctors.
 
 ## Email
 

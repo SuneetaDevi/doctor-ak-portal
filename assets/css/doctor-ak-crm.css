@@ -40,42 +40,100 @@ body.dak-app-page .dak-portal .dak-crm-import {
 	color: var( --dak-tint-info-text ) !important;
 }
 
-/* People / Tasks switch, saved views ------------------------------------ */
-body.dak-app-page .dak-portal .dak-crm-switch,
+/* People / Tasks / Emails / Reports: underlined section tabs -------------- */
+body.dak-app-page .dak-portal .dak-crm-switch {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 4px 22px !important;
+	margin: 0 0 16px !important;
+	border-bottom: 1px solid var( --dak-border ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-switch button {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 6px !important;
+	min-height: 42px !important;
+	margin: 0 0 -1px !important;
+	padding: 8px 2px !important;
+	border: 0 !important;
+	border-bottom: 2px solid transparent !important;
+	border-radius: 0 !important;
+	background: none !important;
+	color: var( --dak-muted ) !important;
+	font: inherit !important;
+	font-size: 15px !important;
+	font-weight: 600 !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-switch button:hover {
+	color: var( --dak-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-switch button[aria-selected='true'] {
+	border-bottom-color: var( --dak-primary ) !important;
+	color: var( --dak-primary ) !important;
+}
+
+/* Saved views (left) and List / Calendar / Timeline (right) -------------- */
+body.dak-app-page .dak-portal .dak-crm-viewbar {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	justify-content: space-between !important;
+	gap: 10px 16px !important;
+	margin: 0 0 14px !important;
+}
+
 body.dak-app-page .dak-portal .dak-crm-views {
 	display: flex !important;
 	flex-wrap: wrap !important;
 	gap: 6px !important;
-	margin: 0 0 12px !important;
+	margin: 0 !important;
 }
 
-body.dak-app-page .dak-portal .dak-crm-switch button,
 body.dak-app-page .dak-portal .dak-crm-view {
 	display: inline-flex !important;
 	align-items: center !important;
 	gap: 6px !important;
-	min-height: 38px !important;
-	padding: 6px 14px !important;
+	min-height: 34px !important;
+	padding: 4px 8px 4px 12px !important;
 	border: 1px solid var( --dak-border ) !important;
 	border-radius: 999px !important;
 	background: var( --dak-bg-card ) !important;
 	color: var( --dak-text ) !important;
 	font: inherit !important;
-	font-size: 14px !important;
+	font-size: 13px !important;
 	font-weight: 600 !important;
 	cursor: pointer !important;
 }
 
-body.dak-app-page .dak-portal .dak-crm-switch button[aria-selected='true'],
+body.dak-app-page .dak-portal .dak-crm-view:hover {
+	border-color: var( --dak-primary ) !important;
+}
+
 body.dak-app-page .dak-portal .dak-crm-view.is-active {
 	border-color: var( --dak-primary ) !important;
-	background: var( --dak-primary ) !important;
-	color: #fff !important;
+	background: var( --dak-primary-tint ) !important;
+	color: var( --dak-primary ) !important;
 }
 
 body.dak-app-page .dak-portal .dak-crm-switch button:focus-visible,
 body.dak-app-page .dak-portal .dak-crm-view:focus-visible,
-body.dak-app-page .dak-portal .dak-crm-name:focus-visible {
+body.dak-app-page .dak-portal .dak-crm-name:focus-visible,
+body.dak-app-page .dak-crm-drawer .dak-crm-name:focus-visible,
+body.dak-app-page .dak-portal .dak-crm-layout:focus-visible,
+body.dak-app-page .dak-portal .dak-crm-more-btn:focus-visible,
+body.dak-app-page .dak-portal .dak-crm-fchip:focus-visible,
+body.dak-app-page .dak-portal .dak-crm-fchip-clear:focus-visible,
+body.dak-app-page .dak-portal .dak-crm-zoom-btn:focus-visible,
+body.dak-app-page .dak-portal .dak-crm-cal-legend-item:focus-visible,
+body.dak-app-page .dak-portal .dak-crm-cal-num:focus-visible,
+body.dak-app-page .dak-portal .dak-crm-cal-more:focus-visible,
+body.dak-app-page .dak-portal .dak-crm-ev:focus-visible,
+body.dak-app-page .dak-portal .dak-crm-gantt-bar:focus-visible,
+body.dak-app-page .dak-portal .dak-crm-gantt-mark:focus-visible {
 	outline: 2px solid var( --dak-primary ) !important;
 	outline-offset: 2px !important;
 }
@@ -92,23 +150,61 @@ body.dak-app-page .dak-portal .dak-crm-count {
 
 body.dak-app-page .dak-portal .dak-crm-view.is-active .dak-crm-count,
 body.dak-app-page .dak-portal .dak-crm-switch button[aria-selected='true'] .dak-crm-count {
-	background: rgba( 255, 255, 255, 0.22 ) !important;
+	background: var( --dak-primary ) !important;
 	color: #fff !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-layouts {
+	display: inline-flex !important;
+	gap: 2px !important;
+	margin-left: auto !important;
+	padding: 3px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	background: var( --dak-bg-subtle ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-layout {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 6px !important;
+	min-height: 32px !important;
+	padding: 4px 12px !important;
+	border: 0 !important;
+	border-radius: 6px !important;
+	background: none !important;
+	color: var( --dak-muted ) !important;
+	font: inherit !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-layout:hover {
+	color: var( --dak-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-layout.is-active {
+	background: var( --dak-bg-card ) !important;
+	color: var( --dak-primary ) !important;
+	box-shadow: 0 1px 3px rgba( 24, 43, 58, 0.14 ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-ico {
+	display: inline-flex !important;
+	flex: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-ico svg {
+	width: 16px !important;
+	height: 16px !important;
 }
 
 body.dak-app-page .dak-portal .dak-crm-card {
 	padding: 16px 20px !important;
 }
 
-/* Filters ----------------------------------------------------------------- */
-body.dak-app-page .dak-portal .dak-crm-filters {
-	display: grid !important;
-	grid-template-columns: repeat( auto-fill, minmax( 150px, 1fr ) ) !important;
-	gap: 10px 12px !important;
-	margin: 4px 0 14px !important;
-	align-items: end !important;
-}
-
+/* Labelled controls (Reports period picker). */
 body.dak-app-page .dak-portal .dak-crm-filter {
 	display: flex !important;
 	flex-direction: column !important;
@@ -118,9 +214,234 @@ body.dak-app-page .dak-portal .dak-crm-filter {
 	font-weight: 600 !important;
 	color: var( --dak-muted ) !important;
 }
+/* Filter bar ---------------------------------------------------------------- */
+body.dak-app-page .dak-portal .dak-crm-filters {
+	display: block !important;
+	margin: 0 0 14px !important;
+}
 
-body.dak-app-page .dak-portal .dak-crm-filter:first-child {
+body.dak-app-page .dak-portal .dak-crm-toolbar {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 8px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-search {
+	position: relative !important;
+	flex: 1 1 240px !important;
+	max-width: 360px !important;
+	min-width: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-search .dak-crm-ico {
+	position: absolute !important;
+	top: 50% !important;
+	left: 11px !important;
+	transform: translateY( -50% ) !important;
+	color: var( --dak-muted ) !important;
+	pointer-events: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-search .dak-crm-search-input {
+	padding-left: 34px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-toolbar .dak-crm-quick {
+	flex: 0 1 auto !important;
+	width: auto !important;
+	min-width: 124px !important;
+	max-width: 210px !important;
+	font-weight: 600 !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-input.is-set {
+	border-color: var( --dak-primary ) !important;
+	background-color: var( --dak-primary-tint ) !important;
+	color: var( --dak-primary ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-toolbar-gap {
+	flex: 1 1 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-toolbar .dak-crm-sort {
+	min-width: 190px !important;
+	max-width: 230px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-more-btn {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 7px !important;
+	min-height: 38px !important;
+	padding: 6px 12px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	background: var( --dak-bg-card ) !important;
+	color: var( --dak-text ) !important;
+	font: inherit !important;
+	font-size: 14px !important;
+	font-weight: 600 !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-more-btn:hover,
+body.dak-app-page .dak-portal .dak-crm-more-btn[aria-expanded='true'] {
+	border-color: var( --dak-primary ) !important;
+	color: var( --dak-primary ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-more-btn[aria-expanded='true'] {
+	background: var( --dak-primary-tint ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-more-count {
+	min-width: 20px !important;
+	padding: 0 6px !important;
+	border-radius: 999px !important;
+	background: var( --dak-primary ) !important;
+	color: #fff !important;
+	font-size: 12px !important;
+	line-height: 20px !important;
+	text-align: center !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-more {
+	display: grid !important;
+	grid-template-columns: repeat( auto-fill, minmax( 190px, 1fr ) ) !important;
+	gap: 14px 16px !important;
+	margin: 10px 0 0 !important;
+	padding: 14px 16px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: var( --dak-radius-md ) !important;
+	background: var( --dak-bg-subtle ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-more-field {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 5px !important;
+	min-width: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-more-field.is-wide {
 	grid-column: span 2 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-more-label {
+	color: var( --dak-muted ) !important;
+	font-size: 12px !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.02em !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-range,
+body.dak-app-page .dak-portal .dak-crm-segment-row {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 8px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-range .dak-crm-input {
+	flex: 1 1 130px !important;
+	width: auto !important;
+	min-width: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-range-sep {
+	color: var( --dak-muted ) !important;
+	font-size: 13px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-segment-row .dak-crm-input {
+	flex: 1 1 180px !important;
+	width: auto !important;
+}
+
+@media ( max-width: 600px ) {
+	body.dak-app-page .dak-portal .dak-crm-more-field.is-wide {
+		grid-column: auto !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-search {
+		flex-basis: 100% !important;
+		max-width: none !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-toolbar .dak-crm-quick,
+	body.dak-app-page .dak-portal .dak-crm-toolbar .dak-crm-sort {
+		flex: 1 1 140px !important;
+		max-width: none !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-toolbar-gap {
+		display: none !important;
+	}
+}
+
+/* Filters in use, as removable chips. */
+body.dak-app-page .dak-portal .dak-crm-fchips {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 6px !important;
+	margin: 10px 0 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-fchip {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 6px !important;
+	min-height: 30px !important;
+	padding: 3px 6px 3px 11px !important;
+	border: 1px solid var( --dak-primary ) !important;
+	border-radius: 999px !important;
+	background: var( --dak-primary-tint ) !important;
+	color: var( --dak-text ) !important;
+	font: inherit !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-fchip.is-segment {
+	padding-right: 11px !important;
+	border-color: transparent !important;
+	background: var( --dak-tint-purple ) !important;
+	color: var( --dak-tint-purple-text ) !important;
+	cursor: default !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-fchip-x {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 20px !important;
+	height: 20px !important;
+	border-radius: 50% !important;
+	color: var( --dak-muted ) !important;
+	font-size: 16px !important;
+	line-height: 1 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-fchip:hover .dak-crm-fchip-x {
+	background: var( --dak-primary ) !important;
+	color: #fff !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-fchip-clear {
+	padding: 4px 6px !important;
+	border: 0 !important;
+	background: none !important;
+	color: var( --dak-primary ) !important;
+	font: inherit !important;
+	font-size: 13px !important;
+	font-weight: 700 !important;
+	text-decoration: underline !important;
+	cursor: pointer !important;
 }
 
 body.dak-app-page .dak-portal .dak-crm-input,
@@ -309,6 +630,48 @@ body.dak-app-page .dak-portal .dak-crm-table td > .dak-crm-badge,
 body.dak-app-page .dak-portal .dak-crm-table td > .dak-crm-flag {
 	display: inline-block !important;
 	width: fit-content !important;
+}
+
+/* Name on one line with the patient number; phone and email below, each on
+   its own line and cut with "…" rather than broken mid-word. */
+body.dak-app-page .dak-portal .dak-crm-table td > .dak-crm-name-line {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 2px 8px !important;
+	margin: 0 0 2px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-name-line .dak-crm-badge {
+	margin: 0 !important;
+	font-size: 11px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-table .dak-crm-col-name {
+	min-width: 170px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-table td > .dak-crm-flag {
+	white-space: nowrap !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-table .dak-crm-col-doctor {
+	min-width: 130px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-table .dak-crm-inline {
+	min-width: 116px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-table td > .dak-crm-clip {
+	max-width: 230px !important;
+	overflow: hidden !important;
+	text-overflow: ellipsis !important;
+	white-space: nowrap !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-table .dak-crm-nowrap {
+	white-space: nowrap !important;
 }
 
 body.dak-app-page .dak-portal .dak-crm-badge,
@@ -1416,6 +1779,730 @@ body.dak-app-page .dak-crm-timeline li.is-review.is-low .dak-crm-tl-type {
 	color: var( --dak-tint-amber-text ) !important;
 }
 
+/* Calendar and timeline ------------------------------------------------------- */
+/* One colour per kind of date (the text and shape always say it too). */
+body.dak-app-page .dak-portal .dak-crm-cal .is-follow_up,
+body.dak-app-page .dak-portal .dak-crm-gantt .is-follow_up {
+	--dak-ev: var( --dak-tint-amber-text );
+	--dak-ev-bg: var( --dak-tint-amber );
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal .is-task,
+body.dak-app-page .dak-portal .dak-crm-gantt .is-task {
+	--dak-ev: var( --dak-tint-info-text );
+	--dak-ev-bg: var( --dak-tint-info );
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal .is-appointment,
+body.dak-app-page .dak-portal .dak-crm-gantt .is-appointment {
+	--dak-ev: var( --dak-tint-purple-text );
+	--dak-ev-bg: var( --dak-tint-purple );
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal .is-visit,
+body.dak-app-page .dak-portal .dak-crm-gantt .is-visit,
+body.dak-app-page .dak-portal .dak-crm-gantt .is-done {
+	--dak-ev: var( --dak-tint-success-text );
+	--dak-ev-bg: var( --dak-tint-success );
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal .is-created {
+	--dak-ev: var( --dak-muted );
+	--dak-ev-bg: var( --dak-bg-subtle );
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal .is-overdue,
+body.dak-app-page .dak-portal .dak-crm-gantt .is-overdue {
+	--dak-ev: var( --dak-tint-danger-text );
+	--dak-ev-bg: var( --dak-tint-danger );
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-head {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	justify-content: space-between !important;
+	gap: 10px 16px !important;
+	margin: 0 0 12px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-nav {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 6px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-title {
+	margin: 0 0 0 8px !important;
+	color: var( --dak-text ) !important;
+	font-size: 18px !important;
+	font-weight: 700 !important;
+	line-height: 1.3 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-legend {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 6px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-legend-item {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 6px !important;
+	min-height: 32px !important;
+	padding: 3px 11px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: 999px !important;
+	background: var( --dak-bg-card ) !important;
+	color: var( --dak-text ) !important;
+	font: inherit !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-legend-item[aria-pressed='false'] {
+	background: var( --dak-bg-subtle ) !important;
+	color: var( --dak-muted ) !important;
+	text-decoration: line-through !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-legend-item[aria-pressed='false'] .dak-crm-ev-dot {
+	opacity: 0.35 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-legend-n {
+	color: var( --dak-muted ) !important;
+	font-size: 12px !important;
+	font-variant-numeric: tabular-nums !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-ev-dot {
+	display: inline-block !important;
+	flex: none !important;
+	width: 9px !important;
+	height: 9px !important;
+	border-radius: 50% !important;
+	background: var( --dak-ev, var( --dak-muted ) ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-note {
+	margin: 0 0 12px !important;
+	padding: 8px 12px !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	background: var( --dak-tint-amber ) !important;
+	color: var( --dak-tint-amber-text ) !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-body {
+	display: grid !important;
+	grid-template-columns: minmax( 0, 1fr ) 290px !important;
+	align-items: start !important;
+	gap: 16px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-grid {
+	display: grid !important;
+	grid-template-columns: repeat( 7, minmax( 0, 1fr ) ) !important;
+	gap: 1px !important;
+	overflow: hidden !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: var( --dak-radius-md ) !important;
+	background: var( --dak-border ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-wd {
+	padding: 7px 8px !important;
+	background: var( --dak-bg-subtle ) !important;
+	color: var( --dak-muted ) !important;
+	font-size: 12px !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.04em !important;
+	text-transform: uppercase !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-day {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 3px !important;
+	min-width: 0 !important;
+	min-height: 112px !important;
+	padding: 4px 5px 6px !important;
+	background: var( --dak-bg-card ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-day.is-out {
+	background: var( --dak-bg-subtle ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-day.is-picked {
+	box-shadow: inset 0 0 0 2px var( --dak-primary ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-day.is-drop {
+	background: var( --dak-primary-tint ) !important;
+	outline: 2px dashed var( --dak-primary ) !important;
+	outline-offset: -4px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-num {
+	align-self: flex-start !important;
+	min-width: 28px !important;
+	height: 28px !important;
+	padding: 0 7px !important;
+	border: 0 !important;
+	border-radius: 999px !important;
+	background: none !important;
+	color: var( --dak-text ) !important;
+	font: inherit !important;
+	font-size: 13px !important;
+	font-weight: 700 !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-num:hover {
+	background: var( --dak-bg-subtle ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-day.is-out .dak-crm-cal-num {
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-day.is-today .dak-crm-cal-num {
+	background: var( --dak-primary ) !important;
+	color: #fff !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-evs {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 3px !important;
+	min-width: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-ev {
+	display: flex !important;
+	align-items: center !important;
+	gap: 5px !important;
+	width: 100% !important;
+	min-width: 0 !important;
+	min-height: 22px !important;
+	padding: 2px 6px !important;
+	border: 0 !important;
+	border-left: 3px solid var( --dak-ev ) !important;
+	border-radius: 4px !important;
+	background: var( --dak-ev-bg ) !important;
+	color: var( --dak-text ) !important;
+	font: inherit !important;
+	font-size: 12px !important;
+	font-weight: 600 !important;
+	line-height: 1.35 !important;
+	text-align: left !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-ev:hover {
+	box-shadow: 0 0 0 1px var( --dak-ev ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-ev .dak-crm-ev-dot {
+	display: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-ev-text {
+	overflow: hidden !important;
+	text-overflow: ellipsis !important;
+	white-space: nowrap !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-ev[draggable='true'] {
+	cursor: grab !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-ev.is-dragging {
+	opacity: 0.45 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-ev.is-done .dak-crm-ev-text {
+	color: var( --dak-muted ) !important;
+	text-decoration: line-through !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-more {
+	align-self: flex-start !important;
+	padding: 1px 6px !important;
+	border: 0 !important;
+	background: none !important;
+	color: var( --dak-primary ) !important;
+	font: inherit !important;
+	font-size: 12px !important;
+	font-weight: 700 !important;
+	text-decoration: underline !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-dots {
+	display: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-agenda {
+	position: sticky !important;
+	top: 16px !important;
+	padding: 14px 16px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: var( --dak-radius-md ) !important;
+	background: var( --dak-bg-card ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-agenda h3 {
+	margin: 0 0 10px !important;
+	color: var( --dak-text ) !important;
+	font-size: 15px !important;
+	font-weight: 700 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-agenda h3:focus {
+	outline: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-agenda {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 8px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-agenda li {
+	display: flex !important;
+	flex-direction: column !important;
+	align-items: flex-start !important;
+	gap: 3px !important;
+	margin: 0 !important;
+	padding: 8px 10px !important;
+	border-left: 3px solid var( --dak-ev ) !important;
+	border-radius: 0 6px 6px 0 !important;
+	background: var( --dak-bg-subtle ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-agenda-type {
+	display: inline-flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 6px !important;
+	color: var( --dak-muted ) !important;
+	font-size: 12px !important;
+	font-weight: 700 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-agenda-late,
+body.dak-app-page .dak-portal .dak-crm-agenda-doneflag {
+	padding: 0 7px !important;
+	border-radius: 999px !important;
+	background: var( --dak-tint-danger ) !important;
+	color: var( --dak-tint-danger-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-agenda-doneflag {
+	background: var( --dak-tint-success ) !important;
+	color: var( --dak-tint-success-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-agenda .dak-crm-name {
+	font-size: 14px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-agenda .dak-crm-stage {
+	font-size: 11px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-none,
+body.dak-app-page .dak-portal .dak-crm-cal-hint {
+	margin: 0 !important;
+	color: var( --dak-muted ) !important;
+	font-size: 13px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cal-agenda .dak-crm-cal-hint {
+	margin: 12px 0 0 !important;
+	font-size: 12px !important;
+}
+
+/* Timeline */
+body.dak-app-page .dak-portal .dak-crm-zoom {
+	display: inline-flex !important;
+	gap: 2px !important;
+	padding: 3px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	background: var( --dak-bg-subtle ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-zoom-btn {
+	min-height: 30px !important;
+	padding: 3px 11px !important;
+	border: 0 !important;
+	border-radius: 6px !important;
+	background: none !important;
+	color: var( --dak-muted ) !important;
+	font: inherit !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-zoom-btn[aria-pressed='true'] {
+	background: var( --dak-bg-card ) !important;
+	color: var( --dak-primary ) !important;
+	box-shadow: 0 1px 3px rgba( 24, 43, 58, 0.14 ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-chart {
+	overflow-x: auto !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: var( --dak-radius-md ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-inner {
+	min-width: 760px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-row {
+	display: grid !important;
+	grid-template-columns: 210px minmax( 0, 1fr ) !important;
+	min-height: 48px !important;
+	border-bottom: 1px solid var( --dak-border ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-rows .dak-crm-gantt-row:last-child {
+	border-bottom: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-row.is-scale {
+	min-height: 40px !important;
+	background: var( --dak-bg-subtle ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-rows .dak-crm-gantt-row:hover,
+body.dak-app-page .dak-portal .dak-crm-gantt-rows .dak-crm-gantt-row:hover .dak-crm-gantt-label {
+	background: var( --dak-bg-subtle ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-label {
+	position: sticky !important;
+	left: 0 !important;
+	z-index: 3 !important;
+	display: flex !important;
+	flex-direction: column !important;
+	align-items: flex-start !important;
+	justify-content: center !important;
+	gap: 3px !important;
+	min-width: 0 !important;
+	padding: 6px 12px !important;
+	border-right: 1px solid var( --dak-border ) !important;
+	background: var( --dak-bg-card ) !important;
+}
+
+body.dak-app-page .dak-portal .is-scale .dak-crm-gantt-label {
+	background: var( --dak-bg-subtle ) !important;
+	color: var( --dak-muted ) !important;
+	font-size: 12px !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.04em !important;
+	text-transform: uppercase !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-label .dak-crm-name {
+	display: block !important;
+	max-width: 100% !important;
+	overflow: hidden !important;
+	font-size: 14px !important;
+	text-overflow: ellipsis !important;
+	white-space: nowrap !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-label .dak-crm-stage {
+	padding: 1px 8px !important;
+	font-size: 11px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-track {
+	position: relative !important;
+	min-width: 0 !important;
+	overflow: hidden !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-line {
+	position: absolute !important;
+	top: 0 !important;
+	bottom: 0 !important;
+	width: 1px !important;
+	background: var( --dak-border ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-today {
+	position: absolute !important;
+	top: 0 !important;
+	bottom: 0 !important;
+	z-index: 1 !important;
+	width: 2px !important;
+	margin-left: -1px !important;
+	background: var( --dak-tint-danger-text ) !important;
+	opacity: 0.6 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-tick {
+	position: absolute !important;
+	bottom: 5px !important;
+	padding-left: 5px !important;
+	color: var( --dak-muted ) !important;
+	font-size: 11.5px !important;
+	font-weight: 600 !important;
+	white-space: nowrap !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-today-label {
+	position: absolute !important;
+	top: 3px !important;
+	z-index: 2 !important;
+	padding: 0 6px !important;
+	border-radius: 999px !important;
+	background: var( --dak-tint-danger-text ) !important;
+	color: var( --dak-bg-card ) !important;
+	font-size: 10.5px !important;
+	font-weight: 700 !important;
+	line-height: 16px !important;
+	transform: translateX( -50% ) !important;
+}
+
+/* The bar: when they were added → today (or their latest planned date).
+   The darker end is the time in their current stage. */
+body.dak-app-page .dak-portal .dak-crm-gantt-bar {
+	position: absolute !important;
+	top: 50% !important;
+	height: 14px !important;
+	margin: -7px 0 0 !important;
+	padding: 0 !important;
+	overflow: hidden !important;
+	border: 0 !important;
+	border-radius: 999px !important;
+	background: var( --dak-gbar-bg, var( --dak-bg-subtle ) ) !important;
+	box-shadow: inset 0 0 0 1px var( --dak-gbar, var( --dak-muted ) ) !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-bar.is-cut-start {
+	border-top-left-radius: 0 !important;
+	border-bottom-left-radius: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-bar.is-cut-end {
+	border-top-right-radius: 0 !important;
+	border-bottom-right-radius: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-stage {
+	position: absolute !important;
+	top: 0 !important;
+	right: 0 !important;
+	bottom: 0 !important;
+	background: var( --dak-gbar, var( --dak-muted ) ) !important;
+	opacity: 0.85 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-bar.is-new,
+body.dak-app-page .dak-portal .dak-crm-gantt-bar.is-intake {
+	--dak-gbar: var( --dak-tint-info-text );
+	--dak-gbar-bg: var( --dak-tint-info );
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-bar.is-contacted,
+body.dak-app-page .dak-portal .dak-crm-gantt-bar.is-pending {
+	--dak-gbar: var( --dak-tint-amber-text );
+	--dak-gbar-bg: var( --dak-tint-amber );
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-bar.is-booked {
+	--dak-gbar: var( --dak-tint-purple-text );
+	--dak-gbar-bg: var( --dak-tint-purple );
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-bar.is-converted,
+body.dak-app-page .dak-portal .dak-crm-gantt-bar.is-patient {
+	--dak-gbar: var( --dak-tint-success-text );
+	--dak-gbar-bg: var( --dak-tint-success );
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-bar.is-lost {
+	--dak-gbar: var( --dak-muted );
+	--dak-gbar-bg: var( --dak-bg-subtle );
+}
+
+/* Markers: ◆ visit, ● appointment / follow-up, ■ task. */
+body.dak-app-page .dak-portal .dak-crm-gantt-mark {
+	position: absolute !important;
+	top: 50% !important;
+	z-index: 2 !important;
+	box-sizing: border-box !important;
+	width: 16px !important;
+	height: 16px !important;
+	margin: -8px 0 0 -8px !important;
+	padding: 0 !important;
+	border: 2px solid var( --dak-bg-card ) !important;
+	border-radius: 50% !important;
+	background: var( --dak-ev, var( --dak-muted ) ) !important;
+	box-shadow: 0 0 0 1px var( --dak-ev, var( --dak-muted ) ) !important;
+	cursor: pointer !important;
+	transition: transform 0.12s ease !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-mark:hover {
+	transform: scale( 1.3 ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-mark.is-visit {
+	border-radius: 2px !important;
+	transform: rotate( 45deg ) scale( 0.85 ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-mark.is-visit:hover {
+	transform: rotate( 45deg ) scale( 1.15 ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-mark.is-task {
+	border-radius: 3px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-keys {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 6px 16px !important;
+	margin: 10px 0 0 !important;
+	color: var( --dak-muted ) !important;
+	font-size: 12.5px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-key {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 6px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-swatch {
+	display: inline-block !important;
+	width: 11px !important;
+	height: 11px !important;
+	border-radius: 50% !important;
+	background: var( --dak-ev, var( --dak-muted ) ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-key.is-bar .dak-crm-gantt-swatch {
+	width: 26px !important;
+	height: 9px !important;
+	border-radius: 999px !important;
+	background: linear-gradient( 90deg, var( --dak-tint-info ) 55%, var( --dak-tint-info-text ) 55% ) !important;
+	box-shadow: inset 0 0 0 1px var( --dak-tint-info-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-key.is-visit .dak-crm-gantt-swatch {
+	border-radius: 2px !important;
+	transform: rotate( 45deg ) scale( 0.85 ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-key.is-task .dak-crm-gantt-swatch,
+body.dak-app-page .dak-portal .dak-crm-gantt-key.is-done .dak-crm-gantt-swatch {
+	border-radius: 2px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-keys .dak-crm-cal-hint {
+	margin: 0 0 0 auto !important;
+	font-size: 12.5px !important;
+}
+
+@media ( max-width: 1100px ) {
+	body.dak-app-page .dak-portal .dak-crm-cal-body {
+		grid-template-columns: minmax( 0, 1fr ) !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-cal-agenda {
+		position: static !important;
+	}
+}
+
+/* Small screens: the month shows coloured dots; the picked day is listed below. */
+@media ( max-width: 700px ) {
+	body.dak-app-page .dak-portal .dak-crm-cal-day {
+		align-items: center !important;
+		min-height: 58px !important;
+		padding: 3px 2px !important;
+		cursor: pointer !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-cal-num {
+		align-self: center !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-cal-evs {
+		display: none !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-cal-dots {
+		display: flex !important;
+		flex-wrap: wrap !important;
+		justify-content: center !important;
+		gap: 3px !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-cal-dots .dak-crm-ev-dot {
+		width: 7px !important;
+		height: 7px !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-cal-wd {
+		padding: 6px 2px !important;
+		font-size: 11px !important;
+		text-align: center !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-cal-title {
+		flex-basis: 100% !important;
+		margin: 4px 0 0 !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-gantt-row {
+		grid-template-columns: 140px minmax( 0, 1fr ) !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-gantt-keys .dak-crm-cal-hint {
+		margin: 0 !important;
+	}
+
+	/* Touch screens can't drag; the follow-up date is changed in the panel. */
+	body.dak-app-page .dak-portal .dak-crm-cal-agenda .dak-crm-cal-hint {
+		display: none !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-viewbar {
+		flex-direction: column !important;
+		align-items: stretch !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-layouts {
+		justify-content: space-between !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-layout {
+		flex: 1 1 0 !important;
+		justify-content: center !important;
+	}
+}
+
 /* Phones -------------------------------------------------------------------- */
 @media ( max-width: 782px ) {
 	body.dak-app-page .dak-portal .dak-crm-bars li {
@@ -1450,10 +2537,6 @@ body.dak-app-page .dak-crm-timeline li.is-review.is-low .dak-crm-tl-type {
 
 	body.dak-app-page .dak-portal .dak-crm-card {
 		padding: 12px !important;
-	}
-
-	body.dak-app-page .dak-portal .dak-crm-filters {
-		grid-template-columns: repeat( 2, minmax( 0, 1fr ) ) !important;
 	}
 
 	body.dak-app-page .dak-portal .dak-crm-bulk .dak-crm-input {

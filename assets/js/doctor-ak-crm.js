@@ -2,8 +2,10 @@
  * Doctor AK Portal — CRM screen (admin dashboard section and the doctor
  * dashboard's CRM tab).
  *
- * One table for leads and patients (saved views as tabs, filters, saved
- * segments, bulk actions, inline stage/owner), a side panel per person
+ * One list of leads and patients (saved views as tabs, a filter bar with
+ * removable chips, saved segments, bulk actions, inline stage/owner) shown
+ * as a table, a month calendar (follow-ups can be dragged to another day)
+ * or a timeline per person, a side panel per person
  * (summary, details, possible duplicates, email, tasks, notes, timeline), a
  * Tasks list and — for clinic staff — an Emails tab (group emails and
  * templates) with the email composer shown in the side panel.
@@ -27,7 +29,29 @@
 	var panelBody = drawer.querySelector( '[data-crm-panel-body]' );
 	var dialog = document.getElementById( 'dak-crm-dialog' );
 
+	var LAYOUTS = [
+		{ id: 'list', label: 'List' },
+		{ id: 'calendar', label: 'Calendar' },
+		{ id: 'timeline', label: 'Timeline' },
+	];
+
+	var savedLayout = '';
+
+	try {
+		savedLayout = window.localStorage.getItem( 'dakCrmLayout' ) || '';
+	} catch ( e ) {
+		savedLayout = '';
+	}
+
 	var state = {
+		layout: LAYOUTS.some( function ( l ) {
+			return l.id === savedLayout;
+		} ) ? savedLayout : 'list',
+		moreOpen: false,
+		// Calendar: the month shown, the day picked, event types switched off.
+		cal: { month: String( config.today ).slice( 0, 8 ) + '01', day: config.today, off: { created: true }, events: [], types: [], truncated: false, drag: null },
+		// Timeline: days shown and the first day (null = keep today in view).
+		gantt: { span: 90, start: null, tasks: [] },
 		view: 'all',
 		filters: { q: '', stage: '', source: '', doctor: '', owner: '', tag: '', date_from: '', date_to: '', last_visit_from: '', last_visit_to: '', sort: '' },
 		page: 1,
@@ -100,7 +124,23 @@
 	var ICONS = {
 		edit: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12.5 3.5l4 4L7 17H3v-4z"/><path d="M11 5l4 4"/></svg>',
 		delete: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 5.5h13"/><path d="M8 5.5V3.5h4v2"/><path d="M5 5.5l.8 11h8.4l.8-11"/><path d="M8.5 9v5M11.5 9v5"/></svg>',
+		search: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.6 12.6L17 17"/></svg>',
+		filter: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 5h14M5.5 10h9M8 15h4"/></svg>',
+		list: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M7 5h10M7 10h10M7 15h10"/><path d="M3 5h.01M3 10h.01M3 15h.01" stroke-width="2.4"/></svg>',
+		calendar: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4.5" width="14" height="12.5" rx="2"/><path d="M3 8.5h14M7 3v3M13 3v3"/></svg>',
+		timeline: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 5h8M6 10h10M4 15h6"/></svg>',
+		prev: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12.5 4.5L7 10l5.5 5.5"/></svg>',
+		next: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7.5 4.5L13 10l-5.5 5.5"/></svg>',
 	};
+
+	/** A decorative icon (the text beside it carries the meaning). */
+	function icon( name ) {
+		var s = h( 'span', { class: 'dak-crm-ico', 'aria-hidden': 'true' } );
+
+		s.innerHTML = ICONS[ name ];
+
+		return s;
+	}
 
 	/**
 	 * A small icon-only button (row actions). The label is for screen
@@ -138,6 +178,29 @@
 	}
 
 	var MONTHS = [ 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec' ];
+	var MONTHS_LONG = [ 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December' ];
+	var WEEKDAYS = [ 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday' ];
+
+	/** A Date as Y-m-d (local). */
+	function ymd( d ) {
+		return d.getFullYear() + '-' + ( '0' + ( d.getMonth() + 1 ) ).slice( -2 ) + '-' + ( '0' + d.getDate() ).slice( -2 );
+	}
+
+	/** Whole days from Y-m-d $a to Y-m-d $b. */
+	function daysBetween( a, b ) {
+		return Math.round( ( parse( b ) - parse( a ) ) / 86400000 );
+	}
+
+	/** "14:30" → "2:30 pm". */
+	function fmtTime( hm ) {
+		var m = /^(\d{1,2}):(\d{2})/.exec( String( hm || '' ) );
+
+		if ( ! m ) {
+			return '';
+		}
+
+		return ( +m[ 1 ] % 12 || 12 ) + ':' + m[ 2 ] + ' ' + ( +m[ 1 ] < 12 ? 'am' : 'pm' );
+	}
 
 	function parse( value ) {
 		var m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec( String( value || '' ) );
@@ -368,39 +431,248 @@
 		} );
 	}
 
+	/** List / Calendar / Timeline switch, next to the saved views. */
+	function renderLayouts() {
+		var box = root.querySelector( '[data-crm-layouts]' );
+
+		box.textContent = '';
+
+		LAYOUTS.forEach( function ( l ) {
+			var on = l.id === state.layout;
+
+			box.appendChild( h( 'button', {
+				type: 'button',
+				class: 'dak-crm-layout' + ( on ? ' is-active' : '' ),
+				'aria-pressed': on ? 'true' : 'false',
+				onclick: function () {
+					setLayout( l.id );
+				},
+			}, [ icon( l.id ), h( 'span', { text: l.label } ) ] ) );
+		} );
+	}
+
+	function setLayout( id ) {
+		if ( id === state.layout ) {
+			return;
+		}
+
+		state.layout = id;
+		state.page = 1;
+		state.selected = {};
+
+		try {
+			window.localStorage.setItem( 'dakCrmLayout', id );
+		} catch ( e ) {
+			// Private browsing: the choice just isn't remembered.
+		}
+
+		renderLayouts();
+		renderFilters();
+		load();
+	}
+
+	var SORTS = [
+		{ id: '', label: 'Sort: Recommended' },
+		{ id: 'activity', label: 'Sort: Latest activity' },
+		{ id: 'follow_up', label: 'Sort: Follow-up date' },
+		{ id: 'name', label: 'Sort: Name (A–Z)' },
+		{ id: 'created', label: 'Sort: Newest added' },
+	];
+
+	/** "1 Dec 2026 – 31 Dec 2026", "from 1 Dec 2026", "until 31 Dec 2026". */
+	function rangeText( from, to ) {
+		if ( from && to ) {
+			return fmtDate( from ) + ' – ' + fmtDate( to );
+		}
+
+		return from ? 'from ' + fmtDate( from ) : 'until ' + fmtDate( to );
+	}
+
+	/**
+	 * The filters in use, in words, each with the filter keys that clear it
+	 * (for the chips under the filter bar).
+	 */
+	function activeFilters() {
+		var f = state.filters;
+		var out = [];
+		var label = function ( list, id ) {
+			var o = ( list || [] ).filter( function ( x ) {
+				return String( x.id ) === String( id );
+			} )[ 0 ];
+
+			return o ? o.label : '';
+		};
+
+		if ( f.q ) {
+			out.push( { keys: [ 'q' ], text: 'Search: “' + f.q + '”' } );
+		}
+
+		if ( f.stage ) {
+			out.push( { keys: [ 'stage' ], text: 'Stage: ' + ( config.stages[ f.stage ] || f.stage ) } );
+		}
+
+		if ( f.source ) {
+			out.push( { keys: [ 'source' ], text: 'Source: ' + ( config.sources[ f.source ] || f.source ) } );
+		}
+
+		if ( f.doctor ) {
+			out.push( { keys: [ 'doctor' ], text: label( config.doctors, f.doctor ) || 'Doctor' } );
+		}
+
+		if ( '' !== String( f.owner ) ) {
+			out.push( { keys: [ 'owner' ], text: 'Owner: ' + ( staffName( f.owner ) || 'Unassigned' ) } );
+		}
+
+		if ( f.tag ) {
+			out.push( { keys: [ 'tag' ], text: 'Tag: ' + f.tag } );
+		}
+
+		if ( f.date_from || f.date_to ) {
+			out.push( { keys: [ 'date_from', 'date_to' ], text: 'Added ' + rangeText( f.date_from, f.date_to ), more: true } );
+		}
+
+		if ( f.last_visit_from || f.last_visit_to ) {
+			out.push( { keys: [ 'last_visit_from', 'last_visit_to' ], text: 'Last visit ' + rangeText( f.last_visit_from, f.last_visit_to ), more: true } );
+		}
+
+		return out;
+	}
+
+	/**
+	 * The filter bar: search, the three filters people use most, "More
+	 * filters" (owner, tag, date ranges, saved segments) and sorting, with
+	 * the filters in use shown underneath as removable chips.
+	 */
 	function renderFilters() {
 		var form = root.querySelector( '[data-crm-filters]' );
 		var timer = null;
+		var controls = {};
+		var segmentSelect = null;
+		var deleteSegmentBtn = null;
 
 		form.textContent = '';
-		form.addEventListener( 'submit', function ( e ) {
+		form.onsubmit = function ( e ) {
 			e.preventDefault();
-		} );
-
-		function field( label, control ) {
-			return h( 'label', { class: 'dak-crm-filter' }, [ h( 'span', { text: label } ), control ] );
-		}
-
-		var segmentSelect = null;
+		};
 
 		function changed( key, value ) {
 			state.filters[ key ] = value;
 			state.page = 1;
 			state.selected = {};
-
 			// Edited filters are no longer the saved segment.
-			if ( segmentSelect ) {
-				state.segment = '';
-				segmentSelect.value = '';
-			}
-
+			state.segment = '';
+			sync();
 			load();
 		}
 
+		function quick( key, anyLabel, options, label ) {
+			var s = select( [ { id: '', label: anyLabel } ].concat( options ), state.filters[ key ], { class: 'dak-crm-input dak-crm-quick', 'aria-label': label } );
+
+			s.addEventListener( 'change', function () {
+				changed( key, s.value );
+			} );
+			controls[ key ] = s;
+
+			return s;
+		}
+
+		/* Main bar ---------------------------------------------------- */
+		var search = h( 'input', {
+			type: 'search',
+			class: 'dak-crm-input dak-crm-search-input',
+			placeholder: staff ? 'Search by name, phone or email' : 'Search your patients',
+			'aria-label': 'Search people',
+			value: state.filters.q,
+		} );
+
+		search.addEventListener( 'input', function () {
+			clearTimeout( timer );
+			timer = setTimeout( function () {
+				changed( 'q', search.value.trim() );
+			}, 300 );
+		} );
+		controls.q = search;
+
+		var bar = h( 'div', { class: 'dak-crm-toolbar' }, [
+			h( 'div', { class: 'dak-crm-search' }, [ icon( 'search' ), search ] ),
+			quick( 'stage', 'All stages', mapToOptions( config.stages ), 'Stage' ),
+			quick( 'source', 'All sources', mapToOptions( config.sources ), 'Source' ),
+			staff ? quick( 'doctor', 'All doctors', config.doctors, 'Doctor' ) : null,
+		] );
+
+		var badge = h( 'span', { class: 'dak-crm-more-count' } );
+		var moreBtn = h( 'button', {
+			type: 'button',
+			class: 'dak-crm-more-btn',
+			'aria-expanded': state.moreOpen ? 'true' : 'false',
+			'aria-controls': 'dak-crm-more',
+			onclick: function () {
+				state.moreOpen = ! state.moreOpen;
+				more.hidden = ! state.moreOpen;
+				moreBtn.setAttribute( 'aria-expanded', state.moreOpen ? 'true' : 'false' );
+			},
+		}, [ icon( 'filter' ), h( 'span', { text: 'More filters' } ), badge ] );
+
+		bar.appendChild( moreBtn );
+		bar.appendChild( h( 'span', { class: 'dak-crm-toolbar-gap' } ) );
+
+		// Sorting means nothing on the calendar.
+		if ( 'calendar' !== state.layout ) {
+			var sort = select( SORTS, state.filters.sort, { class: 'dak-crm-input dak-crm-quick dak-crm-sort', 'aria-label': 'Sort by' } );
+
+			sort.addEventListener( 'change', function () {
+				changed( 'sort', sort.value );
+			} );
+			bar.appendChild( sort );
+		}
+
+		form.appendChild( bar );
+
+		/* More filters ------------------------------------------------ */
+		var more = h( 'div', { class: 'dak-crm-more', id: 'dak-crm-more', hidden: ! state.moreOpen } );
+
+		function group( label, kids, cls ) {
+			return h( 'div', { class: 'dak-crm-more-field' + ( cls ? ' ' + cls : '' ), role: 'group', 'aria-label': label }, [ h( 'span', { class: 'dak-crm-more-label', 'aria-hidden': 'true', text: label } ) ].concat( kids ) );
+		}
+
+		function dateInput( key, label ) {
+			var d = h( 'input', { type: 'date', class: 'dak-crm-input', 'aria-label': label, value: state.filters[ key ] } );
+
+			d.addEventListener( 'change', function () {
+				changed( key, d.value );
+			} );
+			controls[ key ] = d;
+
+			return d;
+		}
+
 		if ( staff ) {
-			segmentSelect = select( [ { id: '', label: state.segments.length ? 'None' : 'None saved yet' } ].concat( state.segments.map( function ( s ) {
+			more.appendChild( group( 'Owner', [ quick( 'owner', 'Anyone', [ { id: '0', label: 'Unassigned' } ].concat( config.staff ), 'Owner' ) ] ) );
+		}
+
+		if ( ( config.tags || [] ).length ) {
+			more.appendChild( group( 'Tag', [ quick( 'tag', 'Any tag', config.tags.map( function ( t ) {
+				return { id: t, label: t };
+			} ), 'Tag' ) ] ) );
+		}
+
+		more.appendChild( group( 'Added to the CRM', [ h( 'span', { class: 'dak-crm-range' }, [
+			dateInput( 'date_from', 'Added from' ),
+			h( 'span', { class: 'dak-crm-range-sep', 'aria-hidden': 'true', text: 'to' } ),
+			dateInput( 'date_to', 'Added to' ),
+		] ) ], 'is-wide' ) );
+
+		more.appendChild( group( 'Last visit', [ h( 'span', { class: 'dak-crm-range' }, [
+			dateInput( 'last_visit_from', 'Last visit from' ),
+			h( 'span', { class: 'dak-crm-range-sep', 'aria-hidden': 'true', text: 'to' } ),
+			dateInput( 'last_visit_to', 'Last visit to' ),
+		] ) ], 'is-wide' ) );
+
+		if ( staff ) {
+			segmentSelect = select( [ { id: '', label: state.segments.length ? 'Choose a saved segment…' : 'None saved yet' } ].concat( state.segments.map( function ( s ) {
 				return { id: s.id, label: s.name };
-			} ) ), state.segment, { class: 'dak-crm-input' } );
+			} ) ), state.segment, { class: 'dak-crm-input', 'aria-label': 'Saved segment' } );
+
 			segmentSelect.addEventListener( 'change', function () {
 				var seg = state.segments.filter( function ( s ) {
 					return s.id === segmentSelect.value;
@@ -416,79 +688,99 @@
 				renderFilters();
 				load();
 			} );
-			form.appendChild( field( 'Saved segment', segmentSelect ) );
+
+			deleteSegmentBtn = btn( 'Delete', 'dak-button-secondary', deleteSegment, { hidden: ! state.segment, 'aria-label': 'Delete this saved segment' } );
+
+			more.appendChild( group( 'Saved segments', [ h( 'span', { class: 'dak-crm-segment-row' }, [
+				segmentSelect,
+				deleteSegmentBtn,
+				btn( 'Save current filters', 'dak-button-secondary', saveSegment ),
+			] ) ], 'is-wide' ) );
 		}
 
-		var search = h( 'input', { type: 'search', class: 'dak-crm-input', placeholder: 'Name, phone or email', value: state.filters.q } );
-		search.addEventListener( 'input', function () {
-			clearTimeout( timer );
-			timer = setTimeout( function () {
-				changed( 'q', search.value.trim() );
-			}, 300 );
-		} );
-		form.appendChild( field( 'Search', search ) );
+		form.appendChild( more );
 
-		var add = function ( key, label, options ) {
-			var s = select( [ { id: '', label: 'Any' } ].concat( options ), state.filters[ key ], { class: 'dak-crm-input' } );
-			s.addEventListener( 'change', function () {
-				changed( key, s.value );
-			} );
-			form.appendChild( field( label, s ) );
-		};
+		/* Chips ------------------------------------------------------- */
+		var chips = h( 'div', { class: 'dak-crm-fchips', role: 'group', 'aria-label': 'Filters in use' } );
 
-		add( 'stage', 'Stage', mapToOptions( config.stages ) );
-		add( 'source', 'Source', mapToOptions( config.sources ) );
+		form.appendChild( chips );
 
-		if ( staff ) {
-			add( 'doctor', 'Doctor', config.doctors );
-			add( 'owner', 'Owner', [ { id: '0', label: 'Unassigned' } ].concat( config.staff ) );
-		}
-
-		if ( ( config.tags || [] ).length ) {
-			add( 'tag', 'Tag', config.tags.map( function ( t ) {
-				return { id: t, label: t };
-			} ) );
-		}
-
-		[ [ 'date_from', 'Added from' ], [ 'date_to', 'Added to' ], [ 'last_visit_from', 'Last visit from' ], [ 'last_visit_to', 'Last visit to' ] ].forEach( function ( pair ) {
-			var d = h( 'input', { type: 'date', class: 'dak-crm-input', value: state.filters[ pair[ 0 ] ] } );
-			d.addEventListener( 'change', function () {
-				changed( pair[ 0 ], d.value );
-			} );
-			form.appendChild( field( pair[ 1 ], d ) );
-		} );
-
-		var sort = select( [
-			{ id: '', label: 'Default' },
-			{ id: 'activity', label: 'Latest activity' },
-			{ id: 'follow_up', label: 'Follow-up date' },
-			{ id: 'name', label: 'Name' },
-			{ id: 'created', label: 'Newest added' },
-		], state.filters.sort, { class: 'dak-crm-input' } );
-		sort.addEventListener( 'change', function () {
-			changed( 'sort', sort.value );
-		} );
-		form.appendChild( field( 'Sort by', sort ) );
-
-		var actions = h( 'div', { class: 'dak-crm-filter is-action' }, [ btn( 'Clear filters', 'dak-button-secondary', function () {
+		function clearAll() {
 			Object.keys( state.filters ).forEach( function ( k ) {
 				state.filters[ k ] = '';
 			} );
 			state.segment = '';
 			state.page = 1;
+			state.selected = {};
 			renderFilters();
 			load();
-		} ) ] );
+			root.querySelector( '.dak-crm-search-input' ).focus();
+		}
 
-		if ( staff ) {
-			actions.appendChild( btn( 'Save as segment', 'dak-button-secondary', saveSegment ) );
+		function renderChips() {
+			var list = activeFilters();
+			var seg = state.segments.filter( function ( s ) {
+				return s.id === state.segment;
+			} )[ 0 ];
 
-			if ( state.segment ) {
-				actions.appendChild( btn( 'Delete segment', 'dak-button-secondary', deleteSegment ) );
+			chips.textContent = '';
+			chips.hidden = ! list.length && ! seg;
+
+			if ( seg ) {
+				chips.appendChild( h( 'span', { class: 'dak-crm-fchip is-segment', text: 'Segment: ' + seg.name } ) );
+			}
+
+			list.forEach( function ( item, i ) {
+				chips.appendChild( h( 'button', {
+					type: 'button',
+					class: 'dak-crm-fchip',
+					'aria-label': 'Remove filter: ' + item.text,
+					onclick: function () {
+						item.keys.forEach( function ( k ) {
+							state.filters[ k ] = '';
+						} );
+						state.segment = '';
+						state.page = 1;
+						state.selected = {};
+						renderFilters();
+						load();
+
+						// Keep keyboard users in the chip row.
+						var left = root.querySelectorAll( '.dak-crm-fchips .dak-crm-fchip' );
+						var next = left[ Math.min( i, left.length - 1 ) ] || root.querySelector( '.dak-crm-search-input' );
+						next.focus();
+					},
+				}, [ h( 'span', { text: item.text } ), h( 'span', { class: 'dak-crm-fchip-x', 'aria-hidden': 'true', text: '×' } ) ] ) );
+			} );
+
+			if ( list.length || seg ) {
+				chips.appendChild( h( 'button', { type: 'button', class: 'dak-crm-fchip-clear', text: 'Clear all', onclick: clearAll } ) );
 			}
 		}
 
-		form.appendChild( actions );
+		/** Highlights filters in use, counts the hidden ones, redraws the chips. */
+		function sync() {
+			Object.keys( controls ).forEach( function ( k ) {
+				controls[ k ].classList.toggle( 'is-set', '' !== String( state.filters[ k ] ) );
+			} );
+
+			var hidden = activeFilters().filter( function ( item ) {
+				return item.more || 'owner' === item.keys[ 0 ] || 'tag' === item.keys[ 0 ];
+			} ).length;
+
+			badge.textContent = hidden ? String( hidden ) : '';
+			badge.hidden = ! hidden;
+			moreBtn.setAttribute( 'aria-label', 'More filters' + ( hidden ? ' (' + hidden + ' in use)' : '' ) );
+
+			if ( segmentSelect ) {
+				segmentSelect.value = state.segment;
+				deleteSegmentBtn.hidden = ! state.segment;
+			}
+
+			renderChips();
+		}
+
+		sync();
 	}
 
 	/** Saves the current view + filters under a name (staff). */
@@ -588,45 +880,99 @@
 	 * Table
 	 * ---------------------------------------------------------------- */
 
+	var loadSeq = 0;
+
+	/**
+	 * Fetches and draws the people list in the chosen layout (table,
+	 * calendar or timeline) for the current view and filters. Only the
+	 * latest request is drawn, so fast typing can't show stale results.
+	 */
 	function load() {
-		var table = root.querySelector( '[data-crm-table]' );
+		var seq = ++loadSeq;
+		var layout = state.layout;
+		var boxes = {
+			list: root.querySelector( '[data-crm-table]' ),
+			calendar: root.querySelector( '[data-crm-calendar]' ),
+			timeline: root.querySelector( '[data-crm-gantt]' ),
+		};
 
-		table.setAttribute( 'aria-busy', 'true' );
-
-		var fields = { view: state.view, page: state.page };
-
-		Object.keys( state.filters ).forEach( function ( k ) {
-			fields[ k ] = state.filters[ k ];
+		Object.keys( boxes ).forEach( function ( k ) {
+			boxes[ k ].hidden = k !== layout;
+			boxes[ k ].removeAttribute( 'aria-busy' );
 		} );
+		root.querySelector( '[data-crm-people]' ).setAttribute( 'data-layout', layout );
+		boxes[ layout ].setAttribute( 'aria-busy', 'true' );
 
-		return post( 'list', fields ).then( function ( res ) {
-			table.removeAttribute( 'aria-busy' );
+		var fields = listFields();
+		var op = 'list';
+
+		fields.page = state.page;
+
+		if ( 'calendar' === layout ) {
+			var range = calRange();
+
+			op = 'calendar';
+			fields.from = range.from;
+			fields.to = range.to;
+		} else if ( 'timeline' === layout ) {
+			op = 'timeline';
+		}
+
+		return post( op, fields ).then( function ( res ) {
+			if ( seq !== loadSeq ) {
+				return;
+			}
+
+			boxes[ layout ].removeAttribute( 'aria-busy' );
 
 			if ( ! res.success ) {
 				return;
 			}
 
-			state.rows = res.data.rows;
 			state.counts = res.data.counts;
-			state.pages = res.data.pages;
-			state.page = res.data.page;
 			state.total = res.data.total;
+
+			if ( 'calendar' === layout ) {
+				state.cal.events = res.data.events;
+				state.cal.types = res.data.types;
+				state.cal.truncated = !! res.data.truncated;
+				state.pages = 1;
+				state.rows = [];
+			} else {
+				state.rows = res.data.rows;
+				state.pages = res.data.pages;
+				state.page = res.data.page;
+				state.gantt.tasks = res.data.tasks || [];
+			}
+
 			renderViews();
-			renderTable();
 			renderBulk();
 			renderPager();
+			renderSummary();
 
-			root.querySelector( '[data-crm-summary]' ).textContent = res.data.total + ' ' + ( 1 === res.data.total ? 'person' : 'people' ) + ' in “' + config.views[ state.view ] + '”.';
-
-			var actions = root.querySelector( '[data-crm-summary-actions]' );
-			actions.textContent = '';
-
-			if ( staff && res.data.total ) {
-				actions.appendChild( btn( 1 === res.data.total ? 'Email this person' : 'Email these ' + res.data.total + ' people', 'dak-button-secondary', function ( e ) {
-					openComposer( { mode: 'group', audience: { type: 'filter', label: audienceLabel(), count: state.total } }, e.currentTarget );
-				} ) );
+			if ( 'calendar' === layout ) {
+				renderCalendar();
+			} else if ( 'timeline' === layout ) {
+				renderGantt();
+			} else {
+				renderTable();
 			}
 		} );
+	}
+
+	function renderSummary() {
+		var n = state.total;
+
+		root.querySelector( '[data-crm-summary]' ).textContent = n + ' ' + ( 1 === n ? 'person' : 'people' ) + ' in “' + config.views[ state.view ] + '”' + ( 'timeline' === state.layout && state.pages > 1 ? ' · page ' + state.page + ' of ' + state.pages : '' ) + '.';
+
+		var actions = root.querySelector( '[data-crm-summary-actions]' );
+		actions.textContent = '';
+
+		if ( staff && n ) {
+			actions.appendChild( btn( 1 === n ? 'Email this person' : 'Email these ' + n + ' people', 'dak-button-secondary', function ( e ) {
+				openComposer( { mode: 'group', audience: { type: 'filter', label: audienceLabel(), count: state.total } }, e.currentTarget );
+			} ) );
+		}
 	}
 
 	/** The current view and filters, as request fields. */
@@ -707,11 +1053,14 @@
 			}
 
 			cells.push( h( 'td', { 'data-label': 'Name', class: 'dak-crm-col-name dak-col-primary' }, [
-				h( 'button', { type: 'button', class: 'dak-crm-name', text: r.name, 'aria-label': 'Open ' + r.name, onclick: function ( e ) {
-					openPanel( r.id, e.currentTarget );
-				} } ),
-				h( 'span', { class: 'dak-cell-sub', text: [ r.phone, r.email ].filter( Boolean ).join( ' · ' ) } ),
-				r.patientNumber ? h( 'span', { class: 'dak-crm-badge', text: r.patientNumber } ) : null,
+				h( 'span', { class: 'dak-crm-name-line' }, [
+					h( 'button', { type: 'button', class: 'dak-crm-name', text: r.name, 'aria-label': 'Open ' + r.name, onclick: function ( e ) {
+						openPanel( r.id, e.currentTarget );
+					} } ),
+					r.patientNumber ? h( 'span', { class: 'dak-crm-badge', text: r.patientNumber } ) : null,
+				] ),
+				r.phone ? h( 'span', { class: 'dak-cell-sub dak-crm-clip', text: r.phone } ) : null,
+				r.email ? h( 'span', { class: 'dak-cell-sub dak-crm-clip', title: r.email, text: r.email } ) : null,
 			] ) );
 
 			cells.push( h( 'td', { 'data-label': 'Source', text: config.sources[ r.source ] || r.source } ) );
@@ -726,7 +1075,7 @@
 				cells.push( h( 'td', { 'data-label': 'Stage' }, [ stagePill( r.stage ) ] ) );
 			}
 
-			cells.push( h( 'td', { 'data-label': 'Doctor / service' }, [
+			cells.push( h( 'td', { 'data-label': 'Doctor / service', class: 'dak-crm-col-doctor' }, [
 				h( 'span', { text: r.doctors.join( ', ' ) || '—' } ),
 				r.services.length ? h( 'span', { class: 'dak-cell-sub', text: r.services.join( ', ' ) } ) : null,
 				r.flags.indexOf( 'pending_payment' ) !== -1 ? h( 'span', { class: 'dak-crm-flag is-amber', text: 'Unpaid online booking' } ) : null,
@@ -739,8 +1088,9 @@
 			] ) );
 
 			var overdue = r.followUp && r.followUp <= config.today;
-			cells.push( h( 'td', { 'data-label': 'Next follow-up' }, [
-				r.followUp ? h( 'span', { class: 'dak-crm-due' + ( overdue ? ' is-due' : '' ), text: ( r.followUp < config.today ? 'Overdue · ' : ( r.followUp === config.today ? 'Today · ' : '' ) ) + fmtDate( r.followUp ) } ) : h( 'span', { class: 'dak-cell-sub', text: '—' } ),
+			cells.push( h( 'td', { 'data-label': 'Next follow-up', class: 'dak-crm-nowrap' }, [
+				r.followUp ? h( 'span', { class: 'dak-crm-due' + ( overdue ? ' is-due' : '' ), text: fmtDate( r.followUp ) } ) : h( 'span', { class: 'dak-cell-sub', text: '—' } ),
+				r.followUp && overdue ? h( 'span', { class: 'dak-cell-sub dak-crm-due is-due', text: r.followUp < config.today ? 'Overdue' : 'Today' } ) : null,
 			] ) );
 
 			if ( staff ) {
@@ -816,6 +1166,595 @@
 		}, { disabled: state.page >= state.pages } ) );
 	}
 
+	/** A prev/next arrow button that can be found again after a redraw. */
+	function navBtn( dir, label, onclick ) {
+		var b = iconBtn( dir, label, label, onclick );
+
+		b.setAttribute( 'data-nav', dir );
+
+		return b;
+	}
+
+	/** Re-focuses a control after its container was redrawn. */
+	function refocus( box, selector ) {
+		var el = box.querySelector( selector );
+
+		if ( el ) {
+			el.focus();
+		}
+	}
+
+	/* ------------------------------------------------------------------
+	 * Calendar: follow-ups, tasks, appointments, visits and new contacts
+	 * for the people in the current view, by day.
+	 * ---------------------------------------------------------------- */
+
+	var CAL_TYPES = [
+		{ id: 'follow_up', label: 'Follow-ups', one: 'Follow-up' },
+		{ id: 'task', label: 'Tasks', one: 'Task' },
+		{ id: 'appointment', label: 'Appointments', one: 'Appointment' },
+		{ id: 'visit', label: 'Last visits', one: 'Last visit' },
+		{ id: 'created', label: 'New contacts', one: 'Added' },
+	];
+	var CAL_ORDER = { appointment: 0, follow_up: 1, task: 2, visit: 3, created: 4 };
+	var CAL_MAX = 3;
+
+	function calTypeName( type ) {
+		var t = CAL_TYPES.filter( function ( x ) {
+			return x.id === type;
+		} )[ 0 ];
+
+		return t ? t.one : type;
+	}
+
+	/** The days the month grid shows: whole weeks, Monday first. */
+	function calRange() {
+		var first = parse( state.cal.month );
+		var lead = ( first.getDay() + 6 ) % 7;
+		var days = new Date( first.getFullYear(), first.getMonth() + 1, 0 ).getDate();
+		var weeks = Math.ceil( ( lead + days ) / 7 );
+		var from = addDays( state.cal.month, -lead );
+
+		return { from: from, to: addDays( from, ( weeks * 7 ) - 1 ), weeks: weeks };
+	}
+
+	function calGo( month, day, focusSelector ) {
+		state.cal.month = month;
+		state.cal.day = day;
+		load().then( function () {
+			refocus( root.querySelector( '[data-crm-calendar]' ), focusSelector );
+		} );
+	}
+
+	function calShift( months, focusSelector ) {
+		var m = parse( state.cal.month );
+		var month = ymd( new Date( m.getFullYear(), m.getMonth() + months, 1 ) );
+
+		calGo( month, month.slice( 0, 7 ) === config.today.slice( 0, 7 ) ? config.today : month, focusSelector );
+	}
+
+	function evOverdue( ev ) {
+		return ev.date < config.today && ( 'follow_up' === ev.type || ( 'task' === ev.type && 'open' === ev.status ) );
+	}
+
+	function evDone( ev ) {
+		return 'task' === ev.type && 'open' !== ev.status;
+	}
+
+	/** "Task · Ayesha Khan · Call back about results (done)" — for tooltips and screen readers. */
+	function evText( ev ) {
+		var parts = [ calTypeName( ev.type ) + ( ev.time ? ' at ' + fmtTime( ev.time ) : '' ), ev.name ];
+
+		if ( 'task' === ev.type ) {
+			parts.push( ev.title + ( evDone( ev ) ? ' (' + String( config.taskStatus[ ev.status ] || ev.status ).toLowerCase() + ')' : '' ) );
+		}
+
+		if ( evOverdue( ev ) ) {
+			parts.push( 'overdue' );
+		}
+
+		return parts.join( ' · ' );
+	}
+
+	function calChip( ev ) {
+		var movable = 'follow_up' === ev.type;
+		var text = evText( ev );
+		var chip = h( 'button', {
+			type: 'button',
+			class: 'dak-crm-ev is-' + ev.type + ( evOverdue( ev ) ? ' is-overdue' : '' ) + ( evDone( ev ) ? ' is-done' : '' ),
+			title: text + ( movable ? ' — drag to another day to move it' : '' ),
+			'aria-label': text,
+			draggable: movable ? 'true' : null,
+			onclick: function ( e ) {
+				openPanel( ev.contactId, e.currentTarget );
+			},
+		}, [
+			h( 'span', { class: 'dak-crm-ev-dot', 'aria-hidden': 'true' } ),
+			h( 'span', { class: 'dak-crm-ev-text', text: ( ev.time ? fmtTime( ev.time ) + ' ' : '' ) + ev.name } ),
+		] );
+
+		if ( movable ) {
+			chip.addEventListener( 'dragstart', function ( e ) {
+				state.cal.drag = ev;
+				e.dataTransfer.effectAllowed = 'move';
+				e.dataTransfer.setData( 'text/plain', String( ev.contactId ) );
+				chip.classList.add( 'is-dragging' );
+			} );
+			chip.addEventListener( 'dragend', function () {
+				state.cal.drag = null;
+				chip.classList.remove( 'is-dragging' );
+				Array.prototype.forEach.call( root.querySelectorAll( '.dak-crm-cal-day.is-drop' ), function ( c ) {
+					c.classList.remove( 'is-drop' );
+				} );
+			} );
+		}
+
+		return chip;
+	}
+
+	/** Drag-and-drop: a follow-up dropped on another day. */
+	function moveFollowUp( ev, date ) {
+		if ( ! ev || ev.date === date ) {
+			return;
+		}
+
+		post( 'update', { id: ev.contactId, follow_up_date: date } ).then( function ( res ) {
+			if ( res.success ) {
+				flash( 'Follow-up with ' + ev.name + ' moved to ' + fmtDate( date ) + '.' );
+				state.cal.day = date;
+				load();
+			}
+		} );
+	}
+
+	function calDay( date, events, month ) {
+		var d = parse( date );
+		var picked = date === state.cal.day;
+		var label = WEEKDAYS[ d.getDay() ] + ' ' + d.getDate() + ' ' + MONTHS_LONG[ d.getMonth() ] + ( events.length ? ', ' + events.length + ( 1 === events.length ? ' item' : ' items' ) : '' );
+		var cell = h( 'div', {
+			class: 'dak-crm-cal-day' + ( d.getMonth() === month.getMonth() ? '' : ' is-out' ) + ( date === config.today ? ' is-today' : '' ) + ( picked ? ' is-picked' : '' ) + ( events.length ? ' has-events' : '' ),
+			'data-date': date,
+		} );
+
+		cell.appendChild( h( 'button', {
+			type: 'button',
+			class: 'dak-crm-cal-num',
+			'aria-label': label,
+			'aria-pressed': picked ? 'true' : 'false',
+			text: String( d.getDate() ),
+			onclick: function () {
+				pickDay( date, false );
+			},
+		} ) );
+
+		var list = h( 'div', { class: 'dak-crm-cal-evs' } );
+
+		events.slice( 0, CAL_MAX ).forEach( function ( ev ) {
+			list.appendChild( calChip( ev ) );
+		} );
+
+		if ( events.length > CAL_MAX ) {
+			list.appendChild( h( 'button', {
+				type: 'button',
+				class: 'dak-crm-cal-more',
+				text: '+' + ( events.length - CAL_MAX ) + ' more',
+				'aria-label': 'Show all ' + events.length + ' on ' + WEEKDAYS[ d.getDay() ] + ' ' + d.getDate() + ' ' + MONTHS_LONG[ d.getMonth() ],
+				onclick: function () {
+					pickDay( date, true );
+				},
+			} ) );
+		}
+
+		cell.appendChild( list );
+
+		// Small screens show coloured dots; tapping the day lists them below.
+		if ( events.length ) {
+			var kinds = [];
+
+			events.forEach( function ( ev ) {
+				if ( kinds.indexOf( ev.type ) === -1 ) {
+					kinds.push( ev.type );
+				}
+			} );
+
+			cell.appendChild( h( 'span', { class: 'dak-crm-cal-dots', 'aria-hidden': 'true' }, kinds.map( function ( k ) {
+				return h( 'span', { class: 'dak-crm-ev-dot is-' + k } );
+			} ) ) );
+		}
+
+		cell.addEventListener( 'click', function ( e ) {
+			if ( e.target === cell || e.target.closest( '.dak-crm-cal-dots' ) ) {
+				pickDay( date, false );
+			}
+		} );
+
+		cell.addEventListener( 'dragover', function ( e ) {
+			if ( state.cal.drag ) {
+				e.preventDefault();
+				e.dataTransfer.dropEffect = 'move';
+				cell.classList.add( 'is-drop' );
+			}
+		} );
+		cell.addEventListener( 'dragleave', function ( e ) {
+			if ( ! cell.contains( e.relatedTarget ) ) {
+				cell.classList.remove( 'is-drop' );
+			}
+		} );
+		cell.addEventListener( 'drop', function ( e ) {
+			var ev = state.cal.drag;
+
+			e.preventDefault();
+			cell.classList.remove( 'is-drop' );
+			state.cal.drag = null;
+			moveFollowUp( ev, date );
+		} );
+
+		return cell;
+	}
+
+	function pickDay( date, toAgenda ) {
+		var box = root.querySelector( '[data-crm-calendar]' );
+
+		state.cal.day = date;
+		renderCalendar();
+		refocus( box, toAgenda ? '#dak-crm-agenda-title' : '[data-date="' + date + '"] .dak-crm-cal-num' );
+	}
+
+	function renderCalendar() {
+		var box = root.querySelector( '[data-crm-calendar]' );
+		var range = calRange();
+		var month = parse( state.cal.month );
+		var monthKey = state.cal.month.slice( 0, 7 );
+		var allowed = CAL_TYPES.filter( function ( t ) {
+			return state.cal.types.indexOf( t.id ) !== -1;
+		} );
+		var counts = {};
+		var byDay = {};
+
+		state.cal.events.forEach( function ( ev ) {
+			if ( ev.date.slice( 0, 7 ) === monthKey ) {
+				counts[ ev.type ] = ( counts[ ev.type ] || 0 ) + 1;
+			}
+		} );
+
+		state.cal.events.filter( function ( ev ) {
+			return ! state.cal.off[ ev.type ];
+		} ).sort( function ( a, b ) {
+			return ( CAL_ORDER[ a.type ] - CAL_ORDER[ b.type ] ) || String( a.time ).localeCompare( String( b.time ) ) || a.name.localeCompare( b.name );
+		} ).forEach( function ( ev ) {
+			( byDay[ ev.date ] = byDay[ ev.date ] || [] ).push( ev );
+		} );
+
+		box.textContent = '';
+
+		/* Head: month navigation and what to show ------------------- */
+		box.appendChild( h( 'div', { class: 'dak-crm-cal-head' }, [
+			h( 'div', { class: 'dak-crm-cal-nav' }, [
+				navBtn( 'prev', 'Previous month', function () {
+					calShift( -1, '[data-nav="prev"]' );
+				} ),
+				btn( 'Today', 'dak-button-secondary', function () {
+					calGo( config.today.slice( 0, 8 ) + '01', config.today, '[data-date="' + config.today + '"] .dak-crm-cal-num' );
+				} ),
+				navBtn( 'next', 'Next month', function () {
+					calShift( 1, '[data-nav="next"]' );
+				} ),
+				h( 'h2', { class: 'dak-crm-cal-title', 'aria-live': 'polite', text: MONTHS_LONG[ month.getMonth() ] + ' ' + month.getFullYear() } ),
+			] ),
+			h( 'div', { class: 'dak-crm-cal-legend', role: 'group', 'aria-label': 'Show on the calendar' }, allowed.map( function ( t ) {
+				var on = ! state.cal.off[ t.id ];
+
+				return h( 'button', {
+					type: 'button',
+					class: 'dak-crm-cal-legend-item is-' + t.id,
+					'aria-pressed': on ? 'true' : 'false',
+					'data-type': t.id,
+					onclick: function () {
+						state.cal.off[ t.id ] = on;
+						renderCalendar();
+						refocus( box, '[data-type="' + t.id + '"]' );
+					},
+				}, [
+					h( 'span', { class: 'dak-crm-ev-dot', 'aria-hidden': 'true' } ),
+					h( 'span', { text: t.label } ),
+					h( 'span', { class: 'dak-crm-cal-legend-n', text: String( counts[ t.id ] || 0 ) } ),
+				] );
+			} ) ),
+		] ) );
+
+		if ( state.cal.truncated ) {
+			box.appendChild( h( 'p', { class: 'dak-crm-cal-note', text: 'There’s a lot this month, so some items aren’t shown. Narrow the view or filters to see everything.' } ) );
+		}
+
+		/* Month grid -------------------------------------------------- */
+		var grid = h( 'div', { class: 'dak-crm-cal-grid' } );
+
+		[ 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun' ].forEach( function ( wd ) {
+			grid.appendChild( h( 'div', { class: 'dak-crm-cal-wd', 'aria-hidden': 'true', text: wd } ) );
+		} );
+
+		for ( var i = 0; i < range.weeks * 7; i++ ) {
+			var date = addDays( range.from, i );
+			grid.appendChild( calDay( date, byDay[ date ] || [], month ) );
+		}
+
+		/* The picked day, in full ------------------------------------- */
+		var day = state.cal.day;
+		var dd = parse( day );
+		var dayEvents = byDay[ day ] || [];
+		var agenda = h( 'section', { class: 'dak-crm-cal-agenda', 'aria-labelledby': 'dak-crm-agenda-title' }, [
+			h( 'h3', { id: 'dak-crm-agenda-title', tabindex: '-1', text: WEEKDAYS[ dd.getDay() ] + ', ' + fmtDate( day ) + ( day === config.today ? ' · Today' : '' ) } ),
+		] );
+
+		if ( ! dayEvents.length ) {
+			agenda.appendChild( h( 'p', { class: 'dak-crm-cal-none', text: 'Nothing on this day.' } ) );
+		} else {
+			agenda.appendChild( h( 'ul', { class: 'dak-crm-agenda' }, dayEvents.map( function ( ev ) {
+				return h( 'li', { class: 'is-' + ev.type + ( evDone( ev ) ? ' is-done' : '' ) }, [
+					h( 'span', { class: 'dak-crm-agenda-type' }, [
+						h( 'span', { class: 'dak-crm-ev-dot is-' + ev.type, 'aria-hidden': 'true' } ),
+						calTypeName( ev.type ) + ( ev.time ? ' · ' + fmtTime( ev.time ) : '' ),
+						evOverdue( ev ) ? h( 'span', { class: 'dak-crm-agenda-late', text: 'Overdue' } ) : null,
+						evDone( ev ) ? h( 'span', { class: 'dak-crm-agenda-doneflag', text: config.taskStatus[ ev.status ] || ev.status } ) : null,
+					] ),
+					h( 'button', { type: 'button', class: 'dak-crm-name', text: ev.name, onclick: function ( e ) {
+						openPanel( ev.contactId, e.currentTarget );
+					} } ),
+					'task' === ev.type ? h( 'span', { class: 'dak-cell-sub', text: ev.title } ) : null,
+					stagePill( ev.stage ),
+				] );
+			} ) ) );
+		}
+
+		agenda.appendChild( h( 'p', { class: 'dak-crm-cal-hint', text: 'Tip: drag a follow-up to another day to move it.' } ) );
+
+		box.appendChild( h( 'div', { class: 'dak-crm-cal-body' }, [ grid, agenda ] ) );
+	}
+
+	/* ------------------------------------------------------------------
+	 * Timeline (Gantt): one row per person on this page — how long
+	 * they've been in the CRM, their current stage, and their visits,
+	 * appointment, follow-up and tasks on a shared time axis.
+	 * ---------------------------------------------------------------- */
+
+	var GANTT_SPANS = [
+		{ days: 30, label: '1 month' },
+		{ days: 90, label: '3 months' },
+		{ days: 180, label: '6 months' },
+		{ days: 365, label: '1 year' },
+	];
+
+	function ganttStart() {
+		return state.gantt.start || addDays( config.today, -Math.round( state.gantt.span * 0.7 ) );
+	}
+
+	/** Axis labels: Mondays for a month, the 1st of each month otherwise. */
+	function ganttTicks( start, end, span ) {
+		var out = [];
+		var d = parse( start );
+
+		if ( span <= 45 ) {
+			d.setDate( d.getDate() + ( ( 8 - d.getDay() ) % 7 ) );
+
+			while ( ymd( d ) <= end ) {
+				out.push( { date: ymd( d ), label: d.getDate() + ' ' + MONTHS[ d.getMonth() ] } );
+				d.setDate( d.getDate() + 7 );
+			}
+
+			return out;
+		}
+
+		d = new Date( d.getFullYear(), d.getMonth() + ( 1 === d.getDate() ? 0 : 1 ), 1 );
+
+		while ( ymd( d ) <= end ) {
+			out.push( { date: ymd( d ), label: MONTHS[ d.getMonth() ] + ( 0 === d.getMonth() || ! out.length ? ' ' + d.getFullYear() : '' ) } );
+			d = new Date( d.getFullYear(), d.getMonth() + 1, 1 );
+		}
+
+		return out;
+	}
+
+	/** The dated points of one person's row. */
+	function ganttMarks( r, tasks ) {
+		var marks = [];
+		var oneVisit = r.firstVisit && r.firstVisit === r.lastVisit;
+
+		if ( r.firstVisit ) {
+			marks.push( { type: 'visit', date: r.firstVisit, text: oneVisit ? 'Visit' : 'First visit' } );
+		}
+
+		if ( r.lastVisit && ! oneVisit ) {
+			marks.push( { type: 'visit', date: r.lastVisit, text: 'Last visit' } );
+		}
+
+		if ( r.nextAppointment ) {
+			marks.push( { type: 'appointment', date: r.nextAppointment.slice( 0, 10 ), text: 'Next appointment' + ( r.nextAppointment.length > 10 ? ' at ' + fmtTime( r.nextAppointment.slice( 11, 16 ) ) : '' ) } );
+		}
+
+		if ( r.followUp ) {
+			marks.push( { type: 'follow_up', date: r.followUp, text: 'Follow-up', overdue: r.followUp < config.today } );
+		}
+
+		( tasks || [] ).forEach( function ( t ) {
+			var open = 'open' === t.status;
+
+			marks.push( {
+				type: 'task',
+				date: t.dueDate,
+				text: 'Task: ' + t.title + ( open ? '' : ' (' + String( config.taskStatus[ t.status ] || t.status ).toLowerCase() + ')' ),
+				overdue: open && t.dueDate < config.today,
+				done: ! open,
+			} );
+		} );
+
+		return marks;
+	}
+
+	function renderGantt() {
+		var box = root.querySelector( '[data-crm-gantt]' );
+		var span = state.gantt.span;
+		var start = ganttStart();
+		var end = addDays( start, span );
+		var tasksBy = {};
+
+		function pct( date ) {
+			return Math.round( daysBetween( start, date ) / span * 10000 ) / 100;
+		}
+
+		function shift( dir ) {
+			state.gantt.start = addDays( start, dir * Math.round( span / 2 ) );
+			renderGantt();
+			refocus( box, '[data-nav="' + ( dir < 0 ? 'prev' : 'next' ) + '"]' );
+		}
+
+		state.gantt.tasks.forEach( function ( t ) {
+			( tasksBy[ t.contactId ] = tasksBy[ t.contactId ] || [] ).push( t );
+		} );
+
+		box.textContent = '';
+
+		box.appendChild( h( 'div', { class: 'dak-crm-cal-head' }, [
+			h( 'div', { class: 'dak-crm-cal-nav' }, [
+				navBtn( 'prev', 'Earlier', function () {
+					shift( -1 );
+				} ),
+				btn( 'Today', 'dak-button-secondary', function () {
+					state.gantt.start = null;
+					renderGantt();
+					refocus( box, '[data-nav="today"]' );
+				}, { 'data-nav': 'today' } ),
+				navBtn( 'next', 'Later', function () {
+					shift( 1 );
+				} ),
+				h( 'h2', { class: 'dak-crm-cal-title', 'aria-live': 'polite', text: fmtDate( start ) + ' – ' + fmtDate( end ) } ),
+			] ),
+			h( 'div', { class: 'dak-crm-zoom', role: 'group', 'aria-label': 'Time span' }, GANTT_SPANS.map( function ( s ) {
+				return h( 'button', {
+					type: 'button',
+					class: 'dak-crm-zoom-btn',
+					'aria-pressed': s.days === span ? 'true' : 'false',
+					'data-span': String( s.days ),
+					text: s.label,
+					onclick: function () {
+						state.gantt.span = s.days;
+						state.gantt.start = null;
+						renderGantt();
+						refocus( box, '[data-span="' + s.days + '"]' );
+					},
+				} );
+			} ) ),
+		] ) );
+
+		if ( ! state.rows.length ) {
+			box.appendChild( h( 'div', { class: 'dak-crm-empty', text: emptyText() } ) );
+			return;
+		}
+
+		var ticks = ganttTicks( start, end, span );
+		var showToday = config.today >= start && config.today <= end;
+
+		function gridLines( track ) {
+			ticks.forEach( function ( t ) {
+				track.appendChild( h( 'span', { class: 'dak-crm-gantt-line', style: 'left:' + pct( t.date ) + '%' } ) );
+			} );
+
+			if ( showToday ) {
+				track.appendChild( h( 'span', { class: 'dak-crm-gantt-today', style: 'left:' + pct( config.today ) + '%' } ) );
+			}
+
+			return track;
+		}
+
+		var scale = gridLines( h( 'div', { class: 'dak-crm-gantt-track' } ) );
+
+		ticks.forEach( function ( t ) {
+			scale.appendChild( h( 'span', { class: 'dak-crm-gantt-tick', style: 'left:' + pct( t.date ) + '%', text: t.label } ) );
+		} );
+
+		if ( showToday ) {
+			scale.appendChild( h( 'span', { class: 'dak-crm-gantt-today-label', style: 'left:' + pct( config.today ) + '%', text: 'Today' } ) );
+		}
+
+		var body = h( 'div', { class: 'dak-crm-gantt-rows', role: 'list', 'aria-label': 'People' } );
+
+		state.rows.forEach( function ( r ) {
+			var created = String( r.createdAt ).slice( 0, 10 );
+			var since = String( r.stageChangedAt || r.createdAt ).slice( 0, 10 );
+			var marks = ganttMarks( r, tasksBy[ r.id ] );
+			var last = [ config.today ].concat( marks.map( function ( m ) {
+				return m.date;
+			} ) ).sort().pop();
+			var from = created > start ? created : start;
+			var to = last < end ? last : end;
+			var open = function ( e ) {
+				openPanel( r.id, e.currentTarget );
+			};
+			var track = gridLines( h( 'div', { class: 'dak-crm-gantt-track' } ) );
+			var stageName = config.stages[ r.stage ] || r.stage;
+
+			if ( from <= to ) {
+				var barDays = daysBetween( from, to );
+				var stageFrom = since > from ? since : from;
+				var about = r.name + ': added ' + fmtDate( created ) + ' · ' + stageName + ' since ' + fmtDate( since );
+
+				track.appendChild( h( 'button', {
+					type: 'button',
+					class: 'dak-crm-gantt-bar is-' + r.stage + ( created < start ? ' is-cut-start' : '' ) + ( last > end ? ' is-cut-end' : '' ),
+					style: 'left:' + pct( from ) + '%;width:' + Math.max( pct( to ) - pct( from ), 0.8 ) + '%',
+					title: about,
+					'aria-label': about,
+					onclick: open,
+				}, [
+					since <= to ? h( 'span', { class: 'dak-crm-gantt-stage', style: 'left:' + ( barDays ? Math.round( daysBetween( from, stageFrom ) / barDays * 1000 ) / 10 : 0 ) + '%' } ) : null,
+				] ) );
+			}
+
+			marks.forEach( function ( m ) {
+				if ( m.date < start || m.date > end ) {
+					return;
+				}
+
+				var text = m.text + ' · ' + fmtDate( m.date ) + ( m.overdue ? ' (overdue)' : '' );
+
+				track.appendChild( h( 'button', {
+					type: 'button',
+					class: 'dak-crm-gantt-mark is-' + m.type + ( m.overdue ? ' is-overdue' : '' ) + ( m.done ? ' is-done' : '' ),
+					style: 'left:' + pct( m.date ) + '%',
+					title: text,
+					'aria-label': r.name + ': ' + text,
+					onclick: open,
+				} ) );
+			} );
+
+			body.appendChild( h( 'div', { class: 'dak-crm-gantt-row', role: 'listitem' }, [
+				h( 'div', { class: 'dak-crm-gantt-label' }, [
+					h( 'button', { type: 'button', class: 'dak-crm-name', text: r.name, onclick: open } ),
+					stagePill( r.stage ),
+				] ),
+				track,
+			] ) );
+		} );
+
+		box.appendChild( h( 'div', { class: 'dak-crm-gantt-chart' }, [
+			h( 'div', { class: 'dak-crm-gantt-inner' }, [
+				h( 'div', { class: 'dak-crm-gantt-row is-scale', 'aria-hidden': 'true' }, [ h( 'div', { class: 'dak-crm-gantt-label', text: 'Person' } ), scale ] ),
+				body,
+			] ),
+		] ) );
+
+		var keys = [ [ 'bar', 'Time in the CRM (darker: current stage)' ] ];
+
+		if ( staff ) {
+			keys.push( [ 'visit', 'Visit' ], [ 'appointment', 'Next appointment' ] );
+		}
+
+		keys.push( [ 'follow_up', 'Follow-up' ], [ 'task', 'Task' ], [ 'done', 'Task done' ], [ 'overdue', 'Overdue' ] );
+
+		box.appendChild( h( 'div', { class: 'dak-crm-gantt-keys' }, keys.map( function ( k ) {
+			return h( 'span', { class: 'dak-crm-gantt-key is-' + k[ 0 ] }, [ h( 'span', { class: 'dak-crm-gantt-swatch', 'aria-hidden': 'true' } ), k[ 1 ] ] );
+		} ).concat( [ h( 'span', { class: 'dak-crm-cal-hint', text: 'Click a bar or marker to open the person.' } ) ] ) ) );
+	}
+
 	/* ------------------------------------------------------------------
 	 * Bulk actions (staff)
 	 * ---------------------------------------------------------------- */
@@ -825,7 +1764,7 @@
 		var ids = Object.keys( state.selected ).map( Number );
 
 		box.textContent = '';
-		box.hidden = ! staff || ! ids.length;
+		box.hidden = ! staff || ! ids.length || 'list' !== state.layout;
 
 		if ( box.hidden ) {
 			return;
@@ -3212,6 +4151,7 @@
 
 	function start() {
 		renderHeadActions();
+		renderLayouts();
 		renderFilters();
 		load();
 		post( 'tasks', { who: 'mine' } ).then( function ( res ) {

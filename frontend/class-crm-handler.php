@@ -215,21 +215,42 @@ class Crm_Handler {
 				break;
 
 			case 'list':
+			case 'timeline':
 				$result = Crm::query( array_merge( $this->filters(), array( 'scope_doctor' => $viewer['scope'] ) ) );
-				wp_send_json_success(
-					array(
-						'rows'   => array_map(
-							function ( $c ) use ( $viewer ) {
-								return self::shape( $c, $viewer );
-							},
-							$result['rows']
-						),
-						'total'  => $result['total'],
-						'page'   => $result['page'],
-						'pages'  => $result['pages'],
-						'counts' => $result['counts'],
-					)
+				$out    = array(
+					'rows'   => array_map(
+						function ( $c ) use ( $viewer ) {
+							return self::shape( $c, $viewer );
+						},
+						$result['rows']
+					),
+					'total'  => $result['total'],
+					'page'   => $result['page'],
+					'pages'  => $result['pages'],
+					'counts' => $result['counts'],
 				);
+
+				if ( 'timeline' === $op ) {
+					$out['tasks'] = Crm::tasks_of( wp_list_pluck( $result['rows'], 'id' ) );
+				}
+
+				wp_send_json_success( $out );
+				break;
+
+			case 'calendar':
+				$filters = array_merge( $this->filters(), array( 'scope_doctor' => $viewer['scope'] ) );
+				// Appointments and visits span all of a patient's doctors, so a
+				// doctor's calendar keeps to follow-ups, tasks and new patients.
+				$types = $viewer['scope'] ? array( 'follow_up', 'task', 'created' ) : array( 'follow_up', 'task', 'appointment', 'visit', 'created' );
+				$data  = Crm::calendar( $filters, $this->text( 'from' ), $this->text( 'to' ), $types );
+				$this->fail_if_error( $data );
+
+				// The views' counts and the total for the toolbar and summary.
+				$result         = Crm::query( array_merge( $filters, array( 'per_page' => 1 ) ) );
+				$data['total']  = $result['total'];
+				$data['counts'] = $result['counts'];
+				$data['types']  = $types;
+				wp_send_json_success( $data );
 				break;
 
 			case 'contact':
@@ -804,6 +825,11 @@ class Crm_Handler {
 			'lastActivityAt'   => $c['last_activity_at'],
 			'lastActivity'     => $c['last_activity_label'],
 			'createdAt'        => $c['created_at'],
+			'stageChangedAt'   => (string) $c['stage_changed_at'],
+			// Visits and appointments can be with other doctors.
+			'firstVisit'       => $doctor ? '' : (string) $c['first_visit'],
+			'lastVisit'        => $doctor ? '' : (string) $c['last_visit'],
+			'nextAppointment'  => $doctor ? '' : (string) $c['next_appointment'],
 			'hasEmail'         => '' !== $c['email_norm'],
 			'marketing'        => $doctor ? null : Crm_Email::marketing_status( $c ),
 			// Why Delete isn't possible ('' = it is), for staff.

@@ -1000,18 +1000,188 @@ class Crm {
 		global $wpdb;
 
 		$table = self::table( self::T_CONTACTS );
-		$base  = array( '1=1' );
-		$vals  = array();
 
+		list( $where, $wvals ) = self::filter_where( $args );
+
+		$view   = isset( $args['view'] ) && isset( self::views()[ $args['view'] ] ) ? $args['view'] : 'all';
+		$counts = array();
+
+		foreach ( array_keys( self::views() ) as $v ) {
+			$sql        = 'SELECT COUNT(*) FROM ' . $table . ' WHERE ' . implode( ' AND ', array_merge( $where, self::view_sql( $v ) ) );
+			$counts[ $v ] = (int) $wpdb->get_var( $wvals ? $wpdb->prepare( $sql, $wvals ) : $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- built from fixed fragments with placeholders.
+		}
+
+		$where = array_merge( $where, self::view_sql( $view ) );
+		$sorts = array(
+			'activity'  => 'last_activity_at DESC, id DESC',
+			'name'      => 'name ASC, id ASC',
+			'follow_up' => 'follow_up_date IS NULL, follow_up_date ASC, id DESC',
+			'created'   => 'created_at DESC, id DESC',
+		);
+		$sort  = isset( $args['sort'] ) && isset( $sorts[ $args['sort'] ] ) ? $args['sort'] : ( 'followups' === $view ? 'follow_up' : 'activity' );
+		$page  = max( 1, isset( $args['page'] ) ? (int) $args['page'] : 1 );
+		$per   = ! empty( $args['per_page'] ) ? min( 500, max( 1, (int) $args['per_page'] ) ) : self::PER_PAGE;
+		$total = $counts[ $view ];
+		$sql   = 'SELECT * FROM ' . $table . ' WHERE ' . implode( ' AND ', $where ) . ' ORDER BY ' . $sorts[ $sort ] . ' LIMIT %d OFFSET %d';
+		$rows  = $wpdb->get_results( $wpdb->prepare( $sql, array_merge( $wvals, array( $per, ( $page - 1 ) * $per ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- built from fixed fragments with placeholders.
+
+		return array(
+			'rows'   => array_map( array( __CLASS__, 'decode' ), $rows ? $rows : array() ),
+			'total'  => $total,
+			'page'   => $page,
+			'pages'  => max( 1, (int) ceil( $total / $per ) ),
+			'counts' => $counts,
+		);
+	}
+
+	/**
+	 * Dated things for the CRM calendar, for everyone the list shows with
+	 * the same view and filters: follow-ups, tasks, the next appointment,
+	 * the last visit and when they were added.
+	 *
+	 * @param array  $args Same as query() (view, filters, scope_doctor).
+	 * @param string $from First day (Y-m-d).
+	 * @param string $to   Last day (Y-m-d), at most 100 days after $from.
+	 * @param array  $types Any of follow_up, task, appointment, visit, created.
+	 * @return array|\WP_Error { events: array[], truncated: bool }
+	 */
+	public static function calendar( array $args, $from, $to, array $types ) {
+		global $wpdb;
+
+		if ( ! self::is_date( $from ) || ! self::is_date( $to ) || $to < $from || ( strtotime( $to ) - strtotime( $from ) ) > 100 * DAY_IN_SECONDS ) {
+			return new \WP_Error( 'dak_crm_range', __( 'Choose a shorter date range.', 'doctor-ak-portal' ) );
+		}
+
+		$contacts = self::table( self::T_CONTACTS );
+		$tasks    = self::table( self::T_TASKS );
+		$view     = isset( $args['view'] ) && isset( self::views()[ $args['view'] ] ) ? $args['view'] : 'all';
+
+		list( $where, $wvals ) = self::filter_where( $args );
+
+		$where     = implode( ' AND ', array_merge( $where, self::view_sql( $view ) ) );
+		$cap       = 400;
+		$events    = array();
+		$truncated = false;
+
+		// Column => [ type, label ]. Dates compare as text, so DATETIME columns
+		// get the whole last day.
+		$columns = array(
+			'follow_up'   => array( 'follow_up_date', __( 'Follow up', 'doctor-ak-portal' ) ),
+			'appointment' => array( 'next_appointment', __( 'Appointment', 'doctor-ak-portal' ) ),
+			'visit'       => array( 'last_visit', __( 'Last visit', 'doctor-ak-portal' ) ),
+			'created'     => array( 'created_at', __( 'Added to the CRM', 'doctor-ak-portal' ) ),
+		);
+
+		foreach ( $columns as $type => $column ) {
+			if ( ! in_array( $type, $types, true ) ) {
+				continue;
+			}
+
+			$col  = $column[0];
+			$sql  = "SELECT id, name, stage, {$col} AS at FROM {$contacts} WHERE {$where} AND {$col} >= %s AND {$col} <= %s ORDER BY {$col} ASC, id ASC LIMIT %d";
+			$rows = $wpdb->get_results( $wpdb->prepare( $sql, array_merge( $wvals, array( $from, $to . ' 23:59:59', $cap + 1 ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- built from fixed fragments with placeholders.
+			$rows = $rows ? $rows : array();
+
+			if ( count( $rows ) > $cap ) {
+				$truncated = true;
+				$rows      = array_slice( $rows, 0, $cap );
+			}
+
+			foreach ( $rows as $r ) {
+				$events[] = array(
+					'type'      => $type,
+					'date'      => substr( $r['at'], 0, 10 ),
+					'time'      => 'appointment' === $type && strlen( $r['at'] ) > 10 ? substr( $r['at'], 11, 5 ) : '',
+					'contactId' => (int) $r['id'],
+					'name'      => $r['name'],
+					'stage'     => $r['stage'],
+					'title'     => $column[1],
+				);
+			}
+		}
+
+		if ( in_array( 'task', $types, true ) ) {
+			// The inner query names the contacts table without an alias, so
+			// the view conditions (which use it) bind to the inner rows.
+			$sql  = "SELECT t.id, t.contact_id, t.title, t.due_date, t.status, c.name, c.stage FROM {$tasks} t JOIN {$contacts} c ON c.id = t.contact_id WHERE t.status <> %s AND t.due_date >= %s AND t.due_date <= %s AND t.contact_id IN ( SELECT id FROM {$contacts} WHERE {$where} ) ORDER BY t.due_date ASC, t.id ASC LIMIT %d";
+			$rows = $wpdb->get_results( $wpdb->prepare( $sql, array_merge( array( self::TASK_CANCELLED, $from, $to ), $wvals, array( $cap + 1 ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- built from fixed fragments with placeholders.
+			$rows = $rows ? $rows : array();
+
+			if ( count( $rows ) > $cap ) {
+				$truncated = true;
+				$rows      = array_slice( $rows, 0, $cap );
+			}
+
+			foreach ( $rows as $r ) {
+				$events[] = array(
+					'type'      => 'task',
+					'date'      => $r['due_date'],
+					'time'      => '',
+					'contactId' => (int) $r['contact_id'],
+					'name'      => $r['name'],
+					'stage'     => $r['stage'],
+					'title'     => $r['title'],
+					'taskId'    => (int) $r['id'],
+					'status'    => $r['status'],
+				);
+			}
+		}
+
+		return array(
+			'events'    => $events,
+			'truncated' => $truncated,
+		);
+	}
+
+	/**
+	 * Tasks (not cancelled) of several contacts, for the timeline.
+	 *
+	 * @param int[] $contact_ids Contact ids.
+	 * @return array[] { id, contactId, title, dueDate, status }
+	 */
+	public static function tasks_of( array $contact_ids ) {
+		global $wpdb;
+
+		$contact_ids = array_values( array_filter( array_map( 'intval', $contact_ids ) ) );
+
+		if ( ! $contact_ids ) {
+			return array();
+		}
+
+		$sql  = 'SELECT id, contact_id, title, due_date, status FROM ' . self::table( self::T_TASKS ) . ' WHERE status <> %s AND contact_id IN (' . implode( ',', array_fill( 0, count( $contact_ids ), '%d' ) ) . ') ORDER BY due_date ASC, id ASC LIMIT 2000';
+		$rows = $wpdb->get_results( $wpdb->prepare( $sql, array_merge( array( self::TASK_CANCELLED ), $contact_ids ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed fragments with placeholders.
+
+		return array_map(
+			function ( $t ) {
+				return array(
+					'id'        => (int) $t['id'],
+					'contactId' => (int) $t['contact_id'],
+					'title'     => $t['title'],
+					'dueDate'   => $t['due_date'],
+					'status'    => $t['status'],
+				);
+			},
+			$rows ? $rows : array()
+		);
+	}
+
+	/**
+	 * WHERE fragments (with placeholders) and their values for the list
+	 * filters and the doctor scope — everything but the view.
+	 *
+	 * @return array { 0: string[] fragments, 1: array values }
+	 */
+	private static function filter_where( array $args ) {
+		global $wpdb;
+
+		$where = array( '1=1' );
+		$wvals = array();
 		$scope = isset( $args['scope_doctor'] ) ? (int) $args['scope_doctor'] : 0;
 
 		if ( $scope ) {
-			$base[] = 'doctor_ids LIKE %s';
-			$vals[] = '%|' . $scope . '|%';
+			$where[] = 'doctor_ids LIKE %s';
+			$wvals[] = '%|' . $scope . '|%';
 		}
-
-		$where = $base;
-		$wvals = $vals;
 
 		if ( ! empty( $args['q'] ) ) {
 			$like    = '%' . $wpdb->esc_like( trim( (string) $args['q'] ) ) . '%';
@@ -1067,35 +1237,7 @@ class Crm {
 			$wvals[] = $args['last_visit_to'];
 		}
 
-		$view   = isset( $args['view'] ) && isset( self::views()[ $args['view'] ] ) ? $args['view'] : 'all';
-		$counts = array();
-
-		foreach ( array_keys( self::views() ) as $v ) {
-			$sql        = 'SELECT COUNT(*) FROM ' . $table . ' WHERE ' . implode( ' AND ', array_merge( $where, self::view_sql( $v ) ) );
-			$counts[ $v ] = (int) $wpdb->get_var( $wvals ? $wpdb->prepare( $sql, $wvals ) : $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- built from fixed fragments with placeholders.
-		}
-
-		$where = array_merge( $where, self::view_sql( $view ) );
-		$sorts = array(
-			'activity'  => 'last_activity_at DESC, id DESC',
-			'name'      => 'name ASC, id ASC',
-			'follow_up' => 'follow_up_date IS NULL, follow_up_date ASC, id DESC',
-			'created'   => 'created_at DESC, id DESC',
-		);
-		$sort  = isset( $args['sort'] ) && isset( $sorts[ $args['sort'] ] ) ? $args['sort'] : ( 'followups' === $view ? 'follow_up' : 'activity' );
-		$page  = max( 1, isset( $args['page'] ) ? (int) $args['page'] : 1 );
-		$per   = ! empty( $args['per_page'] ) ? min( 500, max( 1, (int) $args['per_page'] ) ) : self::PER_PAGE;
-		$total = $counts[ $view ];
-		$sql   = 'SELECT * FROM ' . $table . ' WHERE ' . implode( ' AND ', $where ) . ' ORDER BY ' . $sorts[ $sort ] . ' LIMIT %d OFFSET %d';
-		$rows  = $wpdb->get_results( $wpdb->prepare( $sql, array_merge( $wvals, array( $per, ( $page - 1 ) * $per ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- built from fixed fragments with placeholders.
-
-		return array(
-			'rows'   => array_map( array( __CLASS__, 'decode' ), $rows ? $rows : array() ),
-			'total'  => $total,
-			'page'   => $page,
-			'pages'  => max( 1, (int) ceil( $total / $per ) ),
-			'counts' => $counts,
-		);
+		return array( $where, $wvals );
 	}
 
 	/**
