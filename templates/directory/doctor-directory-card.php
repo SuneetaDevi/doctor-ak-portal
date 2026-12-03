@@ -27,6 +27,7 @@
  * @var string     $profile_url           This doctor's profile page.
  * @var bool       $is_available          Has a clinic with an enabled session day (the home card's "Available" chip).
  * @var int        $video_discount_percent Active video-consultation discount (0 = none).
+ * @var array      $rating                { average, count } of published reviews.
  */
 
 // Prevent direct file access.
@@ -49,8 +50,11 @@ $dak_card_icons = array(
 
 $dak_specialties  = array_slice( $specialization_labels, 0, 2 );
 $dak_more_specs   = max( 0, count( $specialization_labels ) - 2 );
-$dak_first_place  = ! empty( $locations ) ? $locations[0] : null;
-$dak_other_places = array_slice( $locations, 1 );
+// Clinics show as chips (name + "Area, City"); past three, the rest sit
+// behind the "+N locations" disclosure.
+$dak_chip_places  = array_slice( $locations, 0, 3 );
+$dak_other_places = array_slice( $locations, 3 );
+$dak_video_only   = empty( $locations ) && $video_consultation;
 $dak_initials     = '';
 
 foreach ( array_slice( preg_split( '/\s+/', trim( preg_replace( '/^(dr|doctor|prof|professor)\b\.?\s*/i', '', $name ) ) ), 0, 2 ) as $dak_part ) {
@@ -131,6 +135,7 @@ $dak_visit_types   = implode( ',', array_filter( array( $offers_clinic ? 'clinic
 				<a href="<?php echo esc_url( $profile_url ); ?>"><?php echo esc_html( $display_name ); ?></a><?php echo \DoctorAKPortal\Includes\Pmdc::tick_html( $id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside Pmdc::tick_html(). ?>
 			</h3>
 			<?php echo \DoctorAKPortal\Includes\Pmdc::html( $id, 'dak-pmdc-block dak-dir-doctor-pmdc' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside Pmdc::html(). ?>
+			<?php echo \DoctorAKPortal\Includes\Doctor_Card_Badges::rating_html( isset( $rating ) ? $rating : array() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside rating_html(). ?>
 
 			<?php if ( ! empty( $dak_specialties ) ) : ?>
 				<p class="dak-dir-doctor-specialty">
@@ -146,33 +151,30 @@ $dak_visit_types   = implode( ',', array_filter( array( $offers_clinic ? 'clinic
 				</p>
 			<?php endif; ?>
 
-			<ul class="dak-dir-facts">
-				<?php if ( null !== $experience_years ) : ?>
-					<li>
-						<?php echo $dak_card_icons['award']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?>
-						<span>
-							<?php
-							/* translators: %d: years of experience. */
-							echo esc_html( sprintf( _n( '%d year experience', '%d years experience', $experience_years, 'doctor-ak-portal' ), $experience_years ) );
-							?>
-						</span>
-					</li>
-				<?php endif; ?>
+			<?php if ( null !== $experience_years || $dak_video_only ) : ?>
+				<ul class="dak-dir-facts">
+					<?php if ( null !== $experience_years ) : ?>
+						<li>
+							<?php echo $dak_card_icons['award']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?>
+							<span>
+								<?php
+								/* translators: %d: years of experience. */
+								echo esc_html( sprintf( _n( '%d year experience', '%d years experience', $experience_years, 'doctor-ak-portal' ), $experience_years ) );
+								?>
+							</span>
+						</li>
+					<?php endif; ?>
 
-				<?php if ( $dak_first_place ) : ?>
-					<li class="dak-dir-fact-location">
-						<?php echo $dak_card_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?>
-						<span>
-							<span class="dak-dir-location-name"><?php echo esc_html( $dak_first_place['name'] ); ?></span><?php if ( '' !== $dak_first_place['place'] ) : ?><span class="dak-dir-muted">, <?php echo esc_html( $dak_first_place['place'] ); ?></span><?php endif; ?>
-						</span>
-					</li>
-				<?php elseif ( $video_consultation ) : ?>
-					<li>
-						<?php echo $dak_card_icons['video']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?>
-						<span><?php esc_html_e( 'Online consultations only', 'doctor-ak-portal' ); ?></span>
-					</li>
-				<?php endif; ?>
-			</ul>
+					<?php if ( $dak_video_only ) : ?>
+						<li>
+							<?php echo $dak_card_icons['video']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?>
+							<span><?php esc_html_e( 'Online consultations only', 'doctor-ak-portal' ); ?></span>
+						</li>
+					<?php endif; ?>
+				</ul>
+			<?php endif; ?>
+
+			<?php echo \DoctorAKPortal\Includes\Doctor_Card_Badges::clinic_chips_html( $dak_chip_places, 3 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside clinic_chips_html(). ?>
 
 			<?php if ( ! empty( $dak_other_places ) ) : ?>
 				<div class="dak-dir-more-locations">

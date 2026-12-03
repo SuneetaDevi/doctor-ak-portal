@@ -21,6 +21,8 @@
  * @var bool     $is_available          Whether the doctor has any clinic with an enabled session day.
  * @var bool     $video_consultation    Whether the doctor offers online video consultations.
  * @var string   $profile_url           URL of this doctor's [doctor_profile_view] page.
+ * @var array    $rating                { average, count } of published reviews.
+ * @var string[] $clinic_names          Every physical clinic's name (address if unnamed), shown as chips.
  */
 
 // Prevent direct file access.
@@ -81,6 +83,7 @@ $dak_card_display_name      = sprintf( 'Dr. %s', $name );
 		</div>
 
 		<?php echo \DoctorAKPortal\Includes\Pmdc::html( $id, 'dak-pmdc-block dak-doctor-card-pmdc' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside Pmdc::html(). ?>
+		<?php echo \DoctorAKPortal\Includes\Doctor_Card_Badges::rating_html( isset( $rating ) ? $rating : array() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside rating_html(). ?>
 
 		<?php if ( '' !== $dak_card_primary_specialty ) : ?>
 			<div class="dak-specialty-tags dak-doctor-card-specialties">
@@ -103,26 +106,12 @@ $dak_card_display_name      = sprintf( 'Dr. %s', $name );
 			</p>
 		<?php endif; ?>
 
-		<?php if ( $clinic_location ) : ?>
+		<?php echo \DoctorAKPortal\Includes\Doctor_Card_Badges::clinic_chips_html( isset( $clinic_names ) ? $clinic_names : array( $clinic_location ), 3 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside clinic_chips_html(). ?>
+
+		<?php if ( $clinic_location && '' !== $dak_card_location_line2 ) : ?>
 			<div class="dak-doctor-card-location">
 				<span class="dak-location-icon" aria-hidden="true"><?php echo $dak_card_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
-				<span>
-					<?php echo esc_html( $clinic_location ); ?>
-					<?php if ( $extra_clinic_count > 0 ) : ?>
-						<?php
-						echo esc_html(
-							sprintf(
-								/* translators: %d: number of additional clinics. */
-								_n( ' +%d more', ' +%d more', $extra_clinic_count, 'doctor-ak-portal' ),
-								$extra_clinic_count
-							)
-						);
-						?>
-					<?php endif; ?>
-					<?php if ( '' !== $dak_card_location_line2 ) : ?>
-						<br><?php echo esc_html( $dak_card_location_line2 ); ?>
-					<?php endif; ?>
-				</span>
+				<span><?php echo esc_html( $dak_card_location_line2 ); ?></span>
 			</div>
 		<?php endif; ?>
 	</div>

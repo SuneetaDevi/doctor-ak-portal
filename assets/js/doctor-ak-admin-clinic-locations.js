@@ -8,6 +8,75 @@
 ( function () {
 	'use strict';
 
+	/**
+	 * Clicking a clinic (its name, its doctor count or anywhere on its row)
+	 * opens the shared "Clinic" dialog (templates/modal/admin-clinic-doctors-modal.php)
+	 * filled from the row's <template data-clinic-doctors-template>: the
+	 * clinic's details and its doctors, each linking to their details.
+	 * Escape, focus trap and focus return come from doctor-ak-dashboard-ui.js.
+	 */
+	document.addEventListener( 'DOMContentLoaded', function () {
+		var modal = document.getElementById( 'dak-admin-clinic-doctors-modal' );
+
+		if ( ! modal ) {
+			return;
+		}
+
+		var body = document.getElementById( 'dak-admin-clinic-doctors-body' );
+		var title = document.getElementById( 'dak-admin-clinic-doctors-title' );
+
+		function open( id ) {
+			var template = document.querySelector( 'template[data-clinic-doctors-template="' + id + '"]' );
+
+			if ( ! template ) {
+				return;
+			}
+
+			title.textContent = template.getAttribute( 'data-title' ) || 'Clinic';
+			body.innerHTML = '';
+			body.appendChild( template.content.cloneNode( true ) );
+			modal.classList.add( 'is-open' );
+			modal.setAttribute( 'aria-hidden', 'false' );
+			document.body.classList.add( 'dak-modal-open' );
+		}
+
+		function close() {
+			modal.classList.remove( 'is-open' );
+			modal.setAttribute( 'aria-hidden', 'true' );
+			document.body.classList.remove( 'dak-modal-open' );
+		}
+
+		document.addEventListener( 'click', function ( event ) {
+			var trigger = event.target.closest( '[data-clinic-doctors-open]' );
+
+			if ( trigger ) {
+				open( trigger.getAttribute( 'data-clinic-doctors-open' ) );
+				return;
+			}
+
+			if ( event.target.closest( '[data-clinic-doctors-close]' ) ) {
+				close();
+				return;
+			}
+
+			// Anywhere else on a clinic row — except its own links, buttons
+			// and the More menu — opens it too.
+			var row = event.target.closest( '[data-clinic-open-row]' );
+
+			if ( row && ! event.target.closest( 'a, button, summary, details, input, select, textarea, label' ) ) {
+				// The name button is the keyboard route; move focus there so
+				// closing the dialog returns to the row.
+				var nameButton = row.querySelector( '.dak-clinic-open' );
+
+				if ( nameButton ) {
+					nameButton.focus();
+				}
+
+				open( row.getAttribute( 'data-clinic-open-row' ) );
+			}
+		} );
+	} );
+
 	document.addEventListener( 'DOMContentLoaded', function () {
 		var modal = document.getElementById( 'dak-admin-clinic-location-modal' );
 

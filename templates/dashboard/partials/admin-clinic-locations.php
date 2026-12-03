@@ -8,6 +8,7 @@
  *
  * @var array $clinic_locations Rows from Clinic_Locations::get_all().
  * @var array $duplicate_groups Clinic_Locations::duplicate_groups() — same clinic entered more than once.
+ * @var array $clinic_doctors   Clinic ID => doctors there, see Admin_Dashboard::clinic_doctors().
  */
 
 // Prevent direct file access.
@@ -16,6 +17,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 $duplicate_groups = isset( $duplicate_groups ) ? (array) $duplicate_groups : array();
+$clinic_doctors   = isset( $clinic_doctors ) ? (array) $clinic_doctors : array();
+
+/** One or two initials for a doctor without a photo. */
+$dak_clinic_initials = function ( $name ) {
+	$initials = '';
+
+	foreach ( array_slice( preg_split( '/\s+/', trim( preg_replace( '/^Dr\.\s*/', '', (string) $name ) ) ), 0, 2 ) as $word ) {
+		if ( '' !== $word ) {
+			$initials .= mb_strtoupper( mb_substr( $word, 0, 1 ) );
+		}
+	}
+
+	return '' !== $initials ? $initials : '?';
+};
 ?>
 <div class="dak-list-page">
 <div class="dak-page-head">
@@ -109,6 +124,7 @@ $duplicate_groups = isset( $duplicate_groups ) ? (array) $duplicate_groups : arr
 				<thead>
 					<tr>
 						<th scope="col"><?php esc_html_e( 'Clinic', 'doctor-ak-portal' ); ?></th>
+						<th scope="col"><?php esc_html_e( 'Doctors', 'doctor-ak-portal' ); ?></th>
 						<th scope="col"><?php esc_html_e( 'Location', 'doctor-ak-portal' ); ?></th>
 						<th scope="col"><?php esc_html_e( 'Contact', 'doctor-ak-portal' ); ?></th>
 						<th scope="col" class="dak-col-actions"><?php esc_html_e( 'Actions', 'doctor-ak-portal' ); ?></th>
@@ -116,14 +132,41 @@ $duplicate_groups = isset( $duplicate_groups ) ? (array) $duplicate_groups : arr
 				</thead>
 				<tbody>
 					<?php foreach ( $clinic_locations as $clinic_location ) : ?>
-						<?php $dak_place = implode( ', ', array_filter( array( $clinic_location['area_label'], $clinic_location['city_label'] ) ) ); ?>
-						<tr id="dak-clinic-location-<?php echo esc_attr( $clinic_location['id'] ); ?>" data-row data-clinic-location-row="<?php echo esc_attr( $clinic_location['id'] ); ?>" data-list-search-row data-list-search-text="<?php echo esc_attr( strtolower( $clinic_location['name'] . ' ' . $clinic_location['address'] . ' ' . $clinic_location['area_label'] . ' ' . $clinic_location['city_label'] ) ); ?>">
+						<?php
+						$dak_place   = implode( ', ', array_filter( array( $clinic_location['area_label'], $clinic_location['city_label'] ) ) );
+						$dak_doctors = isset( $clinic_doctors[ $clinic_location['id'] ] ) ? $clinic_doctors[ $clinic_location['id'] ] : array();
+						$dak_count   = count( $dak_doctors );
+						/* translators: %d: number of doctors. */
+						$dak_count_label = $dak_count ? sprintf( _n( '%d doctor', '%d doctors', $dak_count, 'doctor-ak-portal' ), $dak_count ) : __( 'No doctors yet', 'doctor-ak-portal' );
+						$dak_open_label  = sprintf( /* translators: %s: clinic name. */ __( 'Open %s and its doctors', 'doctor-ak-portal' ), $clinic_location['name'] );
+						// Searching a doctor's name finds their clinics too.
+						$dak_search_text = strtolower( $clinic_location['name'] . ' ' . $clinic_location['address'] . ' ' . $clinic_location['area_label'] . ' ' . $clinic_location['city_label'] . ' ' . implode( ' ', wp_list_pluck( $dak_doctors, 'name' ) ) );
+						?>
+						<tr id="dak-clinic-location-<?php echo esc_attr( $clinic_location['id'] ); ?>" class="dak-clinic-row" data-row data-clinic-location-row="<?php echo esc_attr( $clinic_location['id'] ); ?>" data-clinic-open-row="<?php echo esc_attr( $clinic_location['id'] ); ?>" data-list-search-row data-list-search-text="<?php echo esc_attr( $dak_search_text ); ?>">
 							<td class="dak-col-primary" data-label="<?php esc_attr_e( 'Clinic', 'doctor-ak-portal' ); ?>">
 								<span class="dak-cell-stack">
-									<span class="dak-cell-primary"><?php echo esc_html( $clinic_location['name'] ); ?></span>
+									<button type="button" class="dak-clinic-open dak-cell-primary" data-clinic-doctors-open="<?php echo esc_attr( $clinic_location['id'] ); ?>" aria-label="<?php echo esc_attr( $dak_open_label ); ?>"><?php echo esc_html( $clinic_location['name'] ); ?></button>
 									<span class="dak-cell-sub"><?php echo esc_html( '' !== $clinic_location['address'] ? $clinic_location['address'] : __( 'No street address', 'doctor-ak-portal' ) ); ?></span>
 									<?php echo \DoctorAKPortal\Includes\Dashboard_Format::map_link_html( $clinic_location['map_url'], $clinic_location['name'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside map_link_html(). ?>
 								</span>
+							</td>
+							<td data-label="<?php esc_attr_e( 'Doctors', 'doctor-ak-portal' ); ?>">
+								<button type="button" class="dak-clinic-doctor-count<?php echo $dak_count ? '' : ' is-empty'; ?>" data-clinic-doctors-open="<?php echo esc_attr( $clinic_location['id'] ); ?>" aria-label="<?php echo esc_attr( $dak_count_label . ' — ' . $dak_open_label ); ?>">
+									<?php if ( $dak_count ) : ?>
+										<span class="dak-clinic-faces" aria-hidden="true">
+											<?php foreach ( array_slice( $dak_doctors, 0, 3 ) as $dak_doc ) : ?>
+												<span class="dak-avatar dak-avatar-xs">
+													<?php if ( '' !== $dak_doc['avatar_url'] ) : ?>
+														<img src="<?php echo esc_url( $dak_doc['avatar_url'] ); ?>" alt="">
+													<?php else : ?>
+														<?php echo esc_html( $dak_clinic_initials( $dak_doc['name'] ) ); ?>
+													<?php endif; ?>
+												</span>
+											<?php endforeach; ?>
+										</span>
+									<?php endif; ?>
+									<span><?php echo esc_html( $dak_count_label ); ?></span>
+								</button>
 							</td>
 							<td data-label="<?php esc_attr_e( 'Location', 'doctor-ak-portal' ); ?>">
 								<span class="dak-cell-stack">
@@ -171,6 +214,54 @@ $duplicate_groups = isset( $duplicate_groups ) ? (array) $duplicate_groups : arr
 										</div>
 									</details>
 								</div>
+
+								<template data-clinic-doctors-template="<?php echo esc_attr( $clinic_location['id'] ); ?>" data-title="<?php echo esc_attr( $clinic_location['name'] ); ?>">
+									<div class="dak-detail-group">
+										<dl class="dak-detail-list">
+											<dt><?php esc_html_e( 'Address', 'doctor-ak-portal' ); ?></dt>
+											<dd><?php echo esc_html( '' !== $clinic_location['address'] ? $clinic_location['address'] : __( 'No street address', 'doctor-ak-portal' ) ); ?></dd>
+											<dt><?php esc_html_e( 'Location', 'doctor-ak-portal' ); ?></dt>
+											<dd><?php echo esc_html( implode( ', ', array_filter( array( $dak_place, $clinic_location['country_label'] ) ) ) ?: '—' ); ?></dd>
+										</dl>
+										<?php echo \DoctorAKPortal\Includes\Dashboard_Format::map_link_html( $clinic_location['map_url'], $clinic_location['name'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside map_link_html(). ?>
+									</div>
+
+									<div class="dak-detail-group">
+										<h3 class="dak-detail-group-title"><?php echo esc_html( sprintf( /* translators: %s: "3 doctors". */ __( 'Doctors here (%s)', 'doctor-ak-portal' ), number_format_i18n( $dak_count ) ) ); ?></h3>
+										<?php if ( ! $dak_count ) : ?>
+											<p class="dak-cell-sub"><?php esc_html_e( 'No doctors work here yet. A doctor appears here once a clinic schedule at this clinic is added for them in Doctor Sessions.', 'doctor-ak-portal' ); ?></p>
+										<?php else : ?>
+											<ul class="dak-clinic-doctor-list">
+												<?php foreach ( $dak_doctors as $dak_doc ) : ?>
+													<li>
+														<a class="dak-clinic-doctor" href="<?php echo esc_url( $dak_doc['admin_url'] ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: doctor name. */ __( 'Open %s’s details', 'doctor-ak-portal' ), $dak_doc['name'] ) ); ?>">
+															<span class="dak-avatar dak-avatar-sm" aria-hidden="true">
+																<?php if ( '' !== $dak_doc['avatar_url'] ) : ?>
+																	<img src="<?php echo esc_url( $dak_doc['avatar_url'] ); ?>" alt="">
+																<?php else : ?>
+																	<?php echo esc_html( $dak_clinic_initials( $dak_doc['name'] ) ); ?>
+																<?php endif; ?>
+															</span>
+															<span class="dak-cell-stack">
+																<span class="dak-clinic-doctor-name"><?php echo esc_html( $dak_doc['name'] ); ?></span>
+																<span class="dak-cell-sub"><?php echo esc_html( ! empty( $dak_doc['specialties'] ) ? implode( ', ', $dak_doc['specialties'] ) : __( 'No specialization set', 'doctor-ak-portal' ) ); ?></span>
+															</span>
+															<?php if ( $dak_doc['is_pending'] ) : ?>
+																<span class="dak-status-pill dak-status-pill-is-pending"><?php esc_html_e( 'Not approved', 'doctor-ak-portal' ); ?></span>
+															<?php elseif ( $dak_doc['is_disabled'] ) : ?>
+																<span class="dak-status-pill dak-status-pill-is-neutral"><?php esc_html_e( 'Deactivated', 'doctor-ak-portal' ); ?></span>
+															<?php endif; ?>
+															<span class="dak-clinic-doctor-go" aria-hidden="true">&rsaquo;</span>
+														</a>
+														<?php if ( '' !== $dak_doc['public_url'] ) : ?>
+															<a class="dak-clinic-doctor-public" href="<?php echo esc_url( $dak_doc['public_url'] ); ?>" target="_blank" rel="noopener" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: doctor name. */ __( 'Public profile of %s (opens in a new tab)', 'doctor-ak-portal' ), $dak_doc['name'] ) ); ?>"><?php esc_html_e( 'Public profile', 'doctor-ak-portal' ); ?> <span aria-hidden="true">&#8599;</span></a>
+														<?php endif; ?>
+													</li>
+												<?php endforeach; ?>
+											</ul>
+										<?php endif; ?>
+									</div>
+								</template>
 							</td>
 						</tr>
 					<?php endforeach; ?>

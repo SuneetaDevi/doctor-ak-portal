@@ -800,3 +800,141 @@ html[data-theme='dark'] body.dak-app-page .dak-portal .dak-field input.dak-input
 	box-shadow: none !important;
 	cursor: not-allowed !important;
 }
+
+/*
+ * Doctor cards: star rating and clinic-name chips (Doctor_Card_Badges).
+ * The gold layer is clipped to the average over five grey stars, so 4.5
+ * shows four and a half stars. Fill is set on the shapes, with !important,
+ * so page resets such as "svg { fill: none }" can't blank them.
+ */
+.dak-rating {
+	display: inline-flex !important;
+	align-items: center !important;
+	flex-wrap: wrap !important;
+	gap: 0.3rem !important;
+	align-self: flex-start !important;
+	font-size: 0.875rem !important;
+	line-height: 1.2 !important;
+	color: var( --dak-muted, #6b7280 ) !important;
+}
+
+.dak-stars {
+	position: relative !important;
+	display: inline-block !important;
+	flex: 0 0 auto !important;
+	line-height: 0 !important;
+	white-space: nowrap !important;
+}
+
+.dak-stars-base,
+.dak-stars-fill {
+	display: inline-flex !important;
+	white-space: nowrap !important;
+}
+
+.dak-stars-fill {
+	position: absolute !important;
+	top: 0 !important;
+	left: 0 !important;
+	overflow: hidden !important;
+}
+
+.dak-stars svg {
+	display: block !important;
+	flex: 0 0 auto !important;
+	width: 16px !important;
+	height: 16px !important;
+	max-width: none !important;
+}
+
+.dak-stars-base svg path {
+	fill: #d9dee3 !important;
+	stroke: none !important;
+}
+
+.dak-stars-fill svg path {
+	fill: #f5a623 !important;
+	stroke: none !important;
+}
+
+.dak-rating-value {
+	font-weight: 700 !important;
+	color: var( --dak-text, #1f2933 ) !important;
+}
+
+.dak-rating.is-empty .dak-rating-count {
+	font-style: italic !important;
+}
+
+html[data-theme='dark'] .dak-stars-base svg path {
+	fill: #3a4450 !important;
+}
+
+ul.dak-clinic-chips {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 0.35rem !important;
+	margin: 0.15rem 0 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+	min-width: 0 !important;
+}
+
+.dak-clinic-chips li.dak-clinic-chip {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 0.3rem !important;
+	max-width: 100% !important;
+	margin: 0 !important;
+	padding: 0.2rem 0.6rem !important;
+	border: 1px solid var( --dak-border, #dfe4e2 ) !important;
+	border-radius: 999px !important;
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+	color: var( --dak-primary-dark, #104d3a ) !important;
+	font-size: 0.78rem !important;
+	font-weight: 600 !important;
+	line-height: 1.3 !important;
+	list-style: none !important;
+	white-space: nowrap !important;
+	overflow: hidden !important;
+}
+
+.dak-clinic-chips li.dak-clinic-chip::before,
+.dak-clinic-chips li.dak-clinic-chip::marker {
+	content: none !important;
+}
+
+.dak-clinic-chip svg {
+	flex: 0 0 auto !important;
+	width: 12px !important;
+	height: 12px !important;
+	fill: none !important;
+	stroke: currentColor !important;
+}
+
+.dak-clinic-chip-name,
+.dak-clinic-chip-place {
+	min-width: 0 !important;
+	overflow: hidden !important;
+	text-overflow: ellipsis !important;
+}
+
+.dak-clinic-chip-name {
+	flex: 0 1 auto !important;
+}
+
+.dak-clinic-chip-place {
+	flex: 0 100 auto !important;
+	font-weight: 500 !important;
+	color: var( --dak-muted, #6b7280 ) !important;
+}
+
+.dak-clinic-chip-place::before {
+	content: '· ' !important;
+}
+
+.dak-clinic-chips li.dak-clinic-chip.is-more {
+	background: transparent !important;
+	color: var( --dak-muted, #6b7280 ) !important;
+	cursor: help !important;
+}

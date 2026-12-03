@@ -1130,3 +1130,139 @@
 	white-space: nowrap !important;
 	border: 0 !important;
 }
+
+/* Clinic table: clickable clinics, doctor counts, the clinic dialog ------- */
+body.dak-app-page .dak-portal .dak-clinic-row {
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-row:hover > td {
+	background: var( --dak-bg-subtle ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-open {
+	display: inline !important;
+	padding: 0 !important;
+	border: 0 !important;
+	background: none !important;
+	color: var( --dak-text ) !important;
+	font: inherit !important;
+	font-weight: 700 !important;
+	text-align: left !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-open:hover {
+	color: var( --dak-primary ) !important;
+	text-decoration: underline !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-doctor-count {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 8px !important;
+	min-height: 34px !important;
+	padding: 3px 12px 3px 4px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: 999px !important;
+	background: var( --dak-bg-card ) !important;
+	color: var( --dak-text ) !important;
+	font: inherit !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+	white-space: nowrap !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-doctor-count.is-empty {
+	padding-left: 12px !important;
+	color: var( --dak-muted ) !important;
+	font-weight: 500 !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-doctor-count:hover {
+	border-color: var( --dak-primary ) !important;
+	color: var( --dak-primary ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-open:focus-visible,
+body.dak-app-page .dak-portal .dak-clinic-doctor-count:focus-visible,
+body.dak-app-page .dak-portal .dak-clinic-doctor:focus-visible,
+body.dak-app-page .dak-portal .dak-clinic-doctor-public:focus-visible {
+	outline: 2px solid var( --dak-primary ) !important;
+	outline-offset: 2px !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-faces {
+	display: inline-flex !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-faces .dak-avatar-xs {
+	width: 26px !important;
+	height: 26px !important;
+	margin-left: -8px !important;
+	border: 2px solid var( --dak-bg-card ) !important;
+	background: var( --dak-primary-tint ) !important;
+	color: var( --dak-primary-dark ) !important;
+	font-size: 10px !important;
+	font-weight: 700 !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-faces .dak-avatar-xs:first-child {
+	margin-left: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-doctor-list {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 8px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-doctor-list li {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 4px !important;
+	margin: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-doctor {
+	display: flex !important;
+	align-items: center !important;
+	gap: 12px !important;
+	padding: 10px 12px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	background: var( --dak-bg-card ) !important;
+	color: var( --dak-text ) !important;
+	text-decoration: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-doctor:hover {
+	border-color: var( --dak-primary ) !important;
+	background: var( --dak-primary-tint ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-doctor .dak-cell-stack {
+	flex: 1 1 auto !important;
+	min-width: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-doctor-name {
+	font-weight: 700 !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-doctor-go {
+	color: var( --dak-muted ) !important;
+	font-size: 22px !important;
+	line-height: 1 !important;
+}
+
+body.dak-app-page .dak-portal .dak-clinic-doctor-public {
+	align-self: flex-end !important;
+	color: var( --dak-primary ) !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+}

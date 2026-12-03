@@ -11,6 +11,7 @@ use DoctorAKPortal\Includes\Appointments;
 use DoctorAKPortal\Includes\Assets;
 use DoctorAKPortal\Includes\Clinic_Locations;
 use DoctorAKPortal\Includes\Clinics;
+use DoctorAKPortal\Includes\Doctor_Reviews;
 use DoctorAKPortal\Includes\Page_Finder;
 use DoctorAKPortal\Includes\Roles;
 use DoctorAKPortal\Includes\Services;
@@ -45,6 +46,13 @@ class Doctors_Directory {
 	 * @var Template_Loader
 	 */
 	private $template_loader;
+
+	/**
+	 * Ratings for the doctors cards_for() is building: doctor ID => { average, count }.
+	 *
+	 * @var array
+	 */
+	private $ratings = array();
 
 	/**
 	 * Sets up collaborators.
@@ -761,7 +769,7 @@ class Doctors_Directory {
 			)
 		);
 
-		return array_map( array( $this, 'card_data' ), $query->get_results() );
+		return $this->cards_for( $query->get_results() );
 	}
 
 	/**
@@ -791,7 +799,22 @@ class Doctors_Directory {
 			)
 		);
 
-		return array_map( array( $this, 'card_data' ), $query->get_results() );
+		return $this->cards_for( $query->get_results() );
+	}
+
+	/**
+	 * card_data() for each doctor, with every card's star rating fetched in
+	 * one query up front rather than one per card.
+	 *
+	 * @param \WP_User[] $doctors Doctor users.
+	 * @return array
+	 */
+	private function cards_for( array $doctors ) {
+		$this->ratings = Doctor_Reviews::averages_for_doctors( wp_list_pluck( $doctors, 'ID' ) );
+		$cards         = array_map( array( $this, 'card_data' ), $doctors );
+		$this->ratings = array();
+
+		return $cards;
 	}
 
 	/**
@@ -832,6 +855,7 @@ class Doctors_Directory {
 		$primary_clinic_country_label = '';
 		$extra_clinic_count           = 0;
 		$clinic_labels                = array();
+		$clinic_names                 = array();
 		$clinic_areas                 = array();
 		$country_slugs                = array();
 		$city_slugs                   = array();
@@ -848,6 +872,12 @@ class Doctors_Directory {
 				$primary_clinic_country_label = $clinic['country_label'];
 			} else {
 				++$extra_clinic_count;
+			}
+
+			$chip_name = '' !== $clinic['name'] ? $clinic['name'] : $clinic['address'];
+
+			if ( '' !== $chip_name && ! in_array( $chip_name, $clinic_names, true ) ) {
+				$clinic_names[] = $chip_name;
 			}
 
 			if ( '' !== $clinic['name'] ) {
@@ -920,7 +950,15 @@ class Doctors_Directory {
 			'city_slugs'            => $city_slugs,
 			'area_slugs'            => $area_slugs,
 			'clinic_labels'         => $clinic_labels,
+			// Every physical clinic, by name (address if unnamed), once each —
+			// the cards' clinic chips (Doctor_Card_Badges::clinic_chips_html()).
+			'clinic_names'          => $clinic_names,
 			'clinic_areas'          => $clinic_areas,
+			// Published reviews: { average (1 dp), count } — the cards' stars.
+			'rating'                => isset( $this->ratings[ $doctor->ID ] ) ? $this->ratings[ $doctor->ID ] : array(
+				'average' => 0.0,
+				'count'   => 0,
+			),
 			'is_available'          => $is_available,
 			'video_consultation'    => Clinics::doctor_has_active_video_clinic( $doctor->ID ),
 			'profile_url'           => \DoctorAKPortal\Includes\Doctor_Pages::url( $doctor->ID ),

@@ -548,6 +548,25 @@ class Clinic_Locations {
 	}
 
 	/**
+	 * Which doctors work at each clinic: anyone with a clinic schedule
+	 * (Clinics row) aligned to it.
+	 *
+	 * @return array<int, int[]> Clinic-location ID => doctor user IDs.
+	 */
+	public static function doctor_ids_by_location() {
+		global $wpdb;
+
+		$rows = $wpdb->get_results( 'SELECT DISTINCT clinic_location_id, doctor_id FROM ' . Clinics::table_name() . ' WHERE clinic_location_id > 0 AND doctor_id > 0', ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name, not user input.
+		$map  = array();
+
+		foreach ( (array) $rows as $row ) {
+			$map[ (int) $row['clinic_location_id'] ][] = (int) $row['doctor_id'];
+		}
+
+		return $map;
+	}
+
+	/**
 	 * Merges duplicate clinics into one: everything that pointed at a
 	 * duplicate is moved to the kept clinic, then the duplicates are deleted.
 	 *

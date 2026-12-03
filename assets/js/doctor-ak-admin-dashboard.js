@@ -71,6 +71,28 @@
 				close();
 			}
 		} );
+
+		// Arriving from a clinic's doctor list (?view_doctor=ID): open that
+		// doctor's details straight away, then drop the parameter so a
+		// reload doesn't reopen it.
+		var params = new URLSearchParams( window.location.search );
+		var viewId = params.get( 'view_doctor' );
+
+		if ( viewId ) {
+			var button = document.querySelector( '[data-admin-doctor-view="' + viewId.replace( /\D/g, '' ) + '"]' );
+
+			if ( button ) {
+				button.focus();
+				button.click();
+			}
+
+			params.delete( 'view_doctor' );
+
+			if ( window.history && window.history.replaceState ) {
+				var query = params.toString();
+				window.history.replaceState( null, '', window.location.pathname + ( query ? '?' + query : '' ) + window.location.hash );
+			}
+		}
 	}
 
 	/**

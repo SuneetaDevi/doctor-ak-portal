@@ -19,6 +19,8 @@
  * @var bool     $video_consultation    Whether the doctor offers online video consultations — also read by the home page's "Video Consultation" filter (see doctor-ak-featured-doctors.js), via the data-search-video attribute.
  * @var string   $profile_url           URL of this doctor's [doctor_profile_view] page.
  * @var int      $video_discount_percent Active video-consultation discount (0 = none), see Home_Page::active_video_discount().
+ * @var array    $rating                { average, count } of published reviews.
+ * @var string[] $clinic_names          Physical clinic names, shown as chips.
  */
 
 // Prevent direct file access.
@@ -62,6 +64,7 @@ $dak_home_doctor_discount = isset( $video_discount_percent ) ? (int) $video_disc
 	<a class="dak-home-doctor-card-info" href="<?php echo esc_url( $profile_url ); ?>">
 		<h3><?php echo esc_html( sprintf( 'Dr. %s', $name ) ); ?><?php echo \DoctorAKPortal\Includes\Pmdc::tick_html( $id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside Pmdc::tick_html(). ?></h3>
 		<?php echo \DoctorAKPortal\Includes\Pmdc::html( $id, 'dak-pmdc-block dak-home-doctor-card-pmdc' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside Pmdc::html(). ?>
+		<?php echo \DoctorAKPortal\Includes\Doctor_Card_Badges::rating_html( isset( $rating ) ? $rating : array(), true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside rating_html(). ?>
 
 		<?php if ( $dak_home_doctor_discount > 0 ) : ?>
 			<?php // The photo (and its tag) is hidden from screen readers; say it here too. ?>
@@ -92,6 +95,8 @@ $dak_home_doctor_discount = isset( $video_discount_percent ) ? (int) $video_disc
 				?>
 			</span>
 		<?php endif; ?>
+
+		<?php echo \DoctorAKPortal\Includes\Doctor_Card_Badges::clinic_chips_html( isset( $clinic_names ) ? $clinic_names : array(), 2 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside clinic_chips_html(). ?>
 
 		<span class="dak-home-doctor-card-go" aria-hidden="true">
 			<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10h12"/><path d="M11 5.5l4.5 4.5-4.5 4.5"/></svg>

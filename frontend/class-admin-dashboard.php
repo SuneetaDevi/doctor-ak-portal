@@ -2667,6 +2667,7 @@ class Admin_Dashboard {
 				array(
 					'clinic_locations' => Clinic_Locations::get_all(),
 					'duplicate_groups' => Clinic_Locations::duplicate_groups(),
+					'clinic_doctors'   => $this->clinic_doctors(),
 				)
 			);
 		}
@@ -2887,7 +2888,90 @@ class Admin_Dashboard {
 	 * @return string
 	 */
 	private function clinic_location_modal_html() {
-		return $this->template_loader->get_template( 'modal/admin-clinic-location-modal.php', array() );
+		return $this->template_loader->get_template( 'modal/admin-clinic-location-modal.php', array() )
+			. $this->template_loader->get_template( 'modal/admin-clinic-doctors-modal.php', array() );
+	}
+
+	/**
+	 * The doctors at each clinic (anyone with a clinic schedule aligned to
+	 * it), for the Clinic table's "Doctors" column and the clinic's dialog:
+	 * name, photo, specialties, status, and links to open them — the Doctors
+	 * list with their details open, and their public profile.
+	 *
+	 * @return array<int, array[]> Clinic-location ID => doctors, by name.
+	 */
+	private function clinic_doctors() {
+		$ids_by_location = Clinic_Locations::doctor_ids_by_location();
+		$all_ids         = array();
+
+		foreach ( $ids_by_location as $ids ) {
+			$all_ids = array_merge( $all_ids, $ids );
+		}
+
+		$all_ids = array_values( array_unique( $all_ids ) );
+
+		if ( empty( $all_ids ) ) {
+			return array();
+		}
+
+		$dashboard_url = Page_Finder::url_for_shortcode( self::SHORTCODE_TAG );
+		$doctors_url   = $dashboard_url ? add_query_arg( 'section', 'doctors', $dashboard_url ) : '';
+		$requests_url  = $dashboard_url ? add_query_arg( 'section', 'doctor-requests', $dashboard_url ) : '';
+		$all_specs     = Specializations::get_all();
+		$by_id         = array();
+
+		foreach ( get_users( array( 'include' => $all_ids, 'role' => Roles::DOCTOR_ROLE ) ) as $user ) {
+			$status   = (string) get_user_meta( $user->ID, 'doctor_ak_registration_status', true );
+			$approved = '' === $status || 'approved' === $status;
+			$disabled = 'yes' === get_user_meta( $user->ID, 'doctor_ak_account_disabled', true );
+			$name     = self::display_name( $user );
+			$specs    = array();
+
+			foreach ( (array) get_user_meta( $user->ID, 'doctor_ak_specializations', true ) as $slug ) {
+				if ( '' !== (string) $slug ) {
+					$specs[] = isset( $all_specs[ $slug ] ) ? $all_specs[ $slug ] : $slug;
+				}
+			}
+
+			$by_id[ $user->ID ] = array(
+				'id'          => (int) $user->ID,
+				'name'        => sprintf( 'Dr. %s', $name ),
+				'plain_name'  => $name,
+				'avatar_url'  => self::avatar_url( $user->ID ),
+				'specialties' => $specs,
+				'is_disabled' => $disabled,
+				'is_pending'  => ! $approved,
+				// The Doctors list only holds approved doctors; others are
+				// under Doctor Requests.
+				'admin_url'   => $approved
+					? ( $doctors_url ? add_query_arg( array( 'search' => $name, 'view_doctor' => $user->ID ), $doctors_url ) : '' )
+					: $requests_url,
+				'public_url'  => $approved && ! $disabled ? \DoctorAKPortal\Includes\Doctor_Pages::url( $user->ID ) : '',
+			);
+		}
+
+		$out = array();
+
+		foreach ( $ids_by_location as $location_id => $ids ) {
+			$doctors = array();
+
+			foreach ( $ids as $id ) {
+				if ( isset( $by_id[ $id ] ) ) {
+					$doctors[] = $by_id[ $id ];
+				}
+			}
+
+			usort(
+				$doctors,
+				function ( $a, $b ) {
+					return strcasecmp( $a['plain_name'], $b['plain_name'] );
+				}
+			);
+
+			$out[ $location_id ] = $doctors;
+		}
+
+		return $out;
 	}
 
 	/**
