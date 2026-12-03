@@ -100,7 +100,7 @@ class Role_Permissions {
 	 *
 	 * @var string[]
 	 */
-	const RECEPTIONIST_OPT_IN = array( 'video-consultation', 'billing', 'doctor-requests', 'reviews', 'blogs', 'locations' );
+	const RECEPTIONIST_OPT_IN = array( 'video-consultation', 'billing', 'doctor-requests', 'doctor-changes', 'reviews', 'blogs', 'locations' );
 
 	/**
 	 * Receptionist's toggle-able admin dashboard sections, slug => label:
@@ -129,6 +129,7 @@ class Role_Permissions {
 			'video-consultation' => __( 'Video Consultation', 'doctor-ak-portal' ),
 			'billing'            => __( 'Billing', 'doctor-ak-portal' ),
 			'doctor-requests'    => __( 'Doctor Requests', 'doctor-ak-portal' ),
+			'doctor-changes'     => __( 'Profile Changes', 'doctor-ak-portal' ),
 			'reviews'            => __( 'Reviews', 'doctor-ak-portal' ),
 			'blogs'              => __( 'Blogs', 'doctor-ak-portal' ),
 			'locations'          => __( 'Locations', 'doctor-ak-portal' ),
@@ -207,6 +208,7 @@ class Role_Permissions {
 			'notifications'      => __( 'Notifications', 'doctor-ak-portal' ),
 			'all-users'          => __( 'All Users', 'doctor-ak-portal' ),
 			'doctor-requests'    => __( 'Doctor Requests', 'doctor-ak-portal' ),
+			'doctor-changes'     => __( 'Profile Changes', 'doctor-ak-portal' ),
 			'patients'           => __( 'Patients', 'doctor-ak-portal' ),
 			'crm'                => __( 'CRM', 'doctor-ak-portal' ),
 			'doctors'            => __( 'Doctors', 'doctor-ak-portal' ),

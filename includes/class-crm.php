@@ -50,7 +50,10 @@ class Crm {
 
 	const STAGE_NEW       = 'new';
 	const STAGE_CONTACTED = 'contacted';
+	const STAGE_INTAKE    = 'intake';
+	const STAGE_PENDING   = 'pending';
 	const STAGE_BOOKED    = 'booked';
+	const STAGE_CONVERTED = 'converted';
 	const STAGE_PATIENT   = 'patient';
 	const STAGE_LOST      = 'lost';
 
@@ -93,7 +96,10 @@ class Crm {
 		return array(
 			self::STAGE_NEW       => __( 'New lead', 'doctor-ak-portal' ),
 			self::STAGE_CONTACTED => __( 'Contacted', 'doctor-ak-portal' ),
+			self::STAGE_INTAKE    => __( 'Intake', 'doctor-ak-portal' ),
+			self::STAGE_PENDING   => __( 'Pending', 'doctor-ak-portal' ),
 			self::STAGE_BOOKED    => __( 'Booked', 'doctor-ak-portal' ),
+			self::STAGE_CONVERTED => __( 'Converted', 'doctor-ak-portal' ),
 			self::STAGE_PATIENT   => __( 'Patient', 'doctor-ak-portal' ),
 			self::STAGE_LOST      => __( 'Lost', 'doctor-ak-portal' ),
 		);
@@ -144,12 +150,23 @@ class Crm {
 		);
 	}
 
+	/**
+	 * How far along the pipeline a stage is — automatic moves (from bookings
+	 * and visits) and merges only ever move a contact forward. Lost has no
+	 * rank (-1): it's a decision, not a step.
+	 *
+	 * @param string $stage Stage slug.
+	 * @return int
+	 */
 	private static function rank( $stage ) {
 		$ranks = array(
 			self::STAGE_NEW       => 0,
 			self::STAGE_CONTACTED => 1,
-			self::STAGE_BOOKED    => 2,
-			self::STAGE_PATIENT   => 3,
+			self::STAGE_INTAKE    => 2,
+			self::STAGE_PENDING   => 3,
+			self::STAGE_BOOKED    => 4,
+			self::STAGE_CONVERTED => 5,
+			self::STAGE_PATIENT   => 6,
 		);
 
 		return isset( $ranks[ $stage ] ) ? $ranks[ $stage ] : -1;

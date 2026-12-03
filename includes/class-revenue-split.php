@@ -193,10 +193,14 @@ class Revenue_Split {
 
 	/**
 	 * The doctor's share for one appointment: the video share for a video
-	 * consultation, otherwise the share of the service that was booked at
-	 * the clinic it was booked at.
+	 * consultation, otherwise the share of the service(s) that were booked,
+	 * at the clinic they were booked at (see share_percent_for_lines()).
 	 *
-	 * @param array $appointment Appointment array with doctor_id, type and service_id.
+	 * A visit booked for several services (service_ids) is split service by
+	 * service — e.g. OPD at 100% plus Endoscopy at 70% — not at the first
+	 * service's share for the whole charge.
+	 *
+	 * @param array $appointment Appointment array with doctor_id, type, clinic_id, service_id and (optionally) service_ids.
 	 * @return float 0-100.
 	 */
 	public static function share_percent_for_appointment( array $appointment ) {
@@ -206,11 +210,143 @@ class Revenue_Split {
 			return self::video_share_percent( $doctor_id );
 		}
 
-		return self::service_share_percent(
-			$doctor_id,
-			isset( $appointment['service_id'] ) ? (int) $appointment['service_id'] : 0,
-			self::clinic_location_for_clinic( isset( $appointment['clinic_id'] ) ? (int) $appointment['clinic_id'] : 0 )
-		);
+		$clinic_id = isset( $appointment['clinic_id'] ) ? (int) $appointment['clinic_id'] : 0;
+
+		return self::share_percent_for_lines( $doctor_id, $clinic_id, self::service_lines_for_appointment( $appointment ) );
+	}
+
+	/**
+	 * The doctor's share across several billed lines, each split at its own
+	 * service's share (clinic override first, then the service's own share,
+	 * then the doctor's default — see service_share_percent()) and weighted
+	 * by what that line costs. This is the one place a visit's share is
+	 * worked out, so the ledger, the earnings summaries and the recalculation
+	 * tool all agree.
+	 *
+	 * @param int   $doctor_id Doctor's user ID.
+	 * @param int   $clinic_id Clinics row ID the lines were billed at (0 for none).
+	 * @param array $lines     List of { service_id: int (0 = no service), amount: float }.
+	 * @return float 0-100. The doctor's default share when there are no lines.
+	 */
+	public static function share_percent_for_lines( $doctor_id, $clinic_id, array $lines ) {
+		$clinic_location_id = self::clinic_location_for_clinic( (int) $clinic_id );
+
+		if ( empty( $lines ) ) {
+			return self::service_share_percent( $doctor_id, 0, $clinic_location_id );
+		}
+
+		$total    = 0.0;
+		$weighted = 0.0;
+
+		foreach ( $lines as $line ) {
+			$amount  = max( 0.0, (float) $line['amount'] );
+			$percent = self::service_share_percent( $doctor_id, (int) $line['service_id'], $clinic_location_id );
+
+			$total    += $amount;
+			$weighted += $amount * $percent;
+		}
+
+		// Nothing priced (e.g. every line free): no amount to weight by, so
+		// the first line's own share stands.
+		if ( $total <= 0 ) {
+			$first = reset( $lines );
+			return self::service_share_percent( $doctor_id, (int) $first['service_id'], $clinic_location_id );
+		}
+
+		return max( 0.0, min( 100.0, $weighted / $total ) );
+	}
+
+	/**
+	 * The services an appointment was booked for, as billed lines weighted
+	 * by each one's price at the booked clinic (its clinic_charges override,
+	 * else its own charge). Only the weights matter — the appointment's own
+	 * charge (after any discount) is what actually gets split.
+	 *
+	 * @param array $appointment Appointment array with doctor_id, clinic_id, service_id and (optionally) service_ids.
+	 * @return array List of { service_id, amount }; empty when no service was booked.
+	 */
+	public static function service_lines_for_appointment( array $appointment ) {
+		$service_ids = isset( $appointment['service_ids'] ) && is_array( $appointment['service_ids'] ) ? array_values( array_filter( array_map( 'intval', $appointment['service_ids'] ) ) ) : array();
+
+		if ( empty( $service_ids ) && ! empty( $appointment['service_id'] ) ) {
+			$service_ids = array( (int) $appointment['service_id'] );
+		}
+
+		if ( empty( $service_ids ) ) {
+			return array();
+		}
+
+		// A single service needs no weighting (and no price lookup); 1 keeps
+		// it valid even for a service since deleted or made free.
+		if ( 1 === count( $service_ids ) ) {
+			return array(
+				array(
+					'service_id' => $service_ids[0],
+					'amount'     => 1.0,
+				),
+			);
+		}
+
+		$clinic_location_id = self::clinic_location_for_clinic( isset( $appointment['clinic_id'] ) ? (int) $appointment['clinic_id'] : 0 );
+		$lines              = array();
+
+		foreach ( $service_ids as $service_id ) {
+			$service = Services::find( $service_id );
+			$price   = 0.0;
+
+			if ( $service ) {
+				$price = $clinic_location_id > 0 && isset( $service['clinic_charges'][ $clinic_location_id ] )
+					? (float) $service['clinic_charges'][ $clinic_location_id ]
+					: (float) $service['charge'];
+			}
+
+			$lines[] = array(
+				'service_id' => $service_id,
+				'amount'     => $price,
+			);
+		}
+
+		return $lines;
+	}
+
+	/**
+	 * Extra charges added during an encounter (Encounter_Bill_Items) as
+	 * billed lines. A charge picked from the doctor's own services is saved
+	 * under that service's exact name (see Encounter_Handler::
+	 * handle_add_bill_item()), so it is matched back to that service by name;
+	 * a free-typed charge that matches none has no service (doctor's default
+	 * share).
+	 *
+	 * @param int   $doctor_id Doctor's user ID.
+	 * @param array $items     Decoded Encounter_Bill_Items rows (description, amount — already discounted).
+	 * @return array List of { service_id, amount, description }.
+	 */
+	public static function bill_item_lines( $doctor_id, array $items ) {
+		$by_name = array();
+
+		foreach ( Services::get_for_doctor( (int) $doctor_id ) as $service ) {
+			$key = strtolower( trim( (string) $service['name'] ) );
+
+			// Prefer a clinic service over a same-named video one, and the
+			// oldest row when a name is duplicated.
+			if ( ! isset( $by_name[ $key ] ) || ( Appointments::TYPE_CLINIC === $service['type'] && Appointments::TYPE_CLINIC !== $by_name[ $key ]['type'] ) ) {
+				$by_name[ $key ] = $service;
+			}
+		}
+
+		$lines = array();
+
+		foreach ( $items as $item ) {
+			$key = strtolower( trim( (string) $item['description'] ) );
+
+			$lines[] = array(
+				'service_id'  => isset( $by_name[ $key ] ) ? (int) $by_name[ $key ]['id'] : 0,
+				'amount'      => (float) $item['amount'],
+				'description' => (string) $item['description'],
+			);
+		}
+
+		return $lines;
 	}
 
 	/**

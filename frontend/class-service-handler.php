@@ -9,6 +9,7 @@
 namespace DoctorAKPortal\Frontend;
 
 use DoctorAKPortal\Includes\Assets;
+use DoctorAKPortal\Includes\Doctor_Change_Requests;
 use DoctorAKPortal\Includes\Profile_Picture_Uploader;
 use DoctorAKPortal\Includes\Role_Permissions;
 use DoctorAKPortal\Includes\Roles;
@@ -148,23 +149,38 @@ class Service_Handler {
 			wp_send_json_error( array( 'errors' => array( self::error_field( $fields ) => $fields->get_error_message() ) ) );
 		}
 
-		$image_id = $this->resolve_image_id();
+		$service_id = isset( $_POST['service_id'] ) ? absint( wp_unslash( $_POST['service_id'] ) ) : 0;
+		$doctor_id  = get_current_user_id();
 
-		if ( is_wp_error( $image_id ) ) {
-			wp_send_json_error( array( 'errors' => array( 'image' => $image_id->get_error_message() ) ) );
+		if ( $service_id > 0 ) {
+			$existing = Services::find( $service_id );
+
+			if ( ! $existing || (int) $existing['doctor_id'] !== $doctor_id ) {
+				wp_send_json_error( array( 'message' => __( 'That service no longer exists.', 'doctor-ak-portal' ) ) );
+			}
 		}
 
-		$service_id = isset( $_POST['service_id'] ) ? absint( wp_unslash( $_POST['service_id'] ) ) : 0;
-		$result     = $this->save_one( get_current_user_id(), get_current_user_id(), $service_id, $fields, $image_id );
+		// A doctor's own save waits for an administrator's approval before
+		// it reaches the website (see Doctor_Change_Requests). The image is
+		// never part of it — a doctor's form has no image field.
+		$request_id = Doctor_Change_Requests::submit(
+			$doctor_id,
+			Doctor_Change_Requests::KIND_SERVICE,
+			$service_id > 0 ? Doctor_Change_Requests::ACTION_UPDATE : Doctor_Change_Requests::ACTION_CREATE,
+			$service_id,
+			array( 'fields' => $fields ),
+			$fields['name']
+		);
 
-		if ( is_wp_error( $result ) ) {
-			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+		if ( ! $request_id ) {
+			wp_send_json_error( array( 'message' => __( 'Your change could not be sent for review. Please try again.', 'doctor-ak-portal' ) ) );
 		}
 
 		wp_send_json_success(
 			array(
-				'message'    => __( 'Service saved successfully.', 'doctor-ak-portal' ),
-				'service_id' => $result,
+				'message'    => __( 'Sent for review. Your change will show on the website once an administrator approves it.', 'doctor-ak-portal' ),
+				'pending'    => true,
+				'request_id' => $request_id,
 			)
 		);
 	}
@@ -393,6 +409,29 @@ class Service_Handler {
 
 		if ( ! $existing || ( null !== $ownership_check && (int) $existing['doctor_id'] !== (int) $ownership_check ) ) {
 			wp_send_json_error( array( 'message' => __( 'That service no longer exists.', 'doctor-ak-portal' ) ) );
+		}
+
+		// A doctor removing their own service waits for approval too.
+		if ( null !== $ownership_check ) {
+			$request_id = Doctor_Change_Requests::submit(
+				(int) $ownership_check,
+				Doctor_Change_Requests::KIND_SERVICE,
+				Doctor_Change_Requests::ACTION_DELETE,
+				$service_id,
+				array(),
+				$existing['name']
+			);
+
+			if ( ! $request_id ) {
+				wp_send_json_error( array( 'message' => __( 'Your request could not be sent for review. Please try again.', 'doctor-ak-portal' ) ) );
+			}
+
+			wp_send_json_success(
+				array(
+					'message' => __( 'Removal sent for review. The service stays on the website until an administrator approves it.', 'doctor-ak-portal' ),
+					'pending' => true,
+				)
+			);
 		}
 
 		if ( ! Services::delete( $service_id, $ownership_check ) ) {

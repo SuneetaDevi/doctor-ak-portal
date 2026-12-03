@@ -424,4 +424,43 @@ class Doctor_Reviews {
 			'stars'   => $stars,
 		);
 	}
+
+	/**
+	 * Average rating and review count for many doctors in one query (e.g. the
+	 * admin Doctors list, which sorts by rating) — published reviews only,
+	 * same as summary().
+	 *
+	 * @param array $doctor_ids Doctor user IDs.
+	 * @return array doctor_id => { average: float, count: int }. Doctors with no published reviews are absent.
+	 */
+	public static function averages_for_doctors( array $doctor_ids ) {
+		global $wpdb;
+
+		$doctor_ids = array_values( array_unique( array_filter( array_map( 'absint', $doctor_ids ) ) ) );
+
+		if ( empty( $doctor_ids ) ) {
+			return array();
+		}
+
+		$placeholders = implode( ',', array_fill( 0, count( $doctor_ids ), '%d' ) );
+
+		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				'SELECT doctor_id, AVG(rating) AS average, COUNT(*) AS c FROM ' . self::table_name() . " WHERE status = %s AND doctor_id IN ({$placeholders}) GROUP BY doctor_id", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name and placeholders only.
+				array_merge( array( self::STATUS_PUBLISHED ), $doctor_ids )
+			),
+			ARRAY_A
+		);
+
+		$averages = array();
+
+		foreach ( (array) $rows as $row ) {
+			$averages[ (int) $row['doctor_id'] ] = array(
+				'average' => round( (float) $row['average'], 1 ),
+				'count'   => (int) $row['c'],
+			);
+		}
+
+		return $averages;
+	}
 }

@@ -143,7 +143,10 @@ class Revenue_Ledger {
 		}
 
 		$reference = sprintf( 'ENC-%d-EXTRA', $encounter_id );
-		$breakdown = Revenue_Calculator::calculate_for_appointment( array_merge( $appointment, array( 'charge' => $extra_amount ) ) );
+		$breakdown = Revenue_Calculator::calculate_for_appointment(
+			array_merge( $appointment, array( 'charge' => $extra_amount ) ),
+			self::encounter_extra_options( $encounter_id, (int) $appointment['doctor_id'] )
+		);
 
 		global $wpdb;
 
@@ -195,6 +198,65 @@ class Revenue_Ledger {
 		);
 
 		return $inserted ? (int) $wpdb->insert_id : false;
+	}
+
+	/**
+	 * How an encounter's extra charges are split: each bill item at the
+	 * share of the service it was billed for (not the appointment's own
+	 * service, and not the doctor's default for a walk-in's OPD), and with
+	 * no video gateway fee — these charges are added at the visit, they
+	 * never went through the online payment the fee is for.
+	 *
+	 * @param int $encounter_id Encounter ID.
+	 * @param int $doctor_id    Doctor's user ID.
+	 * @return array Options for Revenue_Calculator::calculate_for_appointment().
+	 */
+	public static function encounter_extra_options( $encounter_id, $doctor_id ) {
+		return array(
+			'lines'        => Revenue_Split::bill_item_lines( $doctor_id, Encounter_Bill_Items::for_encounter( $encounter_id ) ),
+			'platform_fee' => 0.0,
+		);
+	}
+
+	/**
+	 * What an already-posted row's split would be under today's rules —
+	 * same calculation post_for_appointment()/post_for_encounter_extra() use,
+	 * applied to the row's own gross amount. Read-only: nothing is written.
+	 * Used by the ledger recalculation tool (tools/billing/recalculate-ledger.php).
+	 *
+	 * @param array $row      Decoded ledger row (see decode_row()).
+	 * @param bool  $keep_fee True to keep the row's stored platform fee; false to work it out again (video fee settings for a video appointment's own charge, none for extra charges).
+	 * @return array|null|\WP_Error Calculate_for_appointment()'s breakdown; null for a row that is never recalculated (a refund/reversal, or not posted); WP_Error when its appointment/encounter no longer exists.
+	 */
+	public static function recalculated_breakdown( array $row, $keep_fee = true ) {
+		if ( self::STATUS_POSTED !== $row['status'] || self::TRANSACTION_REFUND === $row['transaction_type'] ) {
+			return null;
+		}
+
+		$options = array();
+
+		if ( preg_match( '/^ENC-(\d+)-EXTRA$/', (string) $row['reference'], $m ) ) {
+			$encounter_id = (int) $m[1];
+			$appointment  = $row['appointment_id'] > 0 ? Appointments::find( $row['appointment_id'] ) : self::walk_in_context( $encounter_id );
+
+			if ( empty( $appointment ) ) {
+				return new \WP_Error( 'doctor_ak_ledger_source_missing', __( 'Its appointment/encounter no longer exists.', 'doctor-ak-portal' ) );
+			}
+
+			$options = self::encounter_extra_options( $encounter_id, (int) $row['doctor_id'] );
+		} else {
+			$appointment = $row['appointment_id'] > 0 ? Appointments::find( $row['appointment_id'] ) : array();
+
+			if ( empty( $appointment ) ) {
+				return new \WP_Error( 'doctor_ak_ledger_source_missing', __( 'Its appointment no longer exists.', 'doctor-ak-portal' ) );
+			}
+		}
+
+		if ( $keep_fee ) {
+			$options['platform_fee'] = $row['platform_fee'];
+		}
+
+		return Revenue_Calculator::calculate_for_appointment( array_merge( $appointment, array( 'charge' => $row['gross_amount'] ) ), $options );
 	}
 
 	/**

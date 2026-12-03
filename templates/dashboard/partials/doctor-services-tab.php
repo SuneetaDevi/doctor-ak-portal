@@ -8,6 +8,7 @@
  *
  * @var array $services   Doctor's services, see Services::get_for_doctor().
  * @var array $categories Category slug => label, see Service_Categories::get_all().
+ * @var array $change_by_target Service ID => its change waiting for admin approval; plus the change_* vars doctor-pending-changes.php uses (Admin_Doctor_Changes::doctor_tab_context()).
  */
 
 // Prevent direct file access.
@@ -31,6 +32,8 @@ $dak_service_icons = array(
 
 <div class="dak-alert dak-alert-success dak-hidden" id="dak-services-success" role="status"></div>
 <div class="dak-alert dak-alert-error dak-hidden" id="dak-services-general-error" role="alert"></div>
+
+<?php require __DIR__ . '/doctor-pending-changes.php'; ?>
 
 <section class="dak-results" id="dak-doctor-services-list" aria-labelledby="dak-doctor-services-title">
 	<div class="dak-results-tools">
@@ -69,6 +72,11 @@ $dak_service_icons = array(
 									<span class="dak-cell-sub"><?php echo esc_html( '' !== $service['category_label'] ? $service['category_label'] : __( 'Uncategorised', 'doctor-ak-portal' ) ); ?></span>
 									<?php if ( empty( $service['requires_doctor'] ) ) : ?>
 										<span class="dak-cell-note"><?php esc_html_e( 'No doctor required', 'doctor-ak-portal' ); ?></span>
+									<?php endif; ?>
+									<?php if ( isset( $change_by_target[ (int) $service['id'] ] ) ) : ?>
+										<span class="dak-status-pill dak-status-pill-is-pending dak-change-flag">
+											<?php echo esc_html( \DoctorAKPortal\Includes\Doctor_Change_Requests::ACTION_DELETE === $change_by_target[ (int) $service['id'] ]['action'] ? __( 'Removal waiting for approval', 'doctor-ak-portal' ) : __( 'Edit waiting for approval', 'doctor-ak-portal' ) ); ?>
+										</span>
 									<?php endif; ?>
 								</span>
 							</td>

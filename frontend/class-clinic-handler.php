@@ -11,6 +11,7 @@ namespace DoctorAKPortal\Frontend;
 use DoctorAKPortal\Includes\Assets;
 use DoctorAKPortal\Includes\Clinic_Locations;
 use DoctorAKPortal\Includes\Clinics;
+use DoctorAKPortal\Includes\Doctor_Change_Requests;
 use DoctorAKPortal\Includes\Locations;
 use DoctorAKPortal\Includes\Role_Permissions;
 use DoctorAKPortal\Includes\Roles;
@@ -195,7 +196,7 @@ class Clinic_Handler {
 	 * @param int      $owner_doctor_id      Doctor ID the clinic is created under (for new clinics).
 	 * @param int|null $ownership_check      Doctor ID an existing clinic must belong to, or null to skip the check (admin context).
 	 * @param bool     $requires_clinic_location Whether a new physical clinic must be aligned to a Clinic_Locations master record instead of free-typed name/address/location — true from both the admin "Doctor Sessions" form and the doctor's own "Clinics" tab, so every physical clinic (new or already saved) is always one of the admin-managed locations, never a one-off free-typed entry.
-	 * @param bool     $is_admin             Whether this save is coming from the admin "Doctor Sessions" form. Currently unused — the clinic-level share override was replaced by per-service shares (see Revenue_Split::service_share_percent()).
+	 * @param bool     $is_admin             Whether this save is coming from the admin "Doctor Sessions" form. An admin save applies at once; a doctor's own save is held for approval (Doctor_Change_Requests).
 	 * @return void
 	 */
 	private function process_save( $owner_doctor_id, $ownership_check, $requires_clinic_location = false, $is_admin = false ) {
@@ -274,6 +275,35 @@ class Clinic_Handler {
 			wp_send_json_error( array( 'errors' => array( 'sessions' => $sessions->get_error_message() ) ) );
 		}
 
+		// A doctor's own save waits for an administrator's approval before
+		// it reaches the website (see Doctor_Change_Requests); an admin's
+		// save from Doctor Sessions applies straight away.
+		if ( ! $is_admin ) {
+			$request_id = Doctor_Change_Requests::submit(
+				$owner_doctor_id,
+				Doctor_Change_Requests::KIND_CLINIC,
+				$clinic_id > 0 ? Doctor_Change_Requests::ACTION_UPDATE : Doctor_Change_Requests::ACTION_CREATE,
+				$clinic_id,
+				array(
+					'fields'   => $fields,
+					'sessions' => $sessions,
+				),
+				$fields['name']
+			);
+
+			if ( ! $request_id ) {
+				wp_send_json_error( array( 'message' => __( 'Your change could not be sent for review. Please try again.', 'doctor-ak-portal' ) ) );
+			}
+
+			wp_send_json_success(
+				array(
+					'message'    => __( 'Sent for review. Your change will show on the website once an administrator approves it.', 'doctor-ak-portal' ),
+					'pending'    => true,
+					'request_id' => $request_id,
+				)
+			);
+		}
+
 		if ( $clinic_id > 0 ) {
 			$saved = Clinics::update( $clinic_id, $fields, $sessions, $ownership_check );
 		} else {
@@ -304,6 +334,29 @@ class Clinic_Handler {
 
 		if ( ! $existing || ( null !== $ownership_check && (int) $existing['doctor_id'] !== (int) $ownership_check ) ) {
 			wp_send_json_error( array( 'message' => __( 'That clinic no longer exists.', 'doctor-ak-portal' ) ) );
+		}
+
+		// A doctor removing their own clinic waits for approval too.
+		if ( null !== $ownership_check ) {
+			$request_id = Doctor_Change_Requests::submit(
+				(int) $ownership_check,
+				Doctor_Change_Requests::KIND_CLINIC,
+				Doctor_Change_Requests::ACTION_DELETE,
+				$clinic_id,
+				array(),
+				$existing['name']
+			);
+
+			if ( ! $request_id ) {
+				wp_send_json_error( array( 'message' => __( 'Your request could not be sent for review. Please try again.', 'doctor-ak-portal' ) ) );
+			}
+
+			wp_send_json_success(
+				array(
+					'message' => __( 'Removal sent for review. The clinic stays on the website until an administrator approves it.', 'doctor-ak-portal' ),
+					'pending' => true,
+				)
+			);
 		}
 
 		if ( ! Clinics::delete( $clinic_id, $ownership_check ) ) {

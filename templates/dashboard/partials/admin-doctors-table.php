@@ -53,7 +53,9 @@ if ( ! function_exists( 'dak_admin_doctors_initials' ) ) :
 	}
 endif;
 
-$dak_has_filters = '' !== $filters['status'] || '' !== $filters['specialization'] || '' !== $filters['search'];
+$dak_sort        = isset( $filters['sort'] ) && '' !== $filters['sort'] ? $filters['sort'] : 'name_asc';
+$dak_sort_options = isset( $sort_options ) ? (array) $sort_options : array();
+$dak_has_filters = '' !== $filters['status'] || '' !== $filters['specialization'] || '' !== $filters['search'] || 'name_asc' !== $dak_sort;
 $dak_read_only   = ! empty( $read_only );
 $dak_genders     = \DoctorAKPortal\Includes\Doctor_Gender::get_all();
 $dak_live_attrs  = ' data-live-filter="doctor_ak_admin_users_filter" data-live-filter-target="#dak-admin-users-tab-content" data-live-filter-nonce="dakAdminUsers"';
@@ -89,6 +91,17 @@ $dak_live_attrs  = ' data-live-filter="doctor_ak_admin_users_filter" data-live-f
 					<option value="disabled" <?php selected( $filters['status'], 'disabled' ); ?>><?php esc_html_e( 'Deactivated', 'doctor-ak-portal' ); ?></option>
 				</select>
 			</div>
+
+			<?php if ( ! empty( $dak_sort_options ) ) : ?>
+				<div class="dak-field">
+					<label for="dak-admin-users-filter-sort"><?php esc_html_e( 'Sort by', 'doctor-ak-portal' ); ?></label>
+					<select id="dak-admin-users-filter-sort" name="sort">
+						<?php foreach ( $dak_sort_options as $dak_sort_key => $dak_sort_label ) : ?>
+							<option value="<?php echo esc_attr( $dak_sort_key ); ?>" <?php selected( $dak_sort, $dak_sort_key ); ?>><?php echo esc_html( $dak_sort_label ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</div>
+			<?php endif; ?>
 
 			<div class="dak-list-filter-actions">
 				<button type="submit" class="dak-button dak-button-primary"><?php esc_html_e( 'Apply', 'doctor-ak-portal' ); ?></button>
@@ -176,6 +189,23 @@ $dak_live_attrs  = ' data-live-filter="doctor_ak_admin_users_filter" data-live-f
 											<span class="dak-cell-sub is-tabular"><?php echo esc_html( \DoctorAKPortal\Includes\Pmdc::label( $row['id'] ) ); ?></span>
 										<?php endif; ?>
 										<span class="dak-cell-sub dak-cell-email"><?php echo \DoctorAKPortal\Includes\Dashboard_Format::email_html( $row['email'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside email_html(). ?></span>
+										<?php
+										// What the list can be sorted by: rating and experience.
+										$dak_meta_bits = array();
+
+										if ( ! empty( $row['rating_count'] ) ) {
+											/* translators: 1: average rating, e.g. 4.6; 2: number of reviews. */
+											$dak_meta_bits[] = sprintf( _n( '★ %1$s (%2$d review)', '★ %1$s (%2$d reviews)', $row['rating_count'], 'doctor-ak-portal' ), number_format_i18n( $row['rating_average'], 1 ), $row['rating_count'] );
+										} else {
+											$dak_meta_bits[] = __( 'No reviews yet', 'doctor-ak-portal' );
+										}
+
+										if ( isset( $row['experience_years'] ) && null !== $row['experience_years'] ) {
+											/* translators: %s: number of years. */
+											$dak_meta_bits[] = sprintf( __( '%s yrs experience', 'doctor-ak-portal' ), number_format_i18n( $row['experience_years'] ) );
+										}
+										?>
+										<span class="dak-cell-sub dak-doctor-sort-meta"><?php echo esc_html( implode( ' · ', $dak_meta_bits ) ); ?></span>
 									</span>
 								</div>
 							</td>

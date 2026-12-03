@@ -9,6 +9,7 @@
  * @var array $clinics         Doctor's clinics, see Clinics::get_for_doctor().
  * @var array $session_days    Day slug => label, see Clinics::session_days().
  * @var array $clinic_locations Master clinic list, see Clinic_Locations::get_all() — used by the "Clinic" picker below instead of free-typing a name/address.
+ * @var array $change_by_target Clinic ID => its change waiting for admin approval; plus the change_* vars doctor-pending-changes.php uses (Admin_Doctor_Changes::doctor_tab_context()).
  */
 
 // Prevent direct file access.
@@ -30,10 +31,11 @@ $dak_clinic_icons = array(
  * @param array|null $clinic       Decoded clinic row, or null for the blank template.
  * @param array      $session_days Day slug => label.
  * @param array      $icons        Icon slug => inline SVG markup.
+ * @param array|null $pending      This clinic's change waiting for admin approval, if any.
  * @return void
  */
 if ( ! function_exists( 'dak_render_clinic_card' ) ) :
-function dak_render_clinic_card( $clinic, array $session_days, array $icons ) {
+function dak_render_clinic_card( $clinic, array $session_days, array $icons, $pending = null ) {
 	$is_blank       = null === $clinic;
 	$type           = $is_blank ? 'physical' : $clinic['type'];
 	$sessions       = $is_blank ? \DoctorAKPortal\Includes\Clinics::empty_sessions() : $clinic['sessions'];
@@ -44,6 +46,11 @@ function dak_render_clinic_card( $clinic, array $session_days, array $icons ) {
 			<span class="dak-clinic-card-icon" aria-hidden="true"><?php echo $icons[ 'video' === $type ? 'video' : 'pin' ]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
 			<div class="dak-clinic-card-info">
 				<strong class="dak-clinic-card-name" data-clinic-name-display><?php echo esc_html( $is_blank ? '' : $clinic['name'] ); ?></strong>
+				<?php if ( $pending ) : ?>
+					<span class="dak-status-pill dak-status-pill-is-pending dak-change-flag">
+						<?php echo esc_html( \DoctorAKPortal\Includes\Doctor_Change_Requests::ACTION_DELETE === $pending['action'] ? __( 'Removal waiting for approval', 'doctor-ak-portal' ) : __( 'Edit waiting for approval', 'doctor-ak-portal' ) ); ?>
+					</span>
+				<?php endif; ?>
 				<span class="dak-clinic-card-meta" data-clinic-meta-display>
 					<?php
 					if ( ! $is_blank ) {
@@ -192,6 +199,8 @@ endif;
 <div class="dak-alert dak-alert-success dak-hidden" id="dak-clinics-success" role="status"></div>
 <div class="dak-alert dak-alert-error dak-hidden" id="dak-clinics-general-error" role="alert"></div>
 
+<?php require __DIR__ . '/doctor-pending-changes.php'; ?>
+
 <section class="dak-results dak-doctor-clinics" aria-labelledby="dak-doctor-clinics-title">
 	<div class="dak-results-tools">
 		<h2 class="dak-results-title" id="dak-doctor-clinics-title"><?php esc_html_e( 'Your clinics', 'doctor-ak-portal' ); ?><span class="dak-results-count"><?php echo esc_html( number_format_i18n( count( $clinics ) ) ); ?></span></h2>
@@ -209,7 +218,7 @@ endif;
 		<?php endif; ?>
 
 		<?php foreach ( $clinics as $clinic ) : ?>
-			<?php dak_render_clinic_card( $clinic, $session_days, $dak_clinic_icons ); ?>
+			<?php dak_render_clinic_card( $clinic, $session_days, $dak_clinic_icons, isset( $change_by_target[ (int) $clinic['id'] ] ) ? $change_by_target[ (int) $clinic['id'] ] : null ); ?>
 		<?php endforeach; ?>
 
 		<p class="dak-empty-state dak-results-empty dak-hidden" data-list-search-empty><?php esc_html_e( 'No clinics match your search.', 'doctor-ak-portal' ); ?></p>

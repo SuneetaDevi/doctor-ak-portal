@@ -39,6 +39,7 @@ class Notification_Center {
 	const TYPE_RESCHEDULED        = 'rescheduled';
 	const TYPE_REMINDER           = 'reminder';
 	const TYPE_LAB                = 'lab';
+	const TYPE_PROFILE_CHANGE     = 'profile_change';
 
 	/**
 	 * Returns the fully prefixed table name.
@@ -451,6 +452,65 @@ class Notification_Center {
 			__( 'Your account has been approved. You can now log in.', 'doctor-ak-portal' ),
 			0
 		);
+	}
+
+	/**
+	 * Hook callback: a doctor sent a clinic/session/service/video-price
+	 * change for approval (see Doctor_Change_Requests::submit()) — notifies
+	 * every admin.
+	 *
+	 * @param int $request_id Change request ID.
+	 * @return void
+	 */
+	public static function notify_change_request_submitted( $request_id ) {
+		$request = Doctor_Change_Requests::find( $request_id );
+		$doctor  = $request ? get_userdata( $request['doctor_id'] ) : false;
+
+		if ( ! $request || ! $doctor ) {
+			return;
+		}
+
+		self::notify_admins(
+			sprintf(
+				/* translators: 1: doctor's display name, 2: e.g. "Edit clinic & sessions", 3: clinic/service name. */
+				__( 'Dr. %1$s sent a change for approval: %2$s — %3$s.', 'doctor-ak-portal' ),
+				self::doctor_display_name( $doctor ),
+				Doctor_Change_Requests::title( $request ),
+				$request['summary']
+			),
+			self::TYPE_PROFILE_CHANGE,
+			0
+		);
+	}
+
+	/**
+	 * Hook callback: an admin approved or rejected a doctor's change —
+	 * notifies that doctor.
+	 *
+	 * @param int $request_id Change request ID.
+	 * @return void
+	 */
+	public static function notify_change_request_reviewed( $request_id ) {
+		$request = Doctor_Change_Requests::find( $request_id );
+
+		if ( ! $request ) {
+			return;
+		}
+
+		if ( Doctor_Change_Requests::STATUS_APPROVED === $request['status'] ) {
+			/* translators: 1: e.g. "Edit clinic & sessions", 2: clinic/service name. */
+			$message = sprintf( __( 'Approved: %1$s — %2$s. It’s now live on the website.', 'doctor-ak-portal' ), Doctor_Change_Requests::title( $request ), $request['summary'] );
+		} else {
+			/* translators: 1: e.g. "Edit clinic & sessions", 2: clinic/service name. */
+			$message = sprintf( __( 'Not approved: %1$s — %2$s.', 'doctor-ak-portal' ), Doctor_Change_Requests::title( $request ), $request['summary'] );
+
+			if ( '' !== $request['admin_note'] ) {
+				/* translators: %s: the admin's reason. */
+				$message .= ' ' . sprintf( __( 'Reason: %s', 'doctor-ak-portal' ), $request['admin_note'] );
+			}
+		}
+
+		self::record( $request['doctor_id'], self::TYPE_PROFILE_CHANGE, $message, 0 );
 	}
 
 	/**

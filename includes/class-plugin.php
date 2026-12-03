@@ -26,6 +26,7 @@ use DoctorAKPortal\Frontend\Blog_Single;
 use DoctorAKPortal\Frontend\Blogs_Directory;
 use DoctorAKPortal\Frontend\Doctor_Review_Handler;
 use DoctorAKPortal\Frontend\Admin_Reviews;
+use DoctorAKPortal\Frontend\Admin_Doctor_Changes;
 use DoctorAKPortal\Frontend\Clinic_Profile_View;
 use DoctorAKPortal\Frontend\Clinics_Directory;
 use DoctorAKPortal\Frontend\Clinic_Handler;
@@ -353,6 +354,17 @@ class Plugin {
 		$this->loader->add_action( 'admin_post_nopriv_' . Review_Links::SUBMIT_ACTION, 'DoctorAKPortal\Includes\Review_Links', 'handle_submit' );
 		$this->loader->add_action( 'admin_post_' . Admin_Reviews::MODERATE_ACTION, 'DoctorAKPortal\Frontend\Admin_Reviews', 'handle_moderate' );
 		$this->loader->add_action( 'admin_post_' . Admin_Reviews::RESET_ACTION, 'DoctorAKPortal\Frontend\Admin_Reviews', 'handle_reset_link' );
+
+		// Dashboard → Profile Changes: a doctor's own clinic/session/service/
+		// video-price changes wait here for an admin's approval before they
+		// reach the website (see Doctor_Change_Requests). In-app + email
+		// notice to admins on submission, and to the doctor on the outcome.
+		$this->loader->add_action( 'admin_post_' . Admin_Doctor_Changes::REVIEW_ACTION, 'DoctorAKPortal\Frontend\Admin_Doctor_Changes', 'handle_review' );
+		$this->loader->add_action( 'admin_post_' . Admin_Doctor_Changes::WITHDRAW_ACTION, 'DoctorAKPortal\Frontend\Admin_Doctor_Changes', 'handle_withdraw' );
+		$this->loader->add_action( Doctor_Change_Requests::HOOK_SUBMITTED, 'DoctorAKPortal\Includes\Notification_Center', 'notify_change_request_submitted' );
+		$this->loader->add_action( Doctor_Change_Requests::HOOK_REVIEWED, 'DoctorAKPortal\Includes\Notification_Center', 'notify_change_request_reviewed' );
+		$this->loader->add_action( Doctor_Change_Requests::HOOK_SUBMITTED, $notifications, 'notify_change_request_submitted' );
+		$this->loader->add_action( Doctor_Change_Requests::HOOK_REVIEWED, $notifications, 'notify_change_request_reviewed' );
 
 		// Dashboard → Lab Tests: orders, results, partner labs, test catalog.
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::ORDER_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_order_action' );

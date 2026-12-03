@@ -7259,3 +7259,205 @@ body.dak-app-page .dak-portal .dak-lab-admin-who a {
 	color: var( --dak-primary ) !important;
 	text-decoration: none !important;
 }
+
+/* ==========================================================================
+   Doctor change requests — admin "Profile Changes" and the doctor's
+   "Waiting for approval" panel (see Doctor_Change_Requests)
+   ========================================================================== */
+
+body.dak-app-page .dak-portal .dak-change-intro {
+	margin: 0 0 16px !important;
+	color: var( --dak-muted ) !important;
+	font-size: 14px !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-pending {
+	margin-bottom: 20px !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-list {
+	display: grid !important;
+	gap: 12px !important;
+	padding: 12px !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-card {
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: var( --dak-radius-md ) !important;
+	background: var( --dak-bg-card ) !important;
+	padding: 14px 16px !important;
+	box-shadow: var( --dak-shadow ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-card.is-pending {
+	border-left: 3px solid var( --dak-tint-amber-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-card-head {
+	display: flex !important;
+	align-items: flex-start !important;
+	justify-content: space-between !important;
+	gap: 12px !important;
+	margin-bottom: 10px !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-card-title {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 2px !important;
+	min-width: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-kind {
+	font-size: 12px !important;
+	font-weight: 600 !important;
+	letter-spacing: 0.02em !important;
+	text-transform: uppercase !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-meta {
+	font-size: 13px !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-diff {
+	width: 100% !important;
+	border-collapse: collapse !important;
+	font-size: 13px !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-diff th,
+body.dak-app-page .dak-portal .dak-change-diff td {
+	padding: 6px 10px !important;
+	border-bottom: 1px solid var( --dak-border ) !important;
+	text-align: left !important;
+	vertical-align: top !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-diff thead th {
+	font-size: 12px !important;
+	font-weight: 600 !important;
+	color: var( --dak-muted ) !important;
+	background: var( --dak-bg-subtle ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-diff tbody th {
+	width: 22% !important;
+	font-weight: 600 !important;
+	color: var( --dak-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-diff tr.is-same td {
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-diff tr.is-changed .dak-change-after {
+	background: var( --dak-tint-success ) !important;
+	color: var( --dak-tint-success-text ) !important;
+	font-weight: 600 !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-removed {
+	color: var( --dak-tint-danger-text ) !important;
+	font-weight: 600 !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-none {
+	color: var( --dak-tint-info-text ) !important;
+	font-weight: 600 !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-card-actions {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: flex-start !important;
+	gap: 8px !important;
+	margin-top: 12px !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-card-actions form {
+	margin: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-reject > summary {
+	list-style: none !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-reject > summary::-webkit-details-marker {
+	display: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-reject-form {
+	display: grid !important;
+	gap: 6px !important;
+	margin-top: 8px !important;
+	min-width: min( 360px, 100% ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-reject-form label {
+	font-size: 13px !important;
+	font-weight: 600 !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-reject-form .dak-button-danger {
+	justify-self: start !important;
+	background: var( --dak-danger ) !important;
+	border-color: var( --dak-danger ) !important;
+	color: #fff !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-outcome {
+	margin: 12px 0 0 !important;
+	font-size: 13px !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-note {
+	color: var( --dak-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-details > summary,
+body.dak-app-page .dak-portal .dak-change-recent > summary {
+	cursor: pointer !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+	color: var( --dak-primary ) !important;
+	margin-bottom: 8px !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-recent {
+	margin: 0 0 20px !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-recent-list {
+	display: grid !important;
+	gap: 8px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-recent-list li {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 8px !important;
+	font-size: 14px !important;
+}
+
+body.dak-app-page .dak-portal .dak-change-flag {
+	align-self: flex-start !important;
+	margin-top: 4px !important;
+}
+
+@media ( max-width: 640px ) {
+	body.dak-app-page .dak-portal .dak-change-card-head {
+		flex-direction: column !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-change-diff tbody th {
+		width: auto !important;
+	}
+}

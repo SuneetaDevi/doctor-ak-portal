@@ -9,6 +9,7 @@
 namespace DoctorAKPortal\Frontend;
 
 use DoctorAKPortal\Includes\Assets;
+use DoctorAKPortal\Includes\Doctor_Change_Requests;
 use DoctorAKPortal\Includes\Role_Permissions;
 use DoctorAKPortal\Includes\Roles;
 use DoctorAKPortal\Includes\Video_Pricing;
@@ -105,7 +106,34 @@ class Video_Pricing_Handler {
 			wp_send_json_error( array( 'message' => __( 'An administrator has turned off the Video Consultation page for your account.', 'doctor-ak-portal' ) ), 403 );
 		}
 
-		$this->process_save( get_current_user_id() );
+		$fields = Video_Pricing::sanitize_fields_from_request( $_POST ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Video_Pricing::sanitize_fields_from_request() unslashes/sanitizes each field itself.
+
+		if ( is_wp_error( $fields ) ) {
+			wp_send_json_error( array( 'errors' => array( 'price' => $fields->get_error_message() ) ) );
+		}
+
+		// A doctor's own pricing change waits for an administrator's approval
+		// before patients see it (see Doctor_Change_Requests); a newer change
+		// replaces one still waiting.
+		$request_id = Doctor_Change_Requests::submit(
+			get_current_user_id(),
+			Doctor_Change_Requests::KIND_VIDEO_PRICE,
+			Doctor_Change_Requests::ACTION_UPDATE,
+			0,
+			array( 'fields' => $fields ),
+			__( 'Video consultation pricing', 'doctor-ak-portal' )
+		);
+
+		if ( ! $request_id ) {
+			wp_send_json_error( array( 'message' => __( 'Your change could not be sent for review. Please try again.', 'doctor-ak-portal' ) ) );
+		}
+
+		wp_send_json_success(
+			array(
+				'message' => __( 'Sent for review. Your new pricing will apply once an administrator approves it.', 'doctor-ak-portal' ),
+				'pending' => true,
+			)
+		);
 	}
 
 	/**

@@ -288,6 +288,16 @@ class Db_Installer {
 	const LABS_DB_VERSION        = '1.0.0';
 
 	/**
+	 * Doctor change requests: clinic/session/service/video-price edits a
+	 * doctor submitted, waiting for an admin to approve them before they go
+	 * live (see Doctor_Change_Requests).
+	 *
+	 * @var string
+	 */
+	const CHANGE_REQUESTS_DB_VERSION_OPTION = 'dak_change_requests_db_version';
+	const CHANGE_REQUESTS_DB_VERSION        = '1.0.0';
+
+	/**
 	 * Option name guarding the one-time legacy-data migration so it never
 	 * runs more than once.
 	 *
@@ -379,6 +389,9 @@ class Db_Installer {
 		self::create_labs_tables();
 		update_option( self::LABS_DB_VERSION_OPTION, self::LABS_DB_VERSION );
 
+		self::create_change_requests_table();
+		update_option( self::CHANGE_REQUESTS_DB_VERSION_OPTION, self::CHANGE_REQUESTS_DB_VERSION );
+
 		if ( ! get_option( self::MIGRATION_OPTION ) ) {
 			self::migrate_legacy_data();
 			update_option( self::MIGRATION_OPTION, 'yes' );
@@ -425,6 +438,7 @@ class Db_Installer {
 			&& self::SYMPTOM_AUDIT_DB_VERSION === get_option( self::SYMPTOM_AUDIT_DB_VERSION_OPTION )
 			&& self::CRM_DB_VERSION === get_option( self::CRM_DB_VERSION_OPTION )
 			&& self::LABS_DB_VERSION === get_option( self::LABS_DB_VERSION_OPTION )
+			&& self::CHANGE_REQUESTS_DB_VERSION === get_option( self::CHANGE_REQUESTS_DB_VERSION_OPTION )
 		) {
 			return;
 		}
@@ -981,6 +995,45 @@ class Db_Installer {
 			KEY order_id (order_id)
 		) {$charset_collate};"
 		);
+	}
+
+	/**
+	 * Runs dbDelta() against the doctor-change-requests table schema — one
+	 * row per clinic/session/service/video-price change a doctor submitted
+	 * for admin approval. `payload` holds the already-validated fields as
+	 * JSON; nothing in the live clinics/services tables changes until an
+	 * admin approves. See Doctor_Change_Requests.
+	 *
+	 * @return void
+	 */
+	private static function create_change_requests_table() {
+		global $wpdb;
+
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+		$table_name      = Doctor_Change_Requests::table_name();
+		$charset_collate = $wpdb->get_charset_collate();
+
+		$sql = "CREATE TABLE {$table_name} (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			doctor_id BIGINT UNSIGNED NOT NULL,
+			kind VARCHAR(20) NOT NULL,
+			action VARCHAR(20) NOT NULL,
+			target_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			summary VARCHAR(191) NOT NULL DEFAULT '',
+			payload LONGTEXT NULL,
+			status VARCHAR(20) NOT NULL DEFAULT 'pending',
+			admin_note TEXT NULL,
+			result_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			submitted_at DATETIME NOT NULL,
+			reviewed_at DATETIME NULL,
+			reviewed_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			PRIMARY KEY  (id),
+			KEY doctor_status (doctor_id, status),
+			KEY status (status)
+		) {$charset_collate};";
+
+		dbDelta( $sql );
 	}
 
 	/**

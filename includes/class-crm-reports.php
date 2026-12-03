@@ -393,7 +393,7 @@ class Crm_Reports {
 
 		foreach ( $rows ? $rows : array() as $r ) {
 			$visited   = '' !== (string) $r['first_visit'];
-			$booked    = $visited || (int) $r['has_booking'] || in_array( $r['stage'], array( Crm::STAGE_BOOKED, Crm::STAGE_PATIENT ), true );
+			$booked    = $visited || (int) $r['has_booking'] || in_array( $r['stage'], array( Crm::STAGE_BOOKED, Crm::STAGE_CONVERTED, Crm::STAGE_PATIENT ), true );
 			$contacted = $booked || Crm::STAGE_NEW !== $r['stage'];
 			$lost      = Crm::STAGE_LOST === $r['stage'];
 			$src       = isset( $sources[ $r['source'] ] ) ? $r['source'] : 'other';

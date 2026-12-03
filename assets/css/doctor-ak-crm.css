@@ -367,6 +367,32 @@ body.dak-app-page .dak-crm-drawer .dak-crm-stage.is-patient {
 	color: var( --dak-tint-success-text ) !important;
 }
 
+/* Intake / Pending / Converted share the nearest step's tint with an outline
+   so they still read as different stages. */
+body.dak-app-page .dak-portal .dak-crm .dak-crm-inline.is-intake,
+body.dak-app-page .dak-portal .dak-crm .dak-crm-stage.is-intake,
+body.dak-app-page .dak-crm-drawer .dak-crm-stage.is-intake {
+	background: var( --dak-tint-info ) !important;
+	color: var( --dak-tint-info-text ) !important;
+	box-shadow: inset 0 0 0 1px var( --dak-tint-info-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm .dak-crm-inline.is-pending,
+body.dak-app-page .dak-portal .dak-crm .dak-crm-stage.is-pending,
+body.dak-app-page .dak-crm-drawer .dak-crm-stage.is-pending {
+	background: var( --dak-tint-amber ) !important;
+	color: var( --dak-tint-amber-text ) !important;
+	box-shadow: inset 0 0 0 1px var( --dak-tint-amber-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm .dak-crm-inline.is-converted,
+body.dak-app-page .dak-portal .dak-crm .dak-crm-stage.is-converted,
+body.dak-app-page .dak-crm-drawer .dak-crm-stage.is-converted {
+	background: var( --dak-tint-success ) !important;
+	color: var( --dak-tint-success-text ) !important;
+	box-shadow: inset 0 0 0 1px var( --dak-tint-success-text ) !important;
+}
+
 body.dak-app-page .dak-portal .dak-crm .dak-crm-inline.is-lost,
 body.dak-app-page .dak-portal .dak-crm .dak-crm-stage.is-lost,
 body.dak-app-page .dak-crm-drawer .dak-crm-stage.is-lost {

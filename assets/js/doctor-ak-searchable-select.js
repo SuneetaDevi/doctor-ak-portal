@@ -209,5 +209,12 @@
 
 	document.addEventListener( 'DOMContentLoaded', init );
 
+	// A page brought back from the back/forward cache (or with its form
+	// values restored by the browser) can have a select whose value changed
+	// without a 'change' event — re-sync every visible box to its select.
+	window.addEventListener( 'pageshow', function () {
+		document.querySelectorAll( 'select.dak-select-searchable' ).forEach( refresh );
+	} );
+
 	window.DAKSearchableSelect = { refresh: refresh, enhance: enhance };
 } )();

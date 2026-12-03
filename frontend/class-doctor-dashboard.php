@@ -11,6 +11,7 @@ use DoctorAKPortal\Includes\Appointments;
 use DoctorAKPortal\Includes\Assets;
 use DoctorAKPortal\Includes\Clinic_Locations;
 use DoctorAKPortal\Includes\Clinics;
+use DoctorAKPortal\Includes\Doctor_Change_Requests;
 use DoctorAKPortal\Includes\Encounter_Return;
 use DoctorAKPortal\Includes\Encounters;
 use DoctorAKPortal\Includes\Notification_Center;
@@ -745,9 +746,13 @@ class Doctor_Dashboard {
 	private function render_clinics_tab( \WP_User $user ) {
 		return $this->template_loader->get_template(
 			'dashboard/partials/doctor-clinics-tab.php',
-			array(
-				'clinics'      => Clinics::get_for_doctor( $user->ID ),
-				'session_days' => Clinics::session_days(),
+			array_merge(
+				array(
+					'clinics'      => Clinics::get_for_doctor( $user->ID ),
+					'session_days' => Clinics::session_days(),
+				),
+				// Changes waiting for admin approval (see Doctor_Change_Requests).
+				Admin_Doctor_Changes::doctor_tab_context( $user->ID, Doctor_Change_Requests::KIND_CLINIC, self::tab_url( Page_Finder::url_for_shortcode( self::SHORTCODE_TAG ), 'clinics' ) )
 			)
 		);
 	}
@@ -911,9 +916,13 @@ class Doctor_Dashboard {
 	private function render_services_tab( \WP_User $user ) {
 		return $this->template_loader->get_template(
 			'dashboard/partials/doctor-services-tab.php',
-			array(
-				'services'   => Services::get_for_doctor( $user->ID ),
-				'categories' => Service_Categories::get_all(),
+			array_merge(
+				array(
+					'services'   => Services::get_for_doctor( $user->ID ),
+					'categories' => Service_Categories::get_all(),
+				),
+				// Changes waiting for admin approval (see Doctor_Change_Requests).
+				Admin_Doctor_Changes::doctor_tab_context( $user->ID, Doctor_Change_Requests::KIND_SERVICE, self::tab_url( Page_Finder::url_for_shortcode( self::SHORTCODE_TAG ), 'services' ) )
 			)
 		);
 	}
@@ -928,9 +937,13 @@ class Doctor_Dashboard {
 	private function render_video_consultation_tab( \WP_User $user ) {
 		return $this->template_loader->get_template(
 			'dashboard/partials/doctor-video-consultation-tab.php',
-			array(
-				'pricing' => Video_Pricing::get_for_doctor( $user->ID ),
-				'effective' => Video_Pricing::effective_price_for_doctor( $user->ID ),
+			array_merge(
+				array(
+					'pricing'   => Video_Pricing::get_for_doctor( $user->ID ),
+					'effective' => Video_Pricing::effective_price_for_doctor( $user->ID ),
+				),
+				// A pricing change waiting for admin approval (see Doctor_Change_Requests).
+				Admin_Doctor_Changes::doctor_tab_context( $user->ID, Doctor_Change_Requests::KIND_VIDEO_PRICE, self::tab_url( Page_Finder::url_for_shortcode( self::SHORTCODE_TAG ), 'video-consultation' ) )
 			)
 		);
 	}

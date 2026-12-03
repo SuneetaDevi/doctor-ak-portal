@@ -9,6 +9,7 @@
  *
  * @var array $pricing   Raw settings, see Video_Pricing::get_for_doctor().
  * @var array $effective Computed current price, see Video_Pricing::effective_price_for_doctor().
+ * Plus the change_* vars doctor-pending-changes.php uses (Admin_Doctor_Changes::doctor_tab_context()).
  */
 
 // Prevent direct file access.
@@ -41,6 +42,8 @@ $dak_initial_price = (float) $effective['final_price'];
 		<p><?php esc_html_e( 'Your video consultation price, any time-limited discount, and booking/cancellation rules.', 'doctor-ak-portal' ); ?></p>
 	</div>
 </div>
+
+<?php require __DIR__ . '/doctor-pending-changes.php'; ?>
 
 <div class="dak-form-columns">
 	<section class="dak-form-card" aria-labelledby="dak-video-pricing-title">

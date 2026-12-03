@@ -13,6 +13,7 @@ use DoctorAKPortal\Includes\Blogs;
 use DoctorAKPortal\Includes\Clinic_Locations;
 use DoctorAKPortal\Includes\Clinics;
 use DoctorAKPortal\Includes\Doctor_Awards;
+use DoctorAKPortal\Includes\Doctor_Change_Requests;
 use DoctorAKPortal\Includes\Doctor_Keywords;
 use DoctorAKPortal\Includes\Doctor_Reviews;
 use DoctorAKPortal\Includes\Encounter_Return;
@@ -89,6 +90,7 @@ class Admin_Dashboard {
 		'Users'  => array(
 			'all-users'   => 'All Users',
 			'doctor-requests' => 'Doctor Requests',
+			'doctor-changes'  => 'Profile Changes',
 			'patients'    => 'Patients',
 			'crm'         => 'CRM',
 			'doctors'     => 'Doctors',
@@ -1893,7 +1895,7 @@ class Admin_Dashboard {
 			wp_send_json_success( array( 'html' => $this->all_users_section_html() ) );
 		}
 
-		foreach ( array( 'status', 'specialization', 'clinic_location_id', 'search' ) as $key ) {
+		foreach ( array( 'status', 'specialization', 'clinic_location_id', 'search', 'sort' ) as $key ) {
 			$_GET[ $key ] = isset( $_POST[ $key ] ) ? $_POST[ $key ] : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- nonce already verified above; users_section_html() sanitizes each value itself, same as it does for a real $_GET.
 		}
 
@@ -1935,6 +1937,9 @@ class Admin_Dashboard {
 					$badge = $unread_notifications_count;
 				} elseif ( 'doctor-requests' === $slug ) {
 					$badge = $pending_doctors_count;
+				} elseif ( Admin_Doctor_Changes::SECTION === $slug ) {
+					// Doctors' clinic/session/service/price changes awaiting approval.
+					$badge = Doctor_Change_Requests::pending_count();
 				} elseif ( 'service-requests' === $slug ) {
 					$badge = Service_Requests::pending_count();
 				} elseif ( Admin_Reviews::SECTION === $slug ) {
@@ -2743,6 +2748,10 @@ class Admin_Dashboard {
 			return Admin_Reviews::section_html( $this->template_loader );
 		}
 
+		if ( Admin_Doctor_Changes::SECTION === $section && Admin_Doctor_Changes::can_manage() ) {
+			return Admin_Doctor_Changes::section_html( $this->template_loader );
+		}
+
 		if ( 'crm' === $section ) {
 			return Crm_Handler::screen_html( $this->template_loader );
 		}
@@ -3494,6 +3503,22 @@ class Admin_Dashboard {
 
 		$is_doctors_section = 'doctors' === $section;
 
+		if ( $is_doctors_section ) {
+			// What the Doctors list can be sorted by (and shows under each
+			// name): rating, experience and when they joined.
+			$ratings        = Doctor_Reviews::averages_for_doctors( wp_list_pluck( $results, 'ID' ) );
+			$registered_ats = wp_list_pluck( $results, 'user_registered', 'ID' );
+
+			foreach ( $users as &$dak_doctor_row ) {
+				$dak_doctor_id                     = (int) $dak_doctor_row['id'];
+				$dak_doctor_row['rating_average']  = isset( $ratings[ $dak_doctor_id ] ) ? $ratings[ $dak_doctor_id ]['average'] : 0.0;
+				$dak_doctor_row['rating_count']    = isset( $ratings[ $dak_doctor_id ] ) ? $ratings[ $dak_doctor_id ]['count'] : 0;
+				$dak_doctor_row['experience_years'] = is_numeric( $dak_doctor_row['years_experience'] ) ? (float) $dak_doctor_row['years_experience'] : null;
+				$dak_doctor_row['registered_at']   = isset( $registered_ats[ $dak_doctor_id ] ) ? (string) $registered_ats[ $dak_doctor_id ] : '';
+			}
+			unset( $dak_doctor_row );
+		}
+
 		$status = isset( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
 		$status = in_array( $status, array( 'active', 'disabled' ), true ) ? $status : '';
 
@@ -3570,6 +3595,14 @@ class Admin_Dashboard {
 			);
 		}
 
+		$sort = '';
+
+		if ( $is_doctors_section ) {
+			$sort  = isset( $_GET['sort'] ) ? sanitize_key( wp_unslash( $_GET['sort'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
+			$sort  = array_key_exists( $sort, self::doctor_sort_options() ) ? $sort : 'name_asc';
+			$users = self::sort_doctor_rows( $users, $sort );
+		}
+
 		$dashboard_url = Page_Finder::url_for_shortcode( self::SHORTCODE_TAG );
 		$section_url   = $dashboard_url ? add_query_arg( 'section', $section, $dashboard_url ) : '';
 
@@ -3598,11 +3631,13 @@ class Admin_Dashboard {
 				'section_url'        => $section_url,
 				'specializations'    => $is_doctors_section ? Specializations::get_all() : array(),
 				'clinic_locations'   => $is_patients_section ? Clinic_Locations::get_all() : array(),
+				'sort_options'       => $is_doctors_section ? self::doctor_sort_options() : array(),
 				'filters'            => array(
 					'status'             => $status,
 					'specialization'     => $specialization,
 					'clinic_location_id' => $clinic_location_id,
 					'search'             => $search,
+					'sort'               => $sort,
 				),
 				// A receptionist has full Add/Edit/Deactivate/Delete access
 				// to the Doctors/Patients tables. Only a real administrator
@@ -3686,6 +3721,94 @@ class Admin_Dashboard {
 				'editing_video_price' => $editing && Roles::DOCTOR_ROLE === $role ? \DoctorAKPortal\Includes\Video_Pricing::get_for_doctor( $user->ID )['price'] : '',
 			)
 		);
+	}
+
+	/**
+	 * The Doctors list's "Sort by" choices, key => label.
+	 *
+	 * @return array
+	 */
+	private static function doctor_sort_options() {
+		return array(
+			'name_asc'        => __( 'Name (A–Z)', 'doctor-ak-portal' ),
+			'name_desc'       => __( 'Name (Z–A)', 'doctor-ak-portal' ),
+			'rating_desc'     => __( 'Highest rated', 'doctor-ak-portal' ),
+			'reviews_desc'    => __( 'Most reviews', 'doctor-ak-portal' ),
+			'experience_desc' => __( 'Most experienced', 'doctor-ak-portal' ),
+			'experience_asc'  => __( 'Least experienced', 'doctor-ak-portal' ),
+			'newest'          => __( 'Newest joined', 'doctor-ak-portal' ),
+			'oldest'          => __( 'Oldest joined', 'doctor-ak-portal' ),
+		);
+	}
+
+	/**
+	 * Sorts the Doctors list. Doctors with nothing to sort by (no reviews,
+	 * no experience entered) always go last, whichever direction is chosen,
+	 * and ties fall back to the name so the order never jumps around.
+	 *
+	 * @param array  $rows Doctor rows with rating_average, rating_count, experience_years, registered_at.
+	 * @param string $sort A key of doctor_sort_options().
+	 * @return array
+	 */
+	private static function sort_doctor_rows( array $rows, $sort ) {
+		usort(
+			$rows,
+			function ( $a, $b ) use ( $sort ) {
+				$by_name = strcasecmp( $a['name'], $b['name'] );
+
+				switch ( $sort ) {
+					case 'name_desc':
+						return -$by_name;
+
+					case 'rating_desc':
+						$cmp = self::compare_known( $a['rating_count'] > 0 ? $a['rating_average'] : null, $b['rating_count'] > 0 ? $b['rating_average'] : null, true );
+						$cmp = 0 !== $cmp ? $cmp : $b['rating_count'] - $a['rating_count'];
+						break;
+
+					case 'reviews_desc':
+						$cmp = self::compare_known( $a['rating_count'] > 0 ? $a['rating_count'] : null, $b['rating_count'] > 0 ? $b['rating_count'] : null, true );
+						break;
+
+					case 'experience_desc':
+					case 'experience_asc':
+						$cmp = self::compare_known( $a['experience_years'], $b['experience_years'], 'experience_desc' === $sort );
+						break;
+
+					case 'newest':
+					case 'oldest':
+						$cmp = 'newest' === $sort ? strcmp( $b['registered_at'], $a['registered_at'] ) : strcmp( $a['registered_at'], $b['registered_at'] );
+						break;
+
+					default:
+						return $by_name;
+				}
+
+				return 0 !== $cmp ? $cmp : $by_name;
+			}
+		);
+
+		return $rows;
+	}
+
+	/**
+	 * Compares two optional numbers for usort(), with a missing value (null)
+	 * always after a present one.
+	 *
+	 * @param float|int|null $a          First value.
+	 * @param float|int|null $b          Second value.
+	 * @param bool           $descending Largest first.
+	 * @return int
+	 */
+	private static function compare_known( $a, $b, $descending ) {
+		if ( null === $a || null === $b ) {
+			return ( null === $a ) - ( null === $b );
+		}
+
+		if ( $a == $b ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- int/float mix.
+			return 0;
+		}
+
+		return ( $a < $b ) === $descending ? 1 : -1;
 	}
 
 	/**

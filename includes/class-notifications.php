@@ -976,6 +976,116 @@ class Notifications {
 	}
 
 	/**
+	 * Hook callback: a doctor sent a clinic/session/service/video-price
+	 * change for approval (see Doctor_Change_Requests::submit()) — emails
+	 * every administrator. The button only opens the Profile Changes page;
+	 * approving or rejecting happens there.
+	 *
+	 * @param int $request_id Change request ID.
+	 * @return void
+	 */
+	public function notify_change_request_submitted( $request_id ) {
+		$request = Doctor_Change_Requests::find( $request_id );
+
+		if ( ! $request || ! get_userdata( $request['doctor_id'] ) ) {
+			return;
+		}
+
+		$name       = self::user_display_name( $request['doctor_id'] );
+		$review_url = self::admin_url_for( 'doctor-changes' );
+		$review_url = $review_url ? $review_url . '#dak-doctor-change-' . (int) $request['id'] : '';
+		$details    = array(
+			array( __( 'Doctor', 'doctor-ak-portal' ), sprintf( 'Dr. %s', $name ) ),
+			array( __( 'Change', 'doctor-ak-portal' ), Doctor_Change_Requests::title( $request ) ),
+			array( __( 'Item', 'doctor-ak-portal' ), $request['summary'] ),
+		);
+
+		// What's different, as "old → new" (or just the removal).
+		if ( Doctor_Change_Requests::ACTION_DELETE !== $request['action'] ) {
+			foreach ( Doctor_Change_Requests::diff_rows( $request ) as $row ) {
+				if ( $row['changed'] ) {
+					$details[] = array(
+						$row['label'],
+						Doctor_Change_Requests::ACTION_CREATE === $request['action'] || '' === $row['before']
+							? str_replace( "\n", '; ', $row['after'] )
+							: str_replace( "\n", '; ', $row['before'] ) . ' → ' . str_replace( "\n", '; ', $row['after'] ),
+					);
+				}
+			}
+		}
+
+		foreach ( self::admin_emails() as $admin_email ) {
+			self::deliver(
+				$admin_email,
+				__( 'Doctor Change Waiting for Approval', 'doctor-ak-portal' ),
+				array(
+					'preheader'   => sprintf( /* translators: %s: doctor name. */ __( 'Dr. %s sent a change for your approval.', 'doctor-ak-portal' ), $name ),
+					'eyebrow'     => __( 'Profile changes', 'doctor-ak-portal' ),
+					'heading'     => __( 'A doctor’s change needs your approval', 'doctor-ak-portal' ),
+					'paragraphs'  => array( __( 'A doctor changed their clinics, sessions, services or video pricing. It won’t show on the website until you approve it.', 'doctor-ak-portal' ) ),
+					'details'     => $details,
+					'button'      => $review_url ? array( 'label' => __( 'Review the change', 'doctor-ak-portal' ), 'url' => $review_url ) : array(),
+					'notes'       => array( __( 'You’ll be asked to sign in. Opening this link doesn’t approve or reject anything.', 'doctor-ak-portal' ) ),
+					'footer_note' => self::footer_note( 'admin' ),
+				)
+			);
+		}
+	}
+
+	/**
+	 * Hook callback: an admin approved or rejected a doctor's change —
+	 * emails that doctor.
+	 *
+	 * @param int $request_id Change request ID.
+	 * @return void
+	 */
+	public function notify_change_request_reviewed( $request_id ) {
+		$request = Doctor_Change_Requests::find( $request_id );
+		$doctor  = $request ? get_userdata( $request['doctor_id'] ) : false;
+
+		if ( ! $request || ! $doctor ) {
+			return;
+		}
+
+		$approved = Doctor_Change_Requests::STATUS_APPROVED === $request['status'];
+		$tabs     = array(
+			Doctor_Change_Requests::KIND_CLINIC      => 'clinics',
+			Doctor_Change_Requests::KIND_SERVICE     => 'services',
+			Doctor_Change_Requests::KIND_VIDEO_PRICE => 'video-consultation',
+		);
+		$dashboard = Page_Finder::url_for_shortcode( 'doctor_dashboard' );
+		$tab_url   = '' !== $dashboard && isset( $tabs[ $request['kind'] ] ) ? add_query_arg( 'tab', $tabs[ $request['kind'] ], $dashboard ) : '';
+
+		$paragraphs = $approved
+			? array( __( 'An administrator approved your change. It’s now live on the website.', 'doctor-ak-portal' ) )
+			: array( __( 'An administrator didn’t approve your change, so nothing on the website has changed.', 'doctor-ak-portal' ) );
+
+		$details = array(
+			array( __( 'Change', 'doctor-ak-portal' ), Doctor_Change_Requests::title( $request ) ),
+			array( __( 'Item', 'doctor-ak-portal' ), $request['summary'] ),
+		);
+
+		if ( ! $approved && '' !== $request['admin_note'] ) {
+			$details[] = array( __( 'Reason', 'doctor-ak-portal' ), $request['admin_note'] );
+		}
+
+		self::deliver(
+			$doctor->user_email,
+			$approved ? __( 'Your Change Was Approved', 'doctor-ak-portal' ) : __( 'Your Change Wasn’t Approved', 'doctor-ak-portal' ),
+			array(
+				'preheader'   => $paragraphs[0],
+				'eyebrow'     => __( 'Profile changes', 'doctor-ak-portal' ),
+				'heading'     => $approved ? __( 'Your change is live', 'doctor-ak-portal' ) : __( 'Your change wasn’t approved', 'doctor-ak-portal' ),
+				'greeting'    => self::greeting( 'Dr. ' . self::user_display_name( $request['doctor_id'] ) ),
+				'paragraphs'  => $approved ? $paragraphs : array_merge( $paragraphs, array( '' !== $request['admin_note'] ? __( 'You can make the change again from your dashboard, taking the reason below into account.', 'doctor-ak-portal' ) : __( 'You can make the change again from your dashboard.', 'doctor-ak-portal' ) ) ),
+				'details'     => $details,
+				'button'      => $tab_url ? array( 'label' => __( 'Open your dashboard', 'doctor-ak-portal' ), 'url' => $tab_url ) : array(),
+				'footer_note' => self::footer_note( 'doctor' ),
+			)
+		);
+	}
+
+	/**
 	 * Hook callback: a new patient account was created — whether by
 	 * self-registration, an admin (Users → Patients → Add), or a doctor
 	 * adding a walk-in patient from their own dashboard. Doesn't handle

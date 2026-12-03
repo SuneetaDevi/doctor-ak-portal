@@ -98,6 +98,12 @@ class Revenue_Calculator {
 	 * without persisting anything.
 	 *
 	 * @param array $appointment Decoded appointment array (see Appointments::get()/find()) — must include id, doctor_id, clinic_id, service_id, type, charge, payment_mode, date.
+	 * @param array $options {
+	 *     Optional.
+	 *
+	 *     @type array|null $lines        Billed lines ({ service_id, amount }) to take the doctor's share from — e.g. an encounter's extra charges, each at its own service's share (see Revenue_Split::bill_item_lines()). Default null: the appointment's own booked service(s).
+	 *     @type float|null $platform_fee A fixed platform fee instead of the video fee settings — 0 for charges that never went through the payment gateway (an encounter's extra charges), or a stored fee when recalculating. Default null: from the settings (video only).
+	 * }
 	 * @return array {
 	 *     @type string transaction_type  'video_consultation' or 'clinic_consultation'.
 	 *     @type string direction        'credit' or 'debit'.
@@ -110,7 +116,7 @@ class Revenue_Calculator {
 	 *     @type int    clinic_id       Always 0 for video.
 	 * }
 	 */
-	public static function calculate_for_appointment( array $appointment ) {
+	public static function calculate_for_appointment( array $appointment, array $options = array() ) {
 		$doctor_id = (int) $appointment['doctor_id'];
 		$is_video  = Appointments::TYPE_VIDEO === $appointment['type'];
 		$clinic_id = $is_video ? 0 : (int) $appointment['clinic_id'];
@@ -118,14 +124,18 @@ class Revenue_Calculator {
 
 		$platform_fee = 0.0;
 
-		if ( $is_video ) {
+		if ( isset( $options['platform_fee'] ) && null !== $options['platform_fee'] ) {
+			$platform_fee = max( 0.0, min( round( (float) $options['platform_fee'], 2 ), $gross ) );
+		} elseif ( $is_video ) {
 			$fee_settings = self::video_platform_fee_settings();
 			$platform_fee = round( ( $gross * $fee_settings['percent'] / 100 ) + $fee_settings['flat'], 2 );
 			$platform_fee = min( $platform_fee, $gross ); // Never let a fee exceed the charge itself.
 		}
 
 		$net_after_fee = round( $gross - $platform_fee, 2 );
-		$share_percent = Revenue_Split::share_percent_for_appointment( $appointment );
+		$share_percent = isset( $options['lines'] ) && is_array( $options['lines'] )
+			? Revenue_Split::share_percent_for_lines( $doctor_id, $clinic_id, $options['lines'] )
+			: Revenue_Split::share_percent_for_appointment( $appointment );
 		$doctor_amount = round( $net_after_fee * $share_percent / 100, 2 );
 		$clinic_amount = round( $net_after_fee - $doctor_amount, 2 );
 

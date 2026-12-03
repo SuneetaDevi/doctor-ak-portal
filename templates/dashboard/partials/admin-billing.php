@@ -43,7 +43,9 @@ $dak_direction = function ( $balance, $payable_label, $receivable_label ) {
 		return array( $receivable_label, 'dak-status-pill-is-pending' );
 	}
 
-	return array( __( 'Settled', 'doctor-ak-portal' ), 'dak-status-pill-is-neutral' );
+	// Zero, not "Settled": these are unsettled rows that simply net to
+	// nothing (settled ones never reach this screen's balances).
+	return array( __( 'Nothing due', 'doctor-ak-portal' ), 'dak-status-pill-is-neutral' );
 };
 ?>
 <div class="dak-list-page">
@@ -84,7 +86,8 @@ $dak_direction = function ( $balance, $payable_label, $receivable_label ) {
 </div>
 
 <div class="dak-list-toolbar">
-	<form method="get" action="<?php echo esc_url( $billing_url ); ?>" class="dak-list-filters">
+	<?php // autocomplete="off": the filters must show what the URL applied — never a value the browser restores from an earlier visit. ?>
+	<form method="get" action="<?php echo esc_url( $billing_url ); ?>" class="dak-list-filters" autocomplete="off">
 		<input type="hidden" name="section" value="billing">
 		<?php if ( 'clinic' === $view ) : ?>
 			<input type="hidden" name="view" value="clinic">
@@ -238,9 +241,12 @@ foreach ( $balances as $dak_balance_row ) {
 	<section class="dak-form-card dak-billing-settlement" id="dak-billing-settlement-panel" data-doctor-id="<?php echo esc_attr( $dak_selected_doctor ); ?>" aria-labelledby="dak-billing-settlement-title">
 		<div class="dak-form-card-header">
 			<h2 id="dak-billing-settlement-title"><?php echo esc_html( sprintf( /* translators: %s: doctor name. */ __( 'Settlement — %s', 'doctor-ak-portal' ), $doctor_options[ $dak_selected_doctor ]['name'] ) ); ?></h2>
-			<p><?php esc_html_e( 'What is currently outstanding (not yet settled) for this doctor, and a new settlement for a period.', 'doctor-ak-portal' ); ?></p>
+			<p><?php esc_html_e( "What is currently outstanding (not yet settled) for this doctor across all clinics and video consultations, and a new settlement for a period. A settlement always covers every clinic, so the Clinic filter doesn't apply here.", 'doctor-ak-portal' ); ?></p>
 		</div>
 		<div class="dak-form-card-body">
+			<?php if ( '' !== (string) $filters['clinic_id'] ) : ?>
+				<div class="dak-alert dak-alert-info" role="note"><?php esc_html_e( 'Showing all clinics and video consultations for this doctor — the Clinic filter above only narrows the cards and table, not the settlement.', 'doctor-ak-portal' ); ?></div>
+			<?php endif; ?>
 			<div class="dak-alert dak-alert-error dak-hidden" id="dak-billing-settlement-error" role="alert"></div>
 			<div class="dak-alert dak-alert-success dak-hidden" id="dak-billing-settlement-success" role="status"></div>
 
