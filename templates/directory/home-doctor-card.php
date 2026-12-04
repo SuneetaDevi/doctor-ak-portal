@@ -20,7 +20,9 @@
  * @var string   $profile_url           URL of this doctor's [doctor_profile_view] page.
  * @var int      $video_discount_percent Active video-consultation discount (0 = none), see Home_Page::active_video_discount().
  * @var array    $rating                { average, count } of published reviews.
- * @var string[] $clinic_names          Physical clinic names, shown as chips.
+ *
+ * No clinic-name chips here (unlike the Doctors directory list): their
+ * varying count would make the slider's cards uneven heights.
  */
 
 // Prevent direct file access.
@@ -95,8 +97,6 @@ $dak_home_doctor_discount = isset( $video_discount_percent ) ? (int) $video_disc
 				?>
 			</span>
 		<?php endif; ?>
-
-		<?php echo \DoctorAKPortal\Includes\Doctor_Card_Badges::clinic_chips_html( isset( $clinic_names ) ? $clinic_names : array(), 2 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside clinic_chips_html(). ?>
 
 		<span class="dak-home-doctor-card-go" aria-hidden="true">
 			<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10h12"/><path d="M11 5.5l4.5 4.5-4.5 4.5"/></svg>

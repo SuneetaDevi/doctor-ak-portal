@@ -233,29 +233,58 @@ $dak_clinic_initials = function ( $name ) {
 										<?php else : ?>
 											<ul class="dak-clinic-doctor-list">
 												<?php foreach ( $dak_doctors as $dak_doc ) : ?>
-													<li>
-														<a class="dak-clinic-doctor" href="<?php echo esc_url( $dak_doc['admin_url'] ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: doctor name. */ __( 'Open %s’s details', 'doctor-ak-portal' ), $dak_doc['name'] ) ); ?>">
-															<span class="dak-avatar dak-avatar-sm" aria-hidden="true">
-																<?php if ( '' !== $dak_doc['avatar_url'] ) : ?>
-																	<img src="<?php echo esc_url( $dak_doc['avatar_url'] ); ?>" alt="">
-																<?php else : ?>
-																	<?php echo esc_html( $dak_clinic_initials( $dak_doc['name'] ) ); ?>
-																<?php endif; ?>
-															</span>
-															<span class="dak-cell-stack">
-																<span class="dak-clinic-doctor-name"><?php echo esc_html( $dak_doc['name'] ); ?></span>
-																<span class="dak-cell-sub"><?php echo esc_html( ! empty( $dak_doc['specialties'] ) ? implode( ', ', $dak_doc['specialties'] ) : __( 'No specialization set', 'doctor-ak-portal' ) ); ?></span>
-															</span>
-															<?php if ( $dak_doc['is_pending'] ) : ?>
-																<span class="dak-status-pill dak-status-pill-is-pending"><?php esc_html_e( 'Not approved', 'doctor-ak-portal' ); ?></span>
-															<?php elseif ( $dak_doc['is_disabled'] ) : ?>
-																<span class="dak-status-pill dak-status-pill-is-neutral"><?php esc_html_e( 'Deactivated', 'doctor-ak-portal' ); ?></span>
+													<?php
+													// A few specialty tags, not the whole list: the rest
+													// are counted in "+N more" (full list on hover).
+													$dak_specs       = (array) $dak_doc['specialties'];
+													$dak_specs_shown = array_slice( $dak_specs, 0, 3 );
+													$dak_specs_more  = count( $dak_specs ) - count( $dak_specs_shown );
+													?>
+													<li class="dak-clinic-doctor">
+														<span class="dak-avatar dak-clinic-doctor-avatar" aria-hidden="true">
+															<?php if ( '' !== $dak_doc['avatar_url'] ) : ?>
+																<img src="<?php echo esc_url( $dak_doc['avatar_url'] ); ?>" alt="">
+															<?php else : ?>
+																<?php echo esc_html( $dak_clinic_initials( $dak_doc['name'] ) ); ?>
 															<?php endif; ?>
-															<span class="dak-clinic-doctor-go" aria-hidden="true">&rsaquo;</span>
-														</a>
-														<?php if ( '' !== $dak_doc['public_url'] ) : ?>
-															<a class="dak-clinic-doctor-public" href="<?php echo esc_url( $dak_doc['public_url'] ); ?>" target="_blank" rel="noopener" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: doctor name. */ __( 'Public profile of %s (opens in a new tab)', 'doctor-ak-portal' ), $dak_doc['name'] ) ); ?>"><?php esc_html_e( 'Public profile', 'doctor-ak-portal' ); ?> <span aria-hidden="true">&#8599;</span></a>
-														<?php endif; ?>
+														</span>
+
+														<div class="dak-clinic-doctor-body">
+															<div class="dak-clinic-doctor-head">
+																<a class="dak-clinic-doctor-name" href="<?php echo esc_url( $dak_doc['admin_url'] ); ?>"><?php echo esc_html( $dak_doc['name'] ); ?></a>
+																<?php if ( $dak_doc['is_pending'] ) : ?>
+																	<span class="dak-status-pill dak-status-pill-is-pending"><?php esc_html_e( 'Not approved', 'doctor-ak-portal' ); ?></span>
+																<?php elseif ( $dak_doc['is_disabled'] ) : ?>
+																	<span class="dak-status-pill dak-status-pill-is-neutral"><?php esc_html_e( 'Deactivated', 'doctor-ak-portal' ); ?></span>
+																<?php endif; ?>
+															</div>
+
+															<?php if ( empty( $dak_specs ) ) : ?>
+																<span class="dak-clinic-doctor-nospec"><?php esc_html_e( 'No specialization set', 'doctor-ak-portal' ); ?></span>
+															<?php else : ?>
+																<ul class="dak-clinic-doctor-specs" aria-label="<?php esc_attr_e( 'Specializations', 'doctor-ak-portal' ); ?>">
+																	<?php foreach ( $dak_specs_shown as $dak_spec ) : ?>
+																		<li><?php echo esc_html( $dak_spec ); ?></li>
+																	<?php endforeach; ?>
+																	<?php if ( $dak_specs_more > 0 ) : ?>
+																		<li class="is-more" title="<?php echo esc_attr( implode( ', ', array_slice( $dak_specs, 3 ) ) ); ?>">
+																			<?php
+																			/* translators: %d: number of further specializations. */
+																			echo esc_html( sprintf( _n( '+%d more', '+%d more', $dak_specs_more, 'doctor-ak-portal' ), $dak_specs_more ) );
+																			?>
+																			<span class="dak-visually-hidden">: <?php echo esc_html( implode( ', ', array_slice( $dak_specs, 3 ) ) ); ?></span>
+																		</li>
+																	<?php endif; ?>
+																</ul>
+															<?php endif; ?>
+														</div>
+
+														<div class="dak-clinic-doctor-actions">
+															<a class="dak-button dak-button-secondary dak-button-sm" href="<?php echo esc_url( $dak_doc['admin_url'] ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: doctor name. */ __( 'View %s’s details', 'doctor-ak-portal' ), $dak_doc['name'] ) ); ?>"><?php esc_html_e( 'View details', 'doctor-ak-portal' ); ?></a>
+															<?php if ( '' !== $dak_doc['public_url'] ) : ?>
+																<a class="dak-clinic-doctor-public" href="<?php echo esc_url( $dak_doc['public_url'] ); ?>" target="_blank" rel="noopener" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: doctor name. */ __( 'Public profile of %s (opens in a new tab)', 'doctor-ak-portal' ), $dak_doc['name'] ) ); ?>"><?php esc_html_e( 'Public profile', 'doctor-ak-portal' ); ?> <span aria-hidden="true">&#8599;</span></a>
+															<?php endif; ?>
+														</div>
 													</li>
 												<?php endforeach; ?>
 											</ul>
