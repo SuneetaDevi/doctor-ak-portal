@@ -849,6 +849,23 @@
 			initCopyCutToolbar();
 		}
 
+		// Other code that changes the <select>'s selection directly (e.g.
+		// "Select all", "Paste clinics") fires 'dak-multiselect-refresh' on it
+		// to bring the list and chips back in step.
+		select.addEventListener( 'dak-multiselect-refresh', function () {
+			Array.prototype.forEach.call( optionsList.children, function ( li ) {
+				var match = Array.prototype.filter.call( select.options, function ( option ) {
+					return option.value === li.getAttribute( 'data-value' );
+				} )[ 0 ];
+				var on = !! ( match && match.selected );
+
+				li.classList.toggle( 'is-selected', on );
+				li.setAttribute( 'aria-selected', on ? 'true' : 'false' );
+			} );
+
+			renderChips();
+		} );
+
 		renderChips();
 	}
 

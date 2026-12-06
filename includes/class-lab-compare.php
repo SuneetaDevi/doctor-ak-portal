@@ -1,0 +1,245 @@
+<?php
+/**
+ * The lab comparison for a cart: every lab in the patient's city that can
+ * take it, side by side — price, distance, rating, home collection and
+ * the next free time.
+ *
+ * @package DoctorAKPortal\Includes
+ */
+
+namespace DoctorAKPortal\Includes;
+
+// Prevent direct file access.
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Class Lab_Compare
+ *
+ * build() prices the whole cart at each lab in the chosen city (a health
+ * package's lab only, as a package belongs to one lab). Labs offering
+ * everything come first, cheapest first; labs missing something follow,
+ * with what they're missing — they can't be chosen for this cart.
+ *
+ * Distance is from the patient's area (its point — see Lab_Geo) to the
+ * lab's nearest place; the page script replaces it with the distance from
+ * the device location when the patient shares it. Prices here are for
+ * display — checkout prices the cart again.
+ */
+class Lab_Compare {
+
+	/**
+	 * The comparison.
+	 *
+	 * @param array      $cart     Lab_Cart cart.
+	 * @param array|null $location Lab_Geo::current().
+	 * @return array {
+	 *     quote:    Lab_Cart::quote() (the cart, its lines and package),
+	 *     rows:     list of rows (see row()),
+	 *     covering: how many labs can take the whole cart,
+	 *     chosen:   the lab already in the cart if it can take it, else 0,
+	 *     outside:  true when only a package's lab outside the city fits,
+	 * }
+	 */
+	public static function build( array $cart, $location ) {
+		$quote   = Lab_Cart::quote( $cart );
+		$package = $quote['package'];
+		$tests   = array();
+		$rows    = array();
+
+		foreach ( $quote['tests'] as $line ) {
+			$test = Lab_Catalog::test( $line['id'] );
+
+			if ( $test ) {
+				$tests[ $test['id'] ] = $test;
+			}
+		}
+
+		$labs    = Lab_Catalog::labs();
+		$reviews = Lab_Reviews::summaries( array_keys( $labs ) );
+		$point   = $location && $location['area_point'] ? $location['area_point'] : null;
+		$area    = $location ? $location['area'] : '';
+		$outside = false;
+
+		foreach ( $labs as $lab ) {
+			if ( $package ) {
+				if ( $lab['id'] !== $package['lab_id'] ) {
+					continue;
+				}
+
+				$outside = $location && ! Lab_Geo::in_city( $lab, $location['city'] );
+			} elseif ( $location && ! Lab_Geo::in_city( $lab, $location['city'] ) ) {
+				continue;
+			}
+
+			if ( ! $package && empty( $tests ) ) {
+				continue;
+			}
+
+			$row = self::row( $lab, $tests, $package, isset( $reviews[ $lab['id'] ] ) ? $reviews[ $lab['id'] ] : null, $point, $area );
+
+			// A lab offering none of these tests isn't part of the choice.
+			if ( ! $package && count( $row['missing'] ) === count( $tests ) ) {
+				continue;
+			}
+
+			$rows[] = $row;
+		}
+
+		usort(
+			$rows,
+			function ( $a, $b ) {
+				if ( $a['covers'] !== $b['covers'] ) {
+					return $a['covers'] ? -1 : 1;
+				}
+
+				if ( ! $a['covers'] ) {
+					return count( $a['missing'] ) - count( $b['missing'] ) ?: strcasecmp( $a['name'], $b['name'] );
+				}
+
+				return $a['subtotal'] === $b['subtotal'] ? strcasecmp( $a['name'], $b['name'] ) : ( $a['subtotal'] < $b['subtotal'] ? -1 : 1 );
+			}
+		);
+
+		$covering = array_values(
+			array_filter(
+				$rows,
+				function ( $row ) {
+					return $row['covers'];
+				}
+			)
+		);
+
+		// Best price / nearest / top rated, when there's a choice to make.
+		if ( count( $covering ) > 1 ) {
+			$rows = self::badge( $rows, 'cheapest', 'subtotal', false );
+			$rows = self::badge( $rows, 'nearest', 'distance', false );
+			$rows = self::badge( $rows, 'top', 'rating_average', true );
+		}
+
+		$chosen = 0;
+
+		foreach ( $covering as $row ) {
+			if ( (int) $quote['cart']['lab'] === $row['id'] && ( $package || (int) $cart['lab'] === $row['id'] ) ) {
+				$chosen = $row['id'];
+			}
+		}
+
+		return array(
+			'quote'    => $quote,
+			'rows'     => $rows,
+			'covering' => count( $covering ),
+			'chosen'   => $chosen,
+			'outside'  => $outside,
+		);
+	}
+
+	/**
+	 * One lab's column.
+	 *
+	 * @param array      $lab     Lab (Lab_Catalog::lab()).
+	 * @param array      $tests   test_id => catalog test, outside the package.
+	 * @param array|null $package Package in the cart.
+	 * @param array|null $rating  { average, count } or null.
+	 * @param array|null $point   [ lat, lng ] of the patient's area.
+	 * @param string     $area    The patient's area key ('' unknown).
+	 * @return array
+	 */
+	private static function row( array $lab, array $tests, $package, $rating, $point, $area ) {
+		$subtotal = $package ? (float) $package['price'] : 0.0;
+		$original = $package ? max( (float) $package['original_price'], (float) $package['price'] ) : 0.0;
+		$home     = $lab['home'] && ( ! $package || $package['home_sampling'] );
+		$missing  = array();
+
+		foreach ( $tests as $test ) {
+			$offer = Lab_Cart::offer( $test, $lab['id'] );
+
+			if ( ! $offer ) {
+				$missing[] = $test['name'];
+				continue;
+			}
+
+			$subtotal += (float) $offer['price'];
+			$original += max( (float) $offer['original_price'], (float) $offer['price'] );
+			$home      = $home && $offer['home_sampling'];
+		}
+
+		$home    = $home && ! empty( Lab_Hours::for_method( $lab, Lab_Hours::HOME ) );
+		$points  = Lab_Geo::lab_points( $lab, $lab['centres'] );
+		$visit   = Lab_Hours::next_available( $lab, Lab_Hours::VISIT );
+		$at_home = $home ? Lab_Hours::next_available( $lab, Lab_Hours::HOME ) : null;
+
+		return array(
+			'id'             => $lab['id'],
+			'name'           => $lab['name'],
+			'logo_url'       => $lab['logo_url'],
+			'place'          => implode( ', ', array_filter( array( $lab['address'], $lab['city'] ) ) ),
+			'centres'        => count( $lab['centres'] ),
+			'url'            => Lab_Pages::url( $lab['id'] ),
+			'covers'         => empty( $missing ),
+			'missing'        => $missing,
+			'subtotal'       => $subtotal,
+			'savings'        => max( 0.0, $original - $subtotal ),
+			'home'           => $home,
+			'home_fee'       => (float) $lab['home_collection_fee'],
+			'serves_area'    => $home ? Lab_Geo::serves_area( $lab, $area ) : null,
+			'visit_next'     => $visit ? $visit['label'] : '',
+			'home_next'      => $at_home ? $at_home['label'] : '',
+			'visit_hours'    => Lab_Hours::summary_lines( Lab_Hours::for_method( $lab, Lab_Hours::VISIT ) ),
+			'home_hours'     => $home ? Lab_Hours::summary_lines( Lab_Hours::for_method( $lab, Lab_Hours::HOME ) ) : array(),
+			'rating_average' => $rating ? $rating['average'] : null,
+			'rating_count'   => $rating ? $rating['count'] : 0,
+			'points'         => $points,
+			'distance'       => $point && $points ? self::nearest( $points, $point ) : null,
+			'badges'         => array(),
+		);
+	}
+
+	/**
+	 * The distance to the nearest of a lab's places, km (1 decimal).
+	 *
+	 * @param array $points Lab_Geo::lab_points().
+	 * @param array $from   [ lat, lng ].
+	 * @return float
+	 */
+	public static function nearest( array $points, array $from ) {
+		$best = null;
+
+		foreach ( $points as $p ) {
+			$d    = Lab_Geo::distance_km( $from[0], $from[1], $p['lat'], $p['lng'] );
+			$best = null === $best || $d < $best ? $d : $best;
+		}
+
+		return round( (float) $best, 1 );
+	}
+
+	/**
+	 * Marks the best covering row by a field (ties: the first).
+	 *
+	 * @param array  $rows    Rows.
+	 * @param string $badge   Badge slug.
+	 * @param string $field   Field to compare (null values skipped).
+	 * @param bool   $highest Highest wins (else lowest).
+	 * @return array
+	 */
+	private static function badge( array $rows, $badge, $field, $highest ) {
+		$best = null;
+
+		foreach ( $rows as $i => $row ) {
+			if ( ! $row['covers'] || null === $row[ $field ] ) {
+				continue;
+			}
+
+			if ( null === $best || ( $highest ? $row[ $field ] > $rows[ $best ][ $field ] : $row[ $field ] < $rows[ $best ][ $field ] ) ) {
+				$best = $i;
+			}
+		}
+
+		if ( null !== $best ) {
+			$rows[ $best ]['badges'][] = $badge;
+		}
+
+		return $rows;
+	}
+}

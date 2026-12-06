@@ -27,7 +27,7 @@
  * @var string   $services_url       [services_directory] page URL, or ''.
  * @var string   $videos_url         The Videos page ([videos_gallery]), or the home page's videos section if that page is missing.
  * @var string   $clinics_url        [clinics_directory] page URL, or ''. Reads ?q= (name/address search) and ?city=.
- * @var string   $lab_cart_url       Lab-test checkout URL — the cart button and mini cart show when it's set and the cart isn't empty.
+ * @var string   $lab_cart_url       Compare labs for the lab-test cart — the cart button and mini cart show when it's set and the cart isn't empty.
  * @var string   $lab_tests_url      [lab_tests] "Book a lab test" page URL (always linked, like Services), or '' if the page is missing.
  * @var string   $blogs_url          [blogs_directory] page URL, or ''.
  * @var string   $booking_url        [book_appointment] page URL, or ''.
@@ -706,7 +706,7 @@ $dak_nav_strings = array(
 						<div class="dak-lab-minicart-body" data-dak-lab-minicart-body aria-live="polite"></div>
 						<div class="dak-lab-minicart-foot" data-dak-lab-minicart-foot>
 							<p class="dak-lab-minicart-total"><span><?php esc_html_e( 'Subtotal', 'doctor-ak-portal' ); ?></span><strong data-dak-lab-minicart-total></strong></p>
-							<a class="dak-lab-minicart-checkout" href="<?php echo esc_url( $lab_cart_url ); ?>"><?php esc_html_e( 'Checkout', 'doctor-ak-portal' ); ?></a>
+							<a class="dak-lab-minicart-checkout" href="<?php echo esc_url( $lab_cart_url ); ?>"><?php esc_html_e( 'Compare labs', 'doctor-ak-portal' ); ?></a>
 							<?php if ( ! empty( $lab_tests_url ) ) : ?>
 								<a class="dak-lab-minicart-more" href="<?php echo esc_url( $lab_tests_url ); ?>"><?php esc_html_e( 'Add more tests', 'doctor-ak-portal' ); ?></a>
 							<?php endif; ?>

@@ -136,7 +136,8 @@ $dak_dashboard_url  = \DoctorAKPortal\Includes\Page_Finder::url_for_shortcode( \
 						$dak_is_video   = 'video' === $row['type'];
 						$dak_unpaid     = ! $row['is_paid'] && (float) $row['charge'] > 0;
 						$dak_can_finish = in_array( $row['status'], array( 'confirmed', 'paid', 'rescheduled' ), true ) && ( $row['is_paid'] || (float) $row['charge'] <= 0 );
-						$dak_can_check  = $dak_can_finish && ! $row['is_overdue'];
+						// Time passed but paid: still checked in (not rescheduled).
+						$dak_can_check  = $dak_can_finish && ( ! $row['is_overdue'] || \DoctorAKPortal\Includes\Appointments::can_check_in_overdue( $row ) );
 						$dak_encounter_url = '';
 
 						if ( 'checked_in' === $row['status'] ) {
@@ -174,6 +175,10 @@ $dak_dashboard_url  = \DoctorAKPortal\Includes\Page_Finder::url_for_shortcode( \
 								<span class="dak-cell-stack">
 									<span class="dak-cell-primary"><?php echo esc_html( $row['patient_name'] ); ?></span>
 									<span class="dak-cell-sub dak-cell-id"><?php echo esc_html( sprintf( 'APT-%04d', $row['id'] ) ); ?></span>
+									<?php $dak_booked_by = \DoctorAKPortal\Includes\Appointments::booked_by( (int) $row['id'] ); ?>
+									<?php if ( '' !== $dak_booked_by['label'] ) : ?>
+										<span class="dak-added-by is-<?php echo esc_attr( $dak_booked_by['role'] ); ?>"><?php echo esc_html( $dak_booked_by['label'] ); ?></span>
+									<?php endif; ?>
 									<?php if ( ! empty( $dak_contact ) ) : ?>
 										<span class="dak-cell-sub is-tabular"><?php echo esc_html( implode( ' · ', $dak_contact ) ); ?></span>
 									<?php endif; ?>

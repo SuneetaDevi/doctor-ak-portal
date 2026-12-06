@@ -1,0 +1,354 @@
+<?php
+/**
+ * Template: compare labs for the cart (/lab-tests/compare/).
+ *
+ * The patient's location and cart on top; then every lab in their city
+ * that can take the whole cart, side by side (a horizontal row of columns
+ * on wide screens, stacked cards on phones): total price, distance, rating,
+ * home collection and lab-visit times. "Choose this lab" goes to checkout
+ * with that lab. Labs missing some tests are listed underneath. Without a
+ * location yet, the page asks for it first.
+ *
+ * doctor-ak-lab-tests-page.js re-sorts (price / distance / rating) and,
+ * when the patient shares their device location, replaces the distances
+ * with ones from where they are.
+ *
+ * @package DoctorAKPortal\Templates
+ *
+ * @var array|null $location     Lab_Geo::current().
+ * @var array      $cities       Lab_Geo::cities().
+ * @var array      $compare      Lab_Compare::build().
+ * @var array      $quote        Lab_Cart::quote().
+ * @var string     $compare_url  This page.
+ * @var string     $checkout_url Checkout.
+ * @var string     $landing_url  The lab-tests page.
+ * @var string     $phone        The website's phone number.
+ * @var array      $icons        Lab_Browse::icons().
+ * @var string     $crumbs       Breadcrumb HTML.
+ */
+
+use DoctorAKPortal\Frontend\Lab_Browse;
+use DoctorAKPortal\Includes\Lab_Catalog;
+use DoctorAKPortal\Includes\Lab_Geo;
+
+// Prevent direct file access.
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- $icons are fixed SVG; $crumbs is built escaped by Lab_Browse::crumbs_html(); stars_html() escapes.
+
+$dak_rows     = $compare['rows'];
+$dak_covering = array_values(
+	array_filter(
+		$dak_rows,
+		function ( $row ) {
+			return $row['covers'];
+		}
+	)
+);
+$dak_partial  = array_values(
+	array_filter(
+		$dak_rows,
+		function ( $row ) {
+			return ! $row['covers'];
+		}
+	)
+);
+$dak_badges   = array(
+	'cheapest' => __( 'Best price', 'doctor-ak-portal' ),
+	'nearest'  => __( 'Nearest', 'doctor-ak-portal' ),
+	'top'      => __( 'Top rated', 'doctor-ak-portal' ),
+);
+$dak_items    = array();
+
+if ( $quote['package'] ) {
+	$dak_items[] = $quote['package']['name'];
+}
+
+foreach ( $quote['tests'] as $dak_line ) {
+	$dak_items[] = $dak_line['name'];
+}
+
+$dak_place = $location ? Lab_Geo::label( $location ) : '';
+$dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
+?>
+<div class="dak-portal dak-labs-page dak-labs-browse dak-labs-compare" data-dak-compare>
+	<?php echo $crumbs; ?>
+
+	<header class="dak-labs-head dak-labs-co-head">
+		<div class="dak-labs-head-text">
+			<span class="dak-labs-kicker"><?php echo $icons['flask']; ?><?php esc_html_e( 'Lab tests', 'doctor-ak-portal' ); ?></span>
+			<h1><?php esc_html_e( 'Compare labs', 'doctor-ak-portal' ); ?></h1>
+			<p>
+				<?php
+				echo esc_html(
+					$location
+						/* translators: %s: e.g. "Clifton, Karachi". */
+						? sprintf( __( 'Labs near %s that offer everything in your cart — compare price, distance and patient ratings, then choose one.', 'doctor-ak-portal' ), $dak_place )
+						: __( 'Tell us where you are to see the labs near you for the tests in your cart.', 'doctor-ak-portal' )
+				);
+				?>
+			</p>
+		</div>
+		<ol class="dak-labs-progress" aria-label="<?php esc_attr_e( 'Booking steps', 'doctor-ak-portal' ); ?>">
+			<li class="is-done"><span><?php echo $icons['check']; ?></span><?php esc_html_e( 'Location', 'doctor-ak-portal' ); ?></li>
+			<li class="is-done"><span><?php echo $icons['check']; ?></span><?php esc_html_e( 'Tests', 'doctor-ak-portal' ); ?></li>
+			<li class="is-current" aria-current="step"><span>3</span><?php esc_html_e( 'Choose a lab', 'doctor-ak-portal' ); ?></li>
+			<li><span>4</span><?php esc_html_e( 'Time & confirm', 'doctor-ak-portal' ); ?></li>
+		</ol>
+	</header>
+
+	<?php if ( $quote['dropped'] ) : ?>
+		<div class="dak-alert dak-alert-info dak-labs-co-alert" role="status"><?php esc_html_e( 'Something in your cart can no longer be booked online, so we took it out.', 'doctor-ak-portal' ); ?></div>
+	<?php endif; ?>
+
+	<?php if ( ! $location && ! $quote['package'] ) : ?>
+		<section class="dak-labs-card dak-labs-loc dak-labs-loc-compare" aria-labelledby="dak-cmp-loc-title">
+			<h2 id="dak-cmp-loc-title"><span class="dak-labs-num"><?php echo $icons['pin']; ?></span><?php esc_html_e( 'Where are you?', 'doctor-ak-portal' ); ?></h2>
+			<p class="dak-labs-co-hint"><?php esc_html_e( 'We’ll show the labs in your city, and how far each one is.', 'doctor-ak-portal' ); ?></p>
+			<?php
+			$dak_cities   = $cities;
+			$dak_location = null;
+			$dak_action   = $compare_url;
+			$dak_submit   = __( 'Show labs', 'doctor-ak-portal' );
+			$dak_id       = 'dak-cmp-loc';
+			include __DIR__ . '/lab-location-form.php';
+			?>
+		</section>
+	<?php elseif ( ! $quote['count'] ) : ?>
+		<section class="dak-labs-card dak-labs-co-empty">
+			<span class="dak-labs-co-empty-icon"><?php echo $icons['cart']; ?></span>
+			<h2><?php esc_html_e( 'Your cart is empty', 'doctor-ak-portal' ); ?></h2>
+			<p><?php esc_html_e( 'Add the tests you need — or a health package — and we’ll compare the labs near you.', 'doctor-ak-portal' ); ?></p>
+			<?php if ( '' !== $landing_url ) : ?>
+				<a class="dak-button dak-button-primary" href="<?php echo esc_url( $landing_url ); ?>#dak-labs-picker"><?php esc_html_e( 'Browse lab tests', 'doctor-ak-portal' ); ?></a>
+			<?php endif; ?>
+		</section>
+	<?php else : ?>
+		<script type="application/json" id="dak-compare-data">
+		<?php
+		echo wp_json_encode(
+			array(
+				'area' => $location && $location['area_point'] ? $location['area_point'] : null,
+				'labs' => array_map(
+					function ( $row ) {
+						return array(
+							'id'     => $row['id'],
+							'points' => array_map(
+								function ( $p ) {
+									return array( $p['lat'], $p['lng'] );
+								},
+								$row['points']
+							),
+						);
+					},
+					$dak_rows
+				),
+			),
+			JSON_HEX_TAG | JSON_HEX_AMP
+		);
+		?>
+		</script>
+
+		<section class="dak-labs-cmp-bar" aria-label="<?php esc_attr_e( 'Your location and cart', 'doctor-ak-portal' ); ?>">
+			<div class="dak-labs-cmp-bar-item">
+				<?php echo $icons['pin']; ?>
+				<span>
+					<strong><?php echo esc_html( '' !== $dak_place ? $dak_place : __( 'Location not set', 'doctor-ak-portal' ) ); ?></strong>
+					<a href="<?php echo esc_url( $landing_url ); ?>#dak-labs-location"><?php esc_html_e( 'Change', 'doctor-ak-portal' ); ?></a>
+				</span>
+			</div>
+			<div class="dak-labs-cmp-bar-item">
+				<?php echo $icons['cart']; ?>
+				<span>
+					<strong><?php echo esc_html( sprintf( /* translators: %d: number of items. */ _n( '%d item', '%d items', $quote['count'], 'doctor-ak-portal' ), $quote['count'] ) ); ?>:</strong>
+					<?php echo esc_html( wp_trim_words( implode( ', ', $dak_items ), 18 ) ); ?>
+					<a href="<?php echo esc_url( $landing_url ); ?>#dak-labs-book"><?php esc_html_e( 'Edit', 'doctor-ak-portal' ); ?></a>
+				</span>
+			</div>
+		</section>
+
+		<?php if ( $compare['outside'] ) : ?>
+			<div class="dak-alert dak-alert-info dak-labs-co-alert" role="status"><?php esc_html_e( 'Your health package is from a lab outside your city — it’s the only lab that can take this booking.', 'doctor-ak-portal' ); ?></div>
+		<?php endif; ?>
+
+		<?php if ( ! $dak_covering ) : ?>
+			<section class="dak-labs-card dak-labs-cmp-none">
+				<h2><?php esc_html_e( 'No single lab here offers all of these tests', 'doctor-ak-portal' ); ?></h2>
+				<p>
+					<?php
+					echo esc_html(
+						$dak_partial
+							? __( 'One booking is with one lab. Remove the tests a lab doesn’t offer (below), or book them separately.', 'doctor-ak-portal' )
+							: __( 'None of our partner labs in your city offers these tests yet. Try another area or city, or call us and we’ll help.', 'doctor-ak-portal' )
+					);
+					?>
+				</p>
+				<p class="dak-labs-co-more">
+					<a class="dak-button dak-button-secondary" href="<?php echo esc_url( $landing_url ); ?>#dak-labs-book"><?php esc_html_e( 'Edit my cart', 'doctor-ak-portal' ); ?></a>
+					<?php if ( '' !== $dak_tel ) : ?>
+						<a href="tel:<?php echo esc_attr( $dak_tel ); ?>"><?php echo $icons['phone']; ?><?php echo esc_html( $phone ); ?></a>
+					<?php endif; ?>
+				</p>
+			</section>
+		<?php else : ?>
+			<div class="dak-labs-cmp-tools">
+				<p class="dak-labs-cmp-count">
+					<?php
+					/* translators: 1: number of labs, 2: place. */
+					echo esc_html( sprintf( _n( '%1$d lab in %2$s can do all your tests', '%1$d labs in %2$s can do all your tests', count( $dak_covering ), 'doctor-ak-portal' ), count( $dak_covering ), $location ? $location['city_name'] : '' ) );
+					?>
+				</p>
+				<div class="dak-labs-cmp-sort" role="radiogroup" aria-label="<?php esc_attr_e( 'Sort labs by', 'doctor-ak-portal' ); ?>" data-dak-cmp-sort hidden>
+					<span><?php esc_html_e( 'Sort:', 'doctor-ak-portal' ); ?></span>
+					<label class="dak-labs-pill"><input type="radio" name="dak_cmp_sort" value="price" checked><span><?php esc_html_e( 'Best price', 'doctor-ak-portal' ); ?></span></label>
+					<label class="dak-labs-pill"><input type="radio" name="dak_cmp_sort" value="distance"><span><?php esc_html_e( 'Nearest', 'doctor-ak-portal' ); ?></span></label>
+					<label class="dak-labs-pill"><input type="radio" name="dak_cmp_sort" value="rating"><span><?php esc_html_e( 'Top rated', 'doctor-ak-portal' ); ?></span></label>
+				</div>
+				<button type="button" class="dak-button dak-button-secondary dak-button-sm dak-labs-loc-gps" data-dak-cmp-gps hidden><?php echo $icons['gps']; ?><?php esc_html_e( 'Use my location for exact distances', 'doctor-ak-portal' ); ?></button>
+				<p class="dak-labs-loc-status" data-dak-cmp-status role="status" aria-live="polite"></p>
+			</div>
+
+			<ol class="dak-labs-cmp" data-dak-cmp-list>
+				<?php foreach ( $dak_covering as $dak_row ) : ?>
+					<?php $dak_chosen = $compare['chosen'] === $dak_row['id']; ?>
+					<li class="dak-labs-cmp-card<?php echo $dak_chosen ? ' is-chosen' : ''; ?>" data-dak-cmp-lab="<?php echo esc_attr( $dak_row['id'] ); ?>" data-price="<?php echo esc_attr( $dak_row['subtotal'] ); ?>" data-distance="<?php echo esc_attr( null === $dak_row['distance'] ? '' : $dak_row['distance'] ); ?>" data-rating="<?php echo esc_attr( null === $dak_row['rating_average'] ? '' : $dak_row['rating_average'] ); ?>" data-reviews="<?php echo esc_attr( $dak_row['rating_count'] ); ?>">
+						<div class="dak-labs-cmp-badges">
+							<?php foreach ( $dak_row['badges'] as $dak_badge ) : ?>
+								<span class="dak-labs-tag is-best" data-dak-cmp-badge="<?php echo esc_attr( $dak_badge ); ?>"><?php echo esc_html( $dak_badges[ $dak_badge ] ); ?></span>
+							<?php endforeach; ?>
+							<?php if ( $dak_chosen ) : ?>
+								<span class="dak-labs-tag"><?php esc_html_e( 'Your choice', 'doctor-ak-portal' ); ?></span>
+							<?php endif; ?>
+						</div>
+
+						<div class="dak-labs-cmp-id">
+							<span class="dak-labs-logo">
+								<?php if ( '' !== $dak_row['logo_url'] ) : ?>
+									<img src="<?php echo esc_url( $dak_row['logo_url'] ); ?>" alt="" width="44" height="44" loading="lazy">
+								<?php else : ?>
+									<span><?php echo esc_html( Lab_Browse::initials( $dak_row['name'] ) ); ?></span>
+								<?php endif; ?>
+							</span>
+							<span>
+								<strong><?php echo esc_html( $dak_row['name'] ); ?></strong>
+								<?php if ( '' !== $dak_row['place'] ) : ?>
+									<em><?php echo esc_html( $dak_row['place'] ); ?></em>
+								<?php endif; ?>
+							</span>
+						</div>
+
+						<dl class="dak-labs-cmp-facts">
+							<div class="dak-labs-cmp-price">
+								<dt><?php esc_html_e( 'Total for your tests', 'doctor-ak-portal' ); ?></dt>
+								<dd>
+									<strong><?php echo esc_html( Lab_Catalog::money( $dak_row['subtotal'] ) ); ?></strong>
+									<?php if ( $dak_row['savings'] > 0 ) : ?>
+										<span class="dak-labs-off"><?php echo esc_html( sprintf( /* translators: %s: amount. */ __( 'You save %s', 'doctor-ak-portal' ), Lab_Catalog::money( $dak_row['savings'] ) ) ); ?></span>
+									<?php endif; ?>
+								</dd>
+							</div>
+							<div>
+								<dt><?php echo $icons['route']; ?><?php esc_html_e( 'Distance', 'doctor-ak-portal' ); ?></dt>
+								<dd data-dak-cmp-distance>
+									<?php
+									if ( null !== $dak_row['distance'] ) {
+										echo esc_html(
+											$dak_row['distance'] < 1
+												/* translators: %s: area. */
+												? sprintf( __( 'Under 1 km from %s', 'doctor-ak-portal' ), $location['area_name'] )
+												/* translators: 1: km, 2: area. */
+												: sprintf( __( '%1$s km from %2$s', 'doctor-ak-portal' ), number_format_i18n( $dak_row['distance'], 1 ), $location['area_name'] )
+										);
+									} elseif ( ! $dak_row['points'] ) {
+										esc_html_e( 'Not on the map yet', 'doctor-ak-portal' );
+									} else {
+										esc_html_e( 'Choose your area or share your location', 'doctor-ak-portal' );
+									}
+									?>
+									<?php if ( $dak_row['centres'] > 0 ) : ?>
+										<span><?php echo esc_html( sprintf( /* translators: %d: number of centres. */ _n( '%d collection centre', '%d collection centres', $dak_row['centres'], 'doctor-ak-portal' ), $dak_row['centres'] ) ); ?></span>
+									<?php endif; ?>
+								</dd>
+							</div>
+							<div class="dak-labs-cmp-rating">
+								<dt><?php echo $icons['star']; ?><?php esc_html_e( 'Patient rating', 'doctor-ak-portal' ); ?></dt>
+								<dd>
+									<?php if ( null !== $dak_row['rating_average'] ) : ?>
+										<?php echo Lab_Browse::stars_html( $dak_row['rating_average'], sprintf( /* translators: %s: rating. */ __( '%s out of 5 stars', 'doctor-ak-portal' ), number_format_i18n( $dak_row['rating_average'], 1 ) ) ); ?>
+										<strong><?php echo esc_html( number_format_i18n( $dak_row['rating_average'], 1 ) ); ?></strong>
+										<span><?php echo esc_html( sprintf( /* translators: %d: number of reviews. */ _n( '(%d review)', '(%d reviews)', $dak_row['rating_count'], 'doctor-ak-portal' ), $dak_row['rating_count'] ) ); ?></span>
+									<?php else : ?>
+										<span class="dak-labs-muted"><?php esc_html_e( 'No reviews yet', 'doctor-ak-portal' ); ?></span>
+									<?php endif; ?>
+								</dd>
+							</div>
+							<div>
+								<dt><?php echo $icons['home']; ?><?php esc_html_e( 'Home collection', 'doctor-ak-portal' ); ?></dt>
+								<dd>
+									<?php if ( $dak_row['home'] ) : ?>
+										<strong><?php echo esc_html( $dak_row['home_fee'] > 0 ? '+' . Lab_Catalog::money( $dak_row['home_fee'] ) : __( 'Free', 'doctor-ak-portal' ) ); ?></strong>
+										<?php if ( '' !== $dak_row['home_next'] ) : ?>
+											<span><?php echo esc_html( sprintf( /* translators: %s: e.g. "Today, 3 – 4 pm". */ __( 'Next: %s', 'doctor-ak-portal' ), $dak_row['home_next'] ) ); ?></span>
+										<?php endif; ?>
+										<?php if ( false === $dak_row['serves_area'] ) : ?>
+											<span class="dak-labs-warn"><?php esc_html_e( 'May not cover your area — the lab will confirm', 'doctor-ak-portal' ); ?></span>
+										<?php endif; ?>
+									<?php else : ?>
+										<span class="dak-labs-muted"><?php esc_html_e( 'Not available', 'doctor-ak-portal' ); ?></span>
+									<?php endif; ?>
+								</dd>
+							</div>
+							<div>
+								<dt><?php echo $icons['clock']; ?><?php esc_html_e( 'Lab visit', 'doctor-ak-portal' ); ?></dt>
+								<dd>
+									<?php if ( '' !== $dak_row['visit_next'] ) : ?>
+										<strong><?php echo esc_html( sprintf( /* translators: %s: e.g. "Today, 3 – 4 pm". */ __( 'Next: %s', 'doctor-ak-portal' ), $dak_row['visit_next'] ) ); ?></strong>
+									<?php else : ?>
+										<span class="dak-labs-muted"><?php esc_html_e( 'No times in the next two weeks', 'doctor-ak-portal' ); ?></span>
+									<?php endif; ?>
+									<?php foreach ( $dak_row['visit_hours'] as $dak_hours ) : ?>
+										<span><?php echo esc_html( $dak_hours ); ?></span>
+									<?php endforeach; ?>
+								</dd>
+							</div>
+						</dl>
+
+						<form class="dak-labs-cmp-choose" method="get" action="<?php echo esc_url( $checkout_url ); ?>">
+							<input type="hidden" name="lab" value="<?php echo esc_attr( $dak_row['id'] ); ?>">
+							<button type="submit" class="dak-button <?php echo $dak_chosen || 1 === count( $dak_covering ) ? 'dak-button-primary' : 'dak-button-secondary'; ?>">
+								<?php echo esc_html( $dak_chosen ? __( 'Continue with this lab', 'doctor-ak-portal' ) : __( 'Choose this lab', 'doctor-ak-portal' ) ); ?>
+								<span class="dak-visually-hidden"> — <?php echo esc_html( $dak_row['name'] ); ?></span>
+							</button>
+						</form>
+						<a class="dak-labs-cmp-more" href="<?php echo esc_url( $dak_row['url'] ); ?>"><?php esc_html_e( 'Lab details & reviews', 'doctor-ak-portal' ); ?></a>
+					</li>
+				<?php endforeach; ?>
+			</ol>
+		<?php endif; ?>
+
+		<?php if ( $dak_partial ) : ?>
+			<details class="dak-labs-card dak-labs-cmp-partial"<?php echo $dak_covering ? '' : ' open'; ?>>
+				<summary><?php echo esc_html( sprintf( /* translators: %d: number of labs. */ _n( '%d more lab offers some of your tests', '%d more labs offer some of your tests', count( $dak_partial ), 'doctor-ak-portal' ), count( $dak_partial ) ) ); ?></summary>
+				<ul>
+					<?php foreach ( $dak_partial as $dak_row ) : ?>
+						<li>
+							<strong><?php echo esc_html( $dak_row['name'] ); ?></strong>
+							<span><?php echo esc_html( sprintf( /* translators: %s: test names. */ __( 'Doesn’t offer: %s', 'doctor-ak-portal' ), implode( ', ', $dak_row['missing'] ) ) ); ?></span>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			</details>
+		<?php endif; ?>
+
+		<p class="dak-labs-co-more dak-labs-cmp-foot">
+			<?php esc_html_e( 'Prices are per lab for exactly the tests in your cart. You pay the lab at collection.', 'doctor-ak-portal' ); ?>
+			<?php if ( '' !== $dak_tel ) : ?>
+				<a href="tel:<?php echo esc_attr( $dak_tel ); ?>"><?php echo $icons['phone']; ?><?php echo esc_html( $phone ); ?></a>
+			<?php endif; ?>
+		</p>
+	<?php endif; ?>
+</div>
+<?php
+// phpcs:enable

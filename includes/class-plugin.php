@@ -377,6 +377,20 @@ class Plugin {
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::CSV_UPLOAD_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_prices_upload' );
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::CSV_APPLY_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_prices_apply' );
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::DEMO_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_demo' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::LAB_DELETE_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_delete_lab' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::REVIEW_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_review_status' );
+
+		// Dashboard → Labs: lab-portal logins and labs' changes for approval.
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Lab_Directory::STAFF_ACTION, 'DoctorAKPortal\Frontend\Admin_Lab_Directory', 'handle_staff' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Lab_Directory::REVIEW_ACTION, 'DoctorAKPortal\Frontend\Admin_Lab_Directory', 'handle_review' );
+
+		// The lab portal ([lab_portal]) — partner labs' own dashboard.
+		$lab_portal = new \DoctorAKPortal\Frontend\Lab_Portal( new Template_Loader() );
+		$this->loader->add_action( 'init', $lab_portal, 'register' );
+		$this->loader->add_action( 'wp_enqueue_scripts', $lab_portal, 'enqueue_assets' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Lab_Portal::ORDER_ACTION, 'DoctorAKPortal\Frontend\Lab_Portal', 'handle_order_action' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Lab_Portal::UPLOAD_ACTION, 'DoctorAKPortal\Frontend\Lab_Portal', 'handle_upload_results' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Lab_Portal::CHANGES_ACTION, 'DoctorAKPortal\Frontend\Lab_Portal', 'handle_submit_changes' );
 
 		// Self-healing: installs that were activated before this cron event
 		// existed only get it scheduled on Activator::activate(), which
@@ -511,6 +525,7 @@ class Plugin {
 		$patient_lab_handler = new \DoctorAKPortal\Frontend\Patient_Lab_Handler();
 		$this->loader->add_action( 'wp_ajax_doctor_ak_patient_lab_book', $patient_lab_handler, 'handle_book' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_patient_lab_cancel', $patient_lab_handler, 'handle_cancel' );
+		$this->loader->add_action( 'wp_ajax_doctor_ak_patient_lab_review', $patient_lab_handler, 'handle_review' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_delete_encounter_lab_test', $encounter_handler, 'handle_delete_lab_test' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_add_encounter_bill_item', $encounter_handler, 'handle_add_bill_item' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_delete_encounter_bill_item', $encounter_handler, 'handle_delete_bill_item' );

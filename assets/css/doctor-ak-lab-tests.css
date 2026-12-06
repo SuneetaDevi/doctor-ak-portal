@@ -2255,3 +2255,716 @@
 		-webkit-overflow-scrolling: touch !important;
 	}
 }
+
+
+/* =========================================================================
+ * Location first: where are you → tests there → cart → compare labs →
+ * method and time. Shared --dak-* tokens (light/dark).
+ * ====================================================================== */
+
+/* ---- Step 1: where are you? ---------------------------------------------- */
+.dak-labs-loc {
+	margin-top: 24px !important;
+}
+
+.dak-labs-loc .dak-labs-co-hint {
+	margin: -6px 0 14px !important;
+	color: var( --dak-muted ) !important;
+	font-size: 14px !important;
+}
+
+.dak-labs-loc-fields {
+	display: grid !important;
+	grid-template-columns: repeat( 2, minmax( 0, 1fr ) ) !important;
+	gap: 12px !important;
+	max-width: 640px !important;
+}
+
+.dak-labs-loc-form .dak-field {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 6px !important;
+	margin: 0 !important;
+}
+
+.dak-labs-loc-form .dak-field label {
+	font-size: 13px !important;
+	font-weight: 700 !important;
+}
+
+.dak-labs-optional {
+	color: var( --dak-muted ) !important;
+	font-weight: 500 !important;
+}
+
+.dak-labs-page .dak-labs-loc-form select {
+	width: 100% !important;
+	min-height: 46px !important;
+	padding: 10px 12px !important;
+	border: 1.5px solid var( --dak-labs-line ) !important;
+	border-radius: 12px !important;
+	background-color: var( --dak-bg-card, #fff ) !important;
+	color: var( --dak-text ) !important;
+	font: inherit !important;
+	font-size: 15px !important;
+}
+
+.dak-labs-page .dak-labs-loc-form select:focus {
+	outline: 2px solid var( --dak-primary ) !important;
+	outline-offset: 1px !important;
+	border-color: var( --dak-primary ) !important;
+}
+
+.dak-labs-loc-actions {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 10px !important;
+	margin-top: 14px !important;
+}
+
+.dak-labs-loc-gps {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 8px !important;
+}
+
+.dak-labs-loc-status {
+	min-height: 1em !important;
+	margin: 10px 0 0 !important;
+	font-size: 14px !important;
+	font-weight: 600 !important;
+	color: var( --dak-primary ) !important;
+}
+
+.dak-labs-loc-status:empty {
+	display: none !important;
+}
+
+.dak-labs-loc-note {
+	margin: 8px 0 0 !important;
+	font-size: 12.5px !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-loc-summary {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 8px !important;
+	margin: 0 !important;
+	font-size: 15px !important;
+}
+
+.dak-labs-loc-summary svg {
+	color: var( --dak-primary ) !important;
+}
+
+.dak-labs-linkbtn {
+	padding: 0 !important;
+	border: 0 !important;
+	background: none !important;
+	color: var( --dak-primary ) !important;
+	font: inherit !important;
+	font-weight: 700 !important;
+	text-decoration: underline !important;
+	text-underline-offset: 3px !important;
+	cursor: pointer !important;
+}
+
+/* The loc card is compact once a location is set. */
+.dak-labs-loc:has( [data-dak-loc-summary]:not( [hidden] ) ) {
+	padding: 14px 20px !important;
+}
+
+.dak-labs-loc:has( [data-dak-loc-summary]:not( [hidden] ) ) h2 {
+	display: none !important;
+}
+
+/* Cart: how many labs nearby can do it. */
+.dak-labs-labs-note {
+	margin: 0 0 12px !important;
+	padding: 10px 12px !important;
+	border-radius: 10px !important;
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+	color: var( --dak-primary ) !important;
+	font-size: 14px !important;
+	font-weight: 600 !important;
+}
+
+.dak-labs-labs-note.is-problem {
+	background: var( --dak-tint-amber, #fef3c7 ) !important;
+	color: var( --dak-tint-amber-text, #b45309 ) !important;
+}
+
+.dak-labs-warn {
+	color: var( --dak-tint-amber-text, #b45309 ) !important;
+	font-style: normal !important;
+}
+
+.dak-labs-muted {
+	color: var( --dak-muted ) !important;
+}
+
+/* ---- Booking progress (compare, checkout) --------------------------------- */
+.dak-labs-progress {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 6px 18px !important;
+	margin-top: 16px !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-progress li {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 8px !important;
+}
+
+.dak-labs-progress span {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 24px !important;
+	height: 24px !important;
+	border: 1.5px solid var( --dak-labs-line ) !important;
+	border-radius: 50% !important;
+	background: var( --dak-bg-card, #fff ) !important;
+	font-size: 12px !important;
+}
+
+.dak-labs-progress span svg {
+	width: 13px !important;
+	height: 13px !important;
+}
+
+.dak-labs-progress .is-done span {
+	border-color: var( --dak-primary ) !important;
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+	color: var( --dak-primary ) !important;
+}
+
+.dak-labs-progress .is-current {
+	color: var( --dak-text ) !important;
+}
+
+.dak-labs-progress .is-current span {
+	border-color: var( --dak-primary ) !important;
+	background: var( --dak-primary ) !important;
+	color: #fff !important;
+}
+
+/* ---- Compare labs ---------------------------------------------------------- */
+.dak-labs-cmp-bar {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 10px 24px !important;
+	margin: 18px 0 0 !important;
+	padding: 12px 16px !important;
+	border: 1px solid var( --dak-labs-line ) !important;
+	border-radius: 14px !important;
+	background: var( --dak-labs-soft ) !important;
+	font-size: 14px !important;
+}
+
+.dak-labs-cmp-bar-item {
+	display: flex !important;
+	align-items: flex-start !important;
+	gap: 8px !important;
+	min-width: 0 !important;
+}
+
+.dak-labs-cmp-bar-item svg {
+	margin-top: 1px !important;
+	color: var( --dak-primary ) !important;
+}
+
+.dak-labs-cmp-bar-item a {
+	margin-left: 6px !important;
+	color: var( --dak-primary ) !important;
+	font-weight: 700 !important;
+}
+
+.dak-labs-cmp-tools {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 10px 16px !important;
+	margin: 20px 0 12px !important;
+}
+
+.dak-labs-cmp-count {
+	margin: 0 auto 0 0 !important;
+	font-size: 16px !important;
+	font-weight: 800 !important;
+}
+
+.dak-labs-cmp-sort {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 6px !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-cmp-tools .dak-labs-loc-status {
+	flex-basis: 100% !important;
+	margin: 0 !important;
+}
+
+/* Side by side: one column per lab, rows lined up across labs. */
+.dak-labs-cmp {
+	display: grid !important;
+	grid-auto-flow: column !important;
+	grid-auto-columns: minmax( 250px, 1fr ) !important;
+	gap: 14px !important;
+	overflow-x: auto !important;
+	padding: 4px 2px 12px !important;
+	scroll-snap-type: x proximity !important;
+	-webkit-overflow-scrolling: touch !important;
+}
+
+.dak-labs-cmp-card {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 12px !important;
+	padding: 18px !important;
+	border: 1.5px solid var( --dak-labs-line ) !important;
+	border-radius: 18px !important;
+	background: var( --dak-bg-card, #fff ) !important;
+	box-shadow: 0 1px 2px rgba( 16, 60, 46, 0.05 ), 0 8px 24px rgba( 16, 60, 46, 0.06 ) !important;
+	scroll-snap-align: start !important;
+}
+
+@supports ( grid-template-rows: subgrid ) {
+	.dak-labs-cmp {
+		grid-template-rows: repeat( 9, auto ) !important;
+	}
+
+	.dak-labs-cmp-card {
+		display: grid !important;
+		grid-row: span 9 !important;
+		grid-template-rows: subgrid !important;
+		row-gap: 0 !important;
+	}
+
+	.dak-labs-cmp-facts {
+		display: grid !important;
+		grid-row: span 5 !important;
+		grid-template-rows: subgrid !important;
+	}
+}
+
+.dak-labs-cmp-card.is-chosen {
+	border-color: var( --dak-primary ) !important;
+	box-shadow: 0 0 0 3px var( --dak-primary-tint, #eaf4ef ) !important;
+}
+
+.dak-labs-cmp-badges {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 6px !important;
+	min-height: 22px !important;
+}
+
+.dak-labs-cmp-id {
+	display: flex !important;
+	align-items: center !important;
+	gap: 12px !important;
+	padding: 10px 0 12px !important;
+	min-width: 0 !important;
+}
+
+.dak-labs-cmp-id strong {
+	display: block !important;
+	font-size: 16px !important;
+	line-height: 1.3 !important;
+}
+
+.dak-labs-cmp-id em {
+	display: block !important;
+	font-size: 12.5px !important;
+	font-style: normal !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-cmp-facts {
+	margin: 0 !important;
+}
+
+.dak-labs-cmp-facts > div {
+	margin: 0 !important;
+	padding: 10px 0 !important;
+	border-top: 1px solid var( --dak-labs-line ) !important;
+}
+
+.dak-labs-cmp-facts dt {
+	display: flex !important;
+	align-items: center !important;
+	gap: 6px !important;
+	margin: 0 0 3px !important;
+	font-size: 12px !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.02em !important;
+	text-transform: uppercase !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-cmp-facts dt svg {
+	width: 14px !important;
+	height: 14px !important;
+}
+
+.dak-labs-cmp-facts dd {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 2px !important;
+	margin: 0 !important;
+	font-size: 14px !important;
+}
+
+.dak-labs-cmp-facts dd span {
+	font-size: 12.5px !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-cmp-facts dd .dak-labs-warn {
+	color: var( --dak-tint-amber-text, #b45309 ) !important;
+}
+
+.dak-labs-cmp-price dd strong {
+	font-size: 24px !important;
+	font-weight: 800 !important;
+	line-height: 1.15 !important;
+	color: var( --dak-text ) !important;
+}
+
+.dak-labs-cmp-price .dak-labs-off {
+	font-weight: 700 !important;
+}
+
+.dak-labs-cmp-facts dd .dak-labs-stars {
+	flex-direction: row !important;
+}
+
+.dak-labs-cmp-choose {
+	margin: 4px 0 0 !important;
+	padding-top: 12px !important;
+	border-top: 1px solid var( --dak-labs-line ) !important;
+}
+
+.dak-labs-cmp-choose .dak-button {
+	width: 100% !important;
+	justify-content: center !important;
+}
+
+.dak-labs-cmp-more {
+	padding-top: 8px !important;
+	font-size: 13px !important;
+	font-weight: 700 !important;
+	text-align: center !important;
+	color: var( --dak-primary ) !important;
+}
+
+.dak-labs-cmp-none {
+	margin-top: 20px !important;
+}
+
+.dak-labs-cmp-none p {
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-cmp-partial {
+	margin-top: 16px !important;
+	padding: 14px 20px !important;
+}
+
+.dak-labs-cmp-partial summary {
+	font-weight: 700 !important;
+	cursor: pointer !important;
+}
+
+.dak-labs-cmp-partial ul {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 8px !important;
+	margin-top: 12px !important;
+}
+
+.dak-labs-cmp-partial li {
+	display: flex !important;
+	flex-direction: column !important;
+	font-size: 14px !important;
+}
+
+.dak-labs-cmp-partial li span {
+	color: var( --dak-muted ) !important;
+	font-size: 13px !important;
+}
+
+.dak-labs-cmp-foot {
+	margin-top: 16px !important;
+	font-size: 13px !important;
+	color: var( --dak-muted ) !important;
+}
+
+/* ---- Stars and reviews ----------------------------------------------------- */
+.dak-labs-stars {
+	display: inline-flex !important;
+	gap: 1px !important;
+	color: var( --dak-labs-line ) !important;
+	font-size: 15px !important;
+	line-height: 1 !important;
+	letter-spacing: 0 !important;
+}
+
+.dak-labs-stars .is-on {
+	color: #f5a524 !important;
+}
+
+.dak-labs-rating {
+	display: flex !important;
+	align-items: center !important;
+	gap: 6px !important;
+	margin: 6px 0 0 !important;
+	font-size: 14px !important;
+}
+
+.dak-labs-rating a {
+	color: var( --dak-primary ) !important;
+	font-weight: 600 !important;
+}
+
+.dak-labs-reviews {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 14px !important;
+}
+
+.dak-labs-reviews li {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 4px !important;
+	padding-bottom: 12px !important;
+	border-bottom: 1px solid var( --dak-labs-line ) !important;
+}
+
+.dak-labs-reviews li:last-child {
+	padding-bottom: 0 !important;
+	border-bottom: 0 !important;
+}
+
+.dak-labs-reviews p {
+	margin: 0 !important;
+	font-size: 14px !important;
+}
+
+.dak-labs-reviews span:not( .dak-labs-stars ):not( [aria-hidden] ) {
+	font-size: 12px !important;
+	color: var( --dak-muted ) !important;
+}
+
+/* ---- Checkout: chosen lab, method, slots ----------------------------------- */
+.dak-labs-co-chosen {
+	display: flex !important;
+	align-items: center !important;
+	gap: 14px !important;
+	margin-bottom: 16px !important;
+	padding: 16px 20px !important;
+}
+
+.dak-labs-co-chosen > div {
+	flex: 1 1 auto !important;
+	min-width: 0 !important;
+}
+
+.dak-labs-co-chosen-kicker {
+	font-size: 12px !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.03em !important;
+	text-transform: uppercase !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-page .dak-labs-co-chosen h2 {
+	margin: 2px 0 !important;
+	font-size: 18px !important;
+}
+
+.dak-labs-co-chosen p {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 4px !important;
+	margin: 0 !important;
+	font-size: 13px !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-co-chosen em {
+	font-size: 13px !important;
+	font-style: normal !important;
+	color: var( --dak-primary ) !important;
+}
+
+.dak-labs-methods {
+	display: grid !important;
+	grid-template-columns: repeat( 2, minmax( 0, 1fr ) ) !important;
+	gap: 10px !important;
+}
+
+.dak-labs-method {
+	position: relative !important;
+	margin: 0 !important;
+	cursor: pointer !important;
+}
+
+.dak-labs-method input {
+	position: absolute !important;
+	opacity: 0 !important;
+	pointer-events: none !important;
+}
+
+.dak-labs-method-body {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 3px !important;
+	height: 100% !important;
+	padding: 14px 16px !important;
+	border: 1.5px solid var( --dak-labs-line ) !important;
+	border-radius: 14px !important;
+	background: var( --dak-bg-card, #fff ) !important;
+}
+
+.dak-labs-method input:checked + .dak-labs-method-body {
+	border-color: var( --dak-primary ) !important;
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+}
+
+.dak-labs-method input:focus-visible + .dak-labs-method-body {
+	outline: 2px solid var( --dak-primary ) !important;
+	outline-offset: 2px !important;
+}
+
+.dak-labs-method.is-unavailable {
+	cursor: not-allowed !important;
+}
+
+.dak-labs-method.is-unavailable .dak-labs-method-body {
+	opacity: 0.6 !important;
+}
+
+.dak-labs-method-title {
+	display: flex !important;
+	align-items: center !important;
+	gap: 8px !important;
+	font-size: 15px !important;
+	font-weight: 700 !important;
+}
+
+.dak-labs-method-title svg {
+	color: var( --dak-primary ) !important;
+}
+
+.dak-labs-method-price {
+	font-size: 14px !important;
+	font-weight: 700 !important;
+	color: var( --dak-primary ) !important;
+}
+
+.dak-labs-method-meta,
+.dak-labs-method .dak-labs-warn {
+	font-size: 12.5px !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-method .dak-labs-warn {
+	color: var( --dak-tint-amber-text, #b45309 ) !important;
+}
+
+.dak-labs-slots {
+	margin-top: 4px !important;
+}
+
+/* ---- Phones ---------------------------------------------------------------- */
+@media ( max-width: 720px ) {
+	.dak-labs-loc-fields,
+	.dak-labs-methods {
+		grid-template-columns: minmax( 0, 1fr ) !important;
+	}
+
+	.dak-labs-loc-actions .dak-button {
+		flex: 1 1 100% !important;
+		justify-content: center !important;
+	}
+
+	/* The comparison stacks: one card per lab. */
+	.dak-labs-cmp {
+		grid-auto-flow: row !important;
+		grid-auto-columns: auto !important;
+		grid-template-columns: minmax( 0, 1fr ) !important;
+		grid-template-rows: none !important;
+		overflow: visible !important;
+		padding: 0 !important;
+	}
+
+	.dak-labs-cmp-card {
+		display: flex !important;
+		grid-row: auto !important;
+		gap: 0 !important;
+	}
+
+	.dak-labs-cmp-facts {
+		display: block !important;
+	}
+
+	.dak-labs-cmp-facts > div {
+		display: grid !important;
+		grid-template-columns: 112px minmax( 0, 1fr ) !important;
+		gap: 10px !important;
+		align-items: start !important;
+	}
+
+	.dak-labs-cmp-facts dt {
+		margin: 2px 0 0 !important;
+	}
+
+	.dak-labs-cmp-price dd strong {
+		font-size: 22px !important;
+	}
+
+	.dak-labs-cmp-count {
+		flex-basis: 100% !important;
+	}
+
+	.dak-labs-co-chosen {
+		flex-wrap: wrap !important;
+	}
+
+	.dak-labs-co-form .dak-labs-slots {
+		flex-wrap: nowrap !important;
+		overflow-x: auto !important;
+		padding-bottom: 4px !important;
+		-webkit-overflow-scrolling: touch !important;
+	}
+}
+
+.dak-labs-cmp-facts .dak-labs-cmp-rating dd {
+	flex-direction: row !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 6px !important;
+}
+
+.dak-labs-optional {
+	margin-left: 4px !important;
+}
+
+@media ( max-width: 720px ) {
+	.dak-labs-cmp-badges:not( :has( * ) ) {
+		display: none !important;
+	}
+}

@@ -3,19 +3,22 @@
  * Template: Dashboard → Lab Tests (Admin_Labs::section_html()).
  *
  * Views: orders (default — booked tests to collect, results to upload),
- * labs (partner labs) and lab (add/edit a lab and its price for each test),
- * tests (the catalog doctors pick from) and test (add/edit a test).
+ * labs (partner labs) and lab (add/edit a lab: location and map point,
+ * platform share, walk-in and home-collection hours, centres, and its price
+ * — and optional share — for each test), tests (the catalog doctors pick
+ * from) and test (add/edit a test), packages, prices (CSV), and reviews
+ * (patients' lab reviews, to hide or show).
  *
  * @package DoctorAKPortal\Templates
  *
- * @var string $view         'orders' | 'labs' | 'lab' | 'tests' | 'test' | 'packages' | 'package' | 'prices'.
+ * @var string $view         'orders' | 'labs' | 'lab' | 'tests' | 'test' | 'packages' | 'package' | 'prices' | 'reviews'.
  * @var string $notice       Success notice slug, or ''.
  * @var string $error        Error message, or ''.
  * @var string $detail       Extra text for the success notice, or ''.
  * @var string $nonce_action Nonce action for every form.
  * @var string $post_url     admin-post.php URL.
- * @var array  $urls         { orders, labs, tests, packages, prices } view URLs.
- * @var array  $actions      { order, upload, lab, test, package, categories, csv_export, csv_upload, csv_apply, demo } admin-post actions.
+ * @var array  $urls         { orders, labs, tests, packages, prices, reviews } view URLs.
+ * @var array  $actions      { order, upload, lab, lab_delete, test, package, categories, csv_export, csv_upload, csv_apply, demo, review } admin-post actions.
  * @var array  $counts       Lab_Orders::status_counts().
  * @var bool   $demo         Whether the demo data is installed.
  */
@@ -40,12 +43,18 @@ $dak_notices = array(
 	'csv_imported'     => __( 'Prices imported.', 'doctor-ak-portal' ),
 	'demo_installed'   => __( 'Demo data installed.', 'doctor-ak-portal' ),
 	'demo_removed'     => __( 'Demo data removed.', 'doctor-ak-portal' ),
+	'lab_deleted'      => __( 'Lab deleted.', 'doctor-ak-portal' ),
+	'review_updated'   => __( 'Review updated.', 'doctor-ak-portal' ),
 );
 $detail = isset( $detail ) ? (string) $detail : '';
 
 $dak_nonce = wp_create_nonce( $nonce_action );
 $dak_money = function ( $amount ) {
 	return 'PKR ' . number_format_i18n( (float) $amount );
+};
+// Shares can have paisa: show them rather than round.
+$dak_exact = function ( $amount ) {
+	return 'PKR ' . number_format_i18n( (float) $amount, floor( (float) $amount ) === (float) $amount ? 0 : 2 );
 };
 $dak_pill  = array(
 	'suggested' => 'dak-status-pill-is-pending',
@@ -62,6 +71,7 @@ $dak_sections = array(
 	'packages' => 'packages',
 	'package'  => 'packages',
 	'prices'   => 'prices',
+	'reviews'  => 'reviews',
 );
 $dak_section  = isset( $dak_sections[ $view ] ) ? $dak_sections[ $view ] : 'orders';
 $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $dak_nonce ) . '">';
@@ -87,6 +97,7 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 		<a class="dak-tab<?php echo 'tests' === $dak_section ? ' is-active' : ''; ?>" href="<?php echo esc_url( $urls['tests'] ); ?>"<?php echo 'tests' === $dak_section ? ' aria-current="page"' : ''; ?>><?php esc_html_e( 'Test catalog', 'doctor-ak-portal' ); ?></a>
 		<a class="dak-tab<?php echo 'packages' === $dak_section ? ' is-active' : ''; ?>" href="<?php echo esc_url( $urls['packages'] ); ?>"<?php echo 'packages' === $dak_section ? ' aria-current="page"' : ''; ?>><?php esc_html_e( 'Packages', 'doctor-ak-portal' ); ?></a>
 		<a class="dak-tab<?php echo 'prices' === $dak_section ? ' is-active' : ''; ?>" href="<?php echo esc_url( $urls['prices'] ); ?>"<?php echo 'prices' === $dak_section ? ' aria-current="page"' : ''; ?>><?php esc_html_e( 'Prices (CSV)', 'doctor-ak-portal' ); ?></a>
+		<a class="dak-tab<?php echo 'reviews' === $dak_section ? ' is-active' : ''; ?>" href="<?php echo esc_url( $urls['reviews'] ); ?>"<?php echo 'reviews' === $dak_section ? ' aria-current="page"' : ''; ?>><?php esc_html_e( 'Reviews', 'doctor-ak-portal' ); ?></a>
 	</nav>
 
 	<?php if ( '' !== $error ) : ?>
@@ -96,6 +107,22 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 	<?php endif; ?>
 
 	<?php if ( 'orders' === $view ) : ?>
+		<?php
+		// One lab's orders (Dashboard → Labs → Bookings): keep the filter on every link.
+		$lab_filter    = isset( $lab_filter ) ? (string) $lab_filter : '';
+		$lab_filter_id = isset( $lab_filter_id ) ? (int) $lab_filter_id : 0;
+		$dak_all_labs  = $urls['orders'];
+
+		if ( $lab_filter_id > 0 ) {
+			$urls['orders'] = add_query_arg( 'lab', $lab_filter_id, $urls['orders'] );
+		}
+		?>
+		<?php if ( '' !== $lab_filter ) : ?>
+			<p class="dak-alert dak-alert-info">
+				<?php echo esc_html( sprintf( /* translators: %s: lab name. */ __( 'Showing bookings for %s.', 'doctor-ak-portal' ), $lab_filter ) ); ?>
+				<a href="<?php echo esc_url( $dak_all_labs ); ?>"><?php esc_html_e( 'Show all labs', 'doctor-ak-portal' ); ?></a>
+			</p>
+		<?php endif; ?>
 		<?php
 		$dak_status_tabs = array(
 			'booked'    => __( 'To collect', 'doctor-ak-portal' ),
@@ -206,6 +233,9 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 					<div class="dak-lab-admin-col dak-lab-admin-money">
 						<?php if ( $order['total'] > 0 ) : ?>
 							<strong><?php echo esc_html( $dak_money( $order['total'] ) ); ?></strong>
+							<?php if ( $order['share_amount'] > 0 ) : ?>
+								<span class="dak-lab-admin-sub"><?php echo esc_html( sprintf( /* translators: 1: platform share, 2: lab's share. */ __( 'Platform %1$s · Lab %2$s', 'doctor-ak-portal' ),$dak_exact( $order['share_amount'] ), $dak_exact( $order['lab_amount'] ) ) ); ?></span>
+							<?php endif; ?>
 							<span class="dak-status-pill <?php echo $order['is_paid'] ? 'dak-status-pill-is-active' : 'dak-status-pill-is-pending'; ?>"><?php echo esc_html( $order['is_paid'] ? __( 'Paid', 'doctor-ak-portal' ) : __( 'Pay at collection', 'doctor-ak-portal' ) ); ?></span>
 						<?php endif; ?>
 						<span class="dak-status-pill <?php echo esc_attr( $dak_pill[ $order['status'] ] ); ?>"><?php echo esc_html( $order['status_label'] ); ?></span>
@@ -294,7 +324,8 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 						<tr>
 							<th scope="col"><?php esc_html_e( 'Lab', 'doctor-ak-portal' ); ?></th>
 							<th scope="col"><?php esc_html_e( 'Tests priced', 'doctor-ak-portal' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Discount', 'doctor-ak-portal' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Platform share', 'doctor-ak-portal' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Rating', 'doctor-ak-portal' ); ?></th>
 							<th scope="col"><?php esc_html_e( 'Home collection', 'doctor-ak-portal' ); ?></th>
 							<th scope="col"><?php esc_html_e( 'Status', 'doctor-ak-portal' ); ?></th>
 							<th scope="col"><span class="dak-visually-hidden"><?php esc_html_e( 'Actions', 'doctor-ak-portal' ); ?></span></th>
@@ -314,12 +345,16 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 												<span class="dak-status-pill dak-status-pill-is-pending"><?php esc_html_e( 'Demo', 'doctor-ak-portal' ); ?></span>
 											<?php endif; ?>
 											<br><span class="dak-lab-admin-sub"><?php echo esc_html( implode( ' · ', array_filter( array( implode( ', ', $lab['areas'] ), $lab['city'] ) ) ) ); ?></span>
+											<?php if ( null === $lab['latitude'] ) : ?>
+												<br><span class="dak-lab-admin-sub dak-lab-admin-warn"><?php esc_html_e( 'No map point — patients won’t see a distance', 'doctor-ak-portal' ); ?></span>
+											<?php endif; ?>
 											<br><span class="dak-lab-admin-sub"><?php echo esc_html( sprintf( /* translators: %s: lab slug used in CSV files. */ __( 'Slug (for CSV): %s', 'doctor-ak-portal' ), $lab['slug'] ) ); ?></span>
 										</span>
 									</span>
 								</td>
 								<td data-label="<?php esc_attr_e( 'Tests priced', 'doctor-ak-portal' ); ?>"><?php echo esc_html( number_format_i18n( isset( $offered[ $lab['id'] ] ) ? $offered[ $lab['id'] ] : 0 ) ); ?></td>
-								<td data-label="<?php esc_attr_e( 'Discount', 'doctor-ak-portal' ); ?>"><?php echo ! empty( $discounts[ $lab['id'] ] ) ? esc_html( sprintf( /* translators: %d: percent. */ __( 'Up to %d%% off', 'doctor-ak-portal' ), $discounts[ $lab['id'] ] ) ) : '—'; ?></td>
+								<td data-label="<?php esc_attr_e( 'Platform share', 'doctor-ak-portal' ); ?>"><?php echo esc_html( $lab['share_percent'] > 0 ? rtrim( rtrim( number_format( $lab['share_percent'], 2, '.', '' ), '0' ), '.' ) . '%' : '—' ); ?></td>
+								<td data-label="<?php esc_attr_e( 'Rating', 'doctor-ak-portal' ); ?>"><?php echo ! empty( $ratings[ $lab['id'] ] ) ? esc_html( sprintf( /* translators: 1: average, 2: count. */ __( '%1$s ★ (%2$d)', 'doctor-ak-portal' ), number_format_i18n( $ratings[ $lab['id'] ]['average'], 1 ), $ratings[ $lab['id'] ]['count'] ) ) : '—'; ?></td>
 								<td data-label="<?php esc_attr_e( 'Home collection', 'doctor-ak-portal' ); ?>">
 									<?php
 									echo esc_html(
@@ -343,10 +378,14 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 		<?php
 		$dak_centres = ! empty( $centres ) ? $centres : array();
 		// Two empty rows to add centres; more appear by saving and coming back.
-		$dak_centres[] = array( 'id' => 0, 'name' => '', 'area' => '', 'address' => '', 'phone' => '' );
-		$dak_centres[] = array( 'id' => 0, 'name' => '', 'area' => '', 'address' => '', 'phone' => '' );
-		$dak_days_set  = $lab ? $lab['open_days'] : array( 1, 2, 3, 4, 5, 6 );
-		$dak_win_set   = $lab ? $lab['time_windows'] : array_keys( $time_windows );
+		$dak_centres[] = array( 'id' => 0, 'name' => '', 'area' => '', 'address' => '', 'phone' => '', 'latitude' => null, 'longitude' => null );
+		$dak_centres[] = array( 'id' => 0, 'name' => '', 'area' => '', 'address' => '', 'phone' => '', 'latitude' => null, 'longitude' => null );
+		// Hours to show: the lab's, or Mon–Sat 8 am – 8 pm for a new lab.
+		$dak_hours = array(
+			'lab'  => $lab ? $lab['visit_hours'] : \DoctorAKPortal\Includes\Lab_Hours::defaults(),
+			'home' => $lab ? $lab['home_hours'] : array(),
+		);
+		$dak_coords = $lab && null !== $lab['latitude'] ? $lab['latitude'] . ', ' . $lab['longitude'] : '';
 		?>
 		<form class="dak-form-card dak-form-card-padded dak-lab-form" method="post" action="<?php echo esc_url( $post_url ); ?>" enctype="multipart/form-data">
 			<input type="hidden" name="action" value="<?php echo esc_attr( $actions['lab'] ); ?>">
@@ -369,10 +408,16 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 			<div class="dak-field-row">
 				<div class="dak-field">
 					<label for="dak-lab-city"><?php esc_html_e( 'City', 'doctor-ak-portal' ); ?></label>
-					<input type="text" id="dak-lab-city" name="city" value="<?php echo esc_attr( $lab ? $lab['city'] : '' ); ?>" placeholder="<?php esc_attr_e( 'e.g. Karachi', 'doctor-ak-portal' ); ?>">
+					<input type="text" id="dak-lab-city" name="city" required list="dak-lab-city-list" value="<?php echo esc_attr( $lab ? $lab['city'] : '' ); ?>" placeholder="<?php esc_attr_e( 'e.g. Karachi', 'doctor-ak-portal' ); ?>" aria-describedby="dak-lab-city-help">
+					<datalist id="dak-lab-city-list">
+						<?php foreach ( $city_options as $dak_city_option ) : ?>
+							<option value="<?php echo esc_attr( $dak_city_option ); ?>"></option>
+						<?php endforeach; ?>
+					</datalist>
+					<small id="dak-lab-city-help" class="dak-field-hint"><?php esc_html_e( 'Patients pick their city first and see only the labs in it — spell it the same for every lab in that city.', 'doctor-ak-portal' ); ?></small>
 				</div>
 				<div class="dak-field">
-					<label for="dak-lab-areas"><?php esc_html_e( 'Areas served (comma separated)', 'doctor-ak-portal' ); ?></label>
+					<label for="dak-lab-areas"><?php esc_html_e( 'Areas served for home collection (comma separated; blank = whole city)', 'doctor-ak-portal' ); ?></label>
 					<input type="text" id="dak-lab-areas" name="areas" value="<?php echo esc_attr( $lab ? implode( ', ', $lab['areas'] ) : '' ); ?>" placeholder="<?php esc_attr_e( 'e.g. Clifton, DHA, Saddar', 'doctor-ak-portal' ); ?>">
 				</div>
 			</div>
@@ -380,6 +425,19 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 			<div class="dak-field">
 				<label for="dak-lab-address"><?php esc_html_e( 'Main address', 'doctor-ak-portal' ); ?></label>
 				<input type="text" id="dak-lab-address" name="address" value="<?php echo esc_attr( $lab ? $lab['address'] : '' ); ?>">
+			</div>
+
+			<div class="dak-field-row">
+				<div class="dak-field">
+					<label for="dak-lab-coords"><?php esc_html_e( 'Map point of the main address (latitude, longitude)', 'doctor-ak-portal' ); ?></label>
+					<input type="text" id="dak-lab-coords" name="coordinates" value="<?php echo esc_attr( $dak_coords ); ?>" placeholder="24.8138, 67.0299" inputmode="decimal" aria-describedby="dak-lab-coords-help">
+					<small id="dak-lab-coords-help" class="dak-field-hint"><?php esc_html_e( 'In Google Maps, right-click the lab and click the numbers to copy them. Used to show patients how far the lab is.', 'doctor-ak-portal' ); ?></small>
+				</div>
+				<div class="dak-field">
+					<label for="dak-lab-share"><?php esc_html_e( 'Platform share (%)', 'doctor-ak-portal' ); ?></label>
+					<input type="number" id="dak-lab-share" name="share_percent" min="0" max="100" step="0.01" inputmode="decimal" value="<?php echo esc_attr( $lab ? (float) $lab['share_percent'] : 0 ); ?>" aria-describedby="dak-lab-share-help">
+					<small id="dak-lab-share-help" class="dak-field-hint"><?php esc_html_e( 'What the platform keeps of each test’s price; the lab keeps the rest and the home-collection fee. A test can have its own share in the price list below.', 'doctor-ak-portal' ); ?></small>
+				</div>
 			</div>
 
 			<div class="dak-field">
@@ -406,19 +464,49 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 				</div>
 			</div>
 
-			<h3 class="dak-lab-form-sub"><?php esc_html_e( 'Booking days and times', 'doctor-ak-portal' ); ?></h3>
-			<fieldset class="dak-lab-choices">
-				<legend><?php esc_html_e( 'Open days', 'doctor-ak-portal' ); ?></legend>
-				<?php foreach ( $days as $dak_day => $dak_day_label ) : ?>
-					<label class="dak-lab-check"><input type="checkbox" name="open_days[]" value="<?php echo esc_attr( $dak_day ); ?>"<?php checked( in_array( $dak_day, $dak_days_set, true ) ); ?>> <span><?php echo esc_html( $dak_day_label ); ?></span></label>
-				<?php endforeach; ?>
-			</fieldset>
-			<fieldset class="dak-lab-choices">
-				<legend><?php esc_html_e( 'Time windows', 'doctor-ak-portal' ); ?></legend>
-				<?php foreach ( $time_windows as $dak_win => $dak_win_label ) : ?>
-					<label class="dak-lab-check"><input type="checkbox" name="time_windows[]" value="<?php echo esc_attr( $dak_win ); ?>"<?php checked( in_array( $dak_win, $dak_win_set, true ) ); ?>> <span><?php echo esc_html( $dak_win_label ); ?></span></label>
-				<?php endforeach; ?>
-			</fieldset>
+			<h3 class="dak-lab-form-sub"><?php esc_html_e( 'Hours', 'doctor-ak-portal' ); ?></h3>
+			<p class="dak-field-hint"><?php esc_html_e( 'Patients can only book times inside these hours: walk-in for a lab visit, home collection for a home visit. Untick a day to close it.', 'doctor-ak-portal' ); ?></p>
+			<div class="dak-data-table-wrap">
+				<table class="dak-data-table dak-lab-hours">
+					<thead>
+						<tr>
+							<th scope="col"><?php esc_html_e( 'Day', 'doctor-ak-portal' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Walk-in (lab visit)', 'doctor-ak-portal' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Home collection', 'doctor-ak-portal' ); ?></th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php foreach ( $days as $dak_day => $dak_day_label ) : ?>
+							<tr>
+								<th scope="row"><?php echo esc_html( $dak_day_label ); ?></th>
+								<?php foreach ( array( 'lab', 'home' ) as $dak_method ) : ?>
+									<?php
+									$dak_range = isset( $dak_hours[ $dak_method ][ $dak_day ] ) ? $dak_hours[ $dak_method ][ $dak_day ] : null;
+									$dak_name  = 'hours[' . $dak_method . '][' . $dak_day . ']';
+									$dak_what  = 'lab' === $dak_method ? __( 'Walk-in', 'doctor-ak-portal' ) : __( 'Home collection', 'doctor-ak-portal' );
+									?>
+									<td data-label="<?php echo esc_attr( $dak_what ); ?>">
+										<span class="dak-lab-hours-cell">
+											<label class="dak-lab-check"><input type="checkbox" name="<?php echo esc_attr( $dak_name ); ?>[on]" value="1"<?php checked( null !== $dak_range ); ?>> <span class="dak-visually-hidden"><?php echo esc_html( sprintf( /* translators: 1: e.g. "Walk-in", 2: day. */ __( '%1$s open on %2$s', 'doctor-ak-portal' ), $dak_what, $dak_day_label ) ); ?></span></label>
+											<input type="time" name="<?php echo esc_attr( $dak_name ); ?>[open]" value="<?php echo esc_attr( $dak_range ? $dak_range[0] : '08:00' ); ?>" step="900" aria-label="<?php echo esc_attr( sprintf( /* translators: 1: e.g. "Walk-in", 2: day. */ __( '%1$s opens on %2$s', 'doctor-ak-portal' ), $dak_what, $dak_day_label ) ); ?>">
+											<span aria-hidden="true">–</span>
+											<input type="time" name="<?php echo esc_attr( $dak_name ); ?>[close]" value="<?php echo esc_attr( $dak_range ? $dak_range[1] : ( 'lab' === $dak_method ? '20:00' : '13:00' ) ); ?>" step="900" aria-label="<?php echo esc_attr( sprintf( /* translators: 1: e.g. "Walk-in", 2: day. */ __( '%1$s closes on %2$s', 'doctor-ak-portal' ), $dak_what, $dak_day_label ) ); ?>">
+										</span>
+									</td>
+								<?php endforeach; ?>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+			</div>
+			<div class="dak-field">
+				<label for="dak-lab-slot"><?php esc_html_e( 'Booking slot length', 'doctor-ak-portal' ); ?></label>
+				<select id="dak-lab-slot" name="slot_minutes">
+					<?php foreach ( \DoctorAKPortal\Includes\Lab_Hours::SLOT_LENGTHS as $dak_len ) : ?>
+						<option value="<?php echo esc_attr( $dak_len ); ?>"<?php selected( $dak_len, $lab ? $lab['slot_minutes'] : \DoctorAKPortal\Includes\Lab_Hours::DEFAULT_SLOT ); ?>><?php echo esc_html( sprintf( /* translators: %d: minutes. */ __( '%d minutes', 'doctor-ak-portal' ), $dak_len ) ); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</div>
 			<div class="dak-field">
 				<label for="dak-lab-blocked"><?php esc_html_e( 'Closed dates (YYYY-MM-DD, one per line — e.g. public holidays)', 'doctor-ak-portal' ); ?></label>
 				<textarea id="dak-lab-blocked" name="blocked_dates" rows="3" placeholder="2026-12-25"><?php echo esc_textarea( $lab ? implode( "\n", $lab['blocked_dates'] ) : '' ); ?></textarea>
@@ -439,12 +527,13 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 						<input type="text" name="centres[<?php echo esc_attr( $dak_i ); ?>][area]" value="<?php echo esc_attr( $dak_centre['area'] ); ?>" placeholder="<?php esc_attr_e( 'Area', 'doctor-ak-portal' ); ?>" aria-label="<?php esc_attr_e( 'Area', 'doctor-ak-portal' ); ?>">
 						<input type="text" name="centres[<?php echo esc_attr( $dak_i ); ?>][address]" value="<?php echo esc_attr( $dak_centre['address'] ); ?>" placeholder="<?php esc_attr_e( 'Address', 'doctor-ak-portal' ); ?>" aria-label="<?php esc_attr_e( 'Address', 'doctor-ak-portal' ); ?>">
 						<input type="tel" name="centres[<?php echo esc_attr( $dak_i ); ?>][phone]" value="<?php echo esc_attr( $dak_centre['phone'] ); ?>" placeholder="<?php esc_attr_e( 'Phone', 'doctor-ak-portal' ); ?>" aria-label="<?php esc_attr_e( 'Phone', 'doctor-ak-portal' ); ?>">
+						<input type="text" name="centres[<?php echo esc_attr( $dak_i ); ?>][coordinates]" value="<?php echo esc_attr( isset( $dak_centre['latitude'] ) && null !== $dak_centre['latitude'] ? $dak_centre['latitude'] . ', ' . $dak_centre['longitude'] : '' ); ?>" placeholder="<?php esc_attr_e( 'Map point (lat, lng)', 'doctor-ak-portal' ); ?>" aria-label="<?php esc_attr_e( 'Map point (latitude, longitude)', 'doctor-ak-portal' ); ?>" inputmode="decimal">
 					</div>
 				<?php endforeach; ?>
 			</div>
 
 			<h3 class="dak-lab-form-sub"><?php esc_html_e( 'Price per test', 'doctor-ak-portal' ); ?></h3>
-			<p class="dak-field-hint"><?php esc_html_e( 'Leave a test’s price blank if this lab doesn’t offer it. “Was” is the original price, shown struck through. For hundreds of tests, use Prices (CSV).', 'doctor-ak-portal' ); ?></p>
+			<p class="dak-field-hint"><?php esc_html_e( 'Leave a test’s price blank if this lab doesn’t offer it. “Was” is the original price, shown struck through. “Share %” overrides the lab’s platform share for that test (blank = the lab’s). For hundreds of tests, use Prices (CSV).', 'doctor-ak-portal' ); ?></p>
 
 			<?php if ( empty( $tests ) ) : ?>
 				<p class="dak-empty-state">
@@ -472,6 +561,10 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 									<span><?php esc_html_e( 'Was', 'doctor-ak-portal' ); ?></span>
 									<input type="number" name="prices[<?php echo esc_attr( $test['id'] ); ?>][original_price]" min="0" step="1" inputmode="numeric" value="<?php echo $dak_row && $dak_row['original_price'] > 0 ? esc_attr( (float) $dak_row['original_price'] ) : ''; ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: test name. */ __( 'Original price for %s', 'doctor-ak-portal' ), $test['name'] ) ); ?>">
 								</label>
+								<label class="dak-lab-price-input dak-lab-price-share">
+									<span><?php esc_html_e( 'Share %', 'doctor-ak-portal' ); ?></span>
+									<input type="number" name="prices[<?php echo esc_attr( $test['id'] ); ?>][share_percent]" min="0" max="100" step="0.01" inputmode="decimal" value="<?php echo $dak_row && null !== $dak_row['share_percent'] ? esc_attr( (float) $dak_row['share_percent'] ) : ''; ?>" placeholder="<?php echo esc_attr( $lab ? (float) $lab['share_percent'] : '' ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: test name. */ __( 'Platform share for %s (blank: the lab’s)', 'doctor-ak-portal' ), $test['name'] ) ); ?>">
+								</label>
 								<label class="dak-lab-check dak-lab-price-flag" title="<?php esc_attr_e( 'Home sampling available for this test', 'doctor-ak-portal' ); ?>">
 									<input type="checkbox" name="prices[<?php echo esc_attr( $test['id'] ); ?>][home_sampling]" value="1"<?php checked( ! $dak_row || $dak_row['home_sampling'] ); ?>>
 									<span><?php esc_html_e( 'Home', 'doctor-ak-portal' ); ?></span>
@@ -491,6 +584,16 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 				<a class="dak-button dak-button-secondary" href="<?php echo esc_url( $urls['labs'] ); ?>"><?php esc_html_e( 'Cancel', 'doctor-ak-portal' ); ?></a>
 			</div>
 		</form>
+
+		<?php if ( $lab ) : ?>
+			<form class="dak-lab-delete" method="post" action="<?php echo esc_url( $post_url ); ?>" onsubmit="return window.confirm('<?php echo esc_js( __( 'Delete this lab with its prices, centres and packages? This can’t be undone.', 'doctor-ak-portal' ) ); ?>');">
+				<input type="hidden" name="action" value="<?php echo esc_attr( $actions['lab_delete'] ); ?>">
+				<input type="hidden" name="id" value="<?php echo esc_attr( $lab['id'] ); ?>">
+				<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
+				<button type="submit" class="dak-text-action dak-lab-cancel"><?php esc_html_e( 'Delete this lab', 'doctor-ak-portal' ); ?></button>
+				<span class="dak-field-hint"><?php esc_html_e( 'Only a lab that was never booked can be deleted; otherwise untick “Active”.', 'doctor-ak-portal' ); ?></span>
+			</form>
+		<?php endif; ?>
 
 	<?php elseif ( 'tests' === $view ) : ?>
 
@@ -847,6 +950,56 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 			</section>
 		<?php elseif ( '' !== $key ) : ?>
 			<div class="dak-alert dak-alert-error" role="alert"><?php esc_html_e( 'That import has expired. Please upload the file again.', 'doctor-ak-portal' ); ?></div>
+		<?php endif; ?>
+
+	<?php elseif ( 'reviews' === $view ) : ?>
+
+		<p class="dak-field-hint"><?php esc_html_e( 'Patients can rate a lab once their sample has been collected — one review per booking, shown on the lab’s page and in the lab comparison as “Verified patient”. Hide a review that breaks your rules; it stops counting towards the lab’s rating.', 'doctor-ak-portal' ); ?></p>
+
+		<nav class="dak-lab-status-tabs" aria-label="<?php esc_attr_e( 'Review status', 'doctor-ak-portal' ); ?>">
+			<?php foreach ( array( '' => __( 'All', 'doctor-ak-portal' ) ) + $review_statuses as $dak_slug => $dak_label ) : ?>
+				<a class="dak-lab-status-tab<?php echo $dak_slug === $review_status ? ' is-active' : ''; ?>" href="<?php echo esc_url( '' === $dak_slug ? $urls['reviews'] : add_query_arg( 'rstatus', $dak_slug, $urls['reviews'] ) ); ?>"<?php echo $dak_slug === $review_status ? ' aria-current="page"' : ''; ?>><?php echo esc_html( $dak_label ); ?></a>
+			<?php endforeach; ?>
+		</nav>
+
+		<?php if ( empty( $reviews ) ) : ?>
+			<p class="dak-empty-state"><?php esc_html_e( 'No lab reviews yet.', 'doctor-ak-portal' ); ?></p>
+		<?php else : ?>
+			<div class="dak-data-table-wrap">
+				<table class="dak-data-table">
+					<thead>
+						<tr>
+							<th scope="col"><?php esc_html_e( 'Lab', 'doctor-ak-portal' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Rating', 'doctor-ak-portal' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Comment', 'doctor-ak-portal' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Patient', 'doctor-ak-portal' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Status', 'doctor-ak-portal' ); ?></th>
+							<th scope="col"><span class="dak-visually-hidden"><?php esc_html_e( 'Actions', 'doctor-ak-portal' ); ?></span></th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php foreach ( $reviews as $dak_review ) : ?>
+							<tr>
+								<td data-label="<?php esc_attr_e( 'Lab', 'doctor-ak-portal' ); ?>"><strong><?php echo esc_html( $dak_review['lab_name'] ); ?></strong><br><span class="dak-lab-admin-sub"><?php echo esc_html( $dak_review['booking'] . ' · ' . date_i18n( get_option( 'date_format' ), strtotime( $dak_review['created_at'] ) ) ); ?></span></td>
+								<td data-label="<?php esc_attr_e( 'Rating', 'doctor-ak-portal' ); ?>"><span class="dak-lab-admin-stars" aria-label="<?php echo esc_attr( sprintf( /* translators: %d: stars. */ _n( '%d star', '%d stars', $dak_review['rating'], 'doctor-ak-portal' ), $dak_review['rating'] ) ); ?>"><?php echo esc_html( str_repeat( '★', $dak_review['rating'] ) . str_repeat( '☆', 5 - $dak_review['rating'] ) ); ?></span></td>
+								<td data-label="<?php esc_attr_e( 'Comment', 'doctor-ak-portal' ); ?>"><?php echo '' !== $dak_review['comment'] ? esc_html( $dak_review['comment'] ) : '—'; ?></td>
+								<td data-label="<?php esc_attr_e( 'Patient', 'doctor-ak-portal' ); ?>"><?php echo esc_html( $dak_review['patient_name'] ); ?></td>
+								<td data-label="<?php esc_attr_e( 'Status', 'doctor-ak-portal' ); ?>"><span class="dak-status-pill <?php echo 'published' === $dak_review['status'] ? 'dak-status-pill-is-active' : 'dak-status-pill-is-neutral'; ?>"><?php echo esc_html( isset( $review_statuses[ $dak_review['status'] ] ) ? $review_statuses[ $dak_review['status'] ] : $dak_review['status'] ); ?></span></td>
+								<td class="dak-col-actions">
+									<form method="post" action="<?php echo esc_url( $post_url ); ?>">
+										<input type="hidden" name="action" value="<?php echo esc_attr( $actions['review'] ); ?>">
+										<input type="hidden" name="review_id" value="<?php echo esc_attr( $dak_review['id'] ); ?>">
+										<input type="hidden" name="status" value="<?php echo esc_attr( 'published' === $dak_review['status'] ? 'hidden' : 'published' ); ?>">
+										<input type="hidden" name="return_rstatus" value="<?php echo esc_attr( $review_status ); ?>">
+										<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
+										<button type="submit" class="dak-button dak-button-secondary dak-button-sm"><?php echo esc_html( 'published' === $dak_review['status'] ? __( 'Hide', 'doctor-ak-portal' ) : __( 'Show again', 'doctor-ak-portal' ) ); ?></button>
+									</form>
+								</td>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+			</div>
 		<?php endif; ?>
 
 	<?php endif; ?>

@@ -412,6 +412,11 @@
 
 		if ( total ) {
 			total.textContent = data.subtotal;
+
+			// Before a lab is chosen it's the lowest price nearby.
+			if ( total.previousElementSibling ) {
+				total.previousElementSibling.textContent = data.from ? ( labels.from || 'From' ) : ( labels.subtotal || 'Subtotal' );
+			}
 		}
 
 		if ( foot ) {

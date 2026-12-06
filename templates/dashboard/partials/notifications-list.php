@@ -11,14 +11,23 @@
  * @var array  $notification_groups 'today'|'yesterday'|'earlier' => array of rows, see Notification_Center::group_by_recency().
  * @var string $appointments_url    Same-page URL of this viewer's own Appointments tab/section — clicking a notification tied to an appointment jumps straight to it there (via a #dak-appointment-{id} anchor). '' if this viewer has no Appointments tab.
  * @var string $selected_date       'YYYY-MM-DD', or '' if unfiltered.
+ * @var int    $selected_doctor     Doctor filter (user ID), or 0.
+ * @var string $selected_service    Service filter (name), or ''.
+ * @var array  $filter_doctors      Doctor filter choices, id => name (empty: no doctor filter).
+ * @var array  $filter_services     Service filter choices (names).
  * @var string $filter_field_name   Hidden field name the filter form must resubmit to stay on this tab/section — 'tab' (doctor/patient) or 'section' (admin).
  * @var string $filter_field_value  Hidden field value — always 'notifications'.
  * @var string $page_title          Optional heading to render above the filter bar. Doctor/patient dashboards render their own external heading instead and leave this empty; the admin dashboard (which has no such wrapper) passes one.
  * @var string $page_subtitle       Optional subtitle under $page_title.
  */
 
-$page_title    = isset( $page_title ) ? $page_title : '';
-$page_subtitle = isset( $page_subtitle ) ? $page_subtitle : '';
+$page_title       = isset( $page_title ) ? $page_title : '';
+$page_subtitle    = isset( $page_subtitle ) ? $page_subtitle : '';
+$selected_doctor  = isset( $selected_doctor ) ? (int) $selected_doctor : 0;
+$selected_service = isset( $selected_service ) ? (string) $selected_service : '';
+$filter_doctors   = isset( $filter_doctors ) ? (array) $filter_doctors : array();
+$filter_services  = isset( $filter_services ) ? (array) $filter_services : array();
+$dak_filtered     = '' !== $selected_date || $selected_doctor > 0 || '' !== $selected_service;
 
 // Prevent direct file access.
 if ( ! defined( 'ABSPATH' ) ) {
@@ -69,6 +78,9 @@ if ( ! function_exists( 'dak_render_notification_row' ) ) :
 				</span>
 				<span class="dak-notification-body">
 					<?php if ( ! $notification['is_read'] ) : ?><span class="dak-visually-hidden"><?php esc_html_e( 'Unread:', 'doctor-ak-portal' ); ?> </span><?php endif; ?><span class="dak-notification-message"><?php echo esc_html( $notification['message'] ); ?></span>
+					<?php if ( ! empty( $notification['added_by'] ) ) : ?>
+						<span class="dak-notification-added-by is-<?php echo esc_attr( $notification['added_by_role'] ); ?>"><?php echo esc_html( $notification['added_by'] ); ?></span>
+					<?php endif; ?>
 					<span class="dak-notification-date"><?php echo esc_html( \DoctorAKPortal\Includes\Dashboard_Format::datetime( $notification['date'], $notification['date'] ) ); ?></span>
 				</span>
 				<?php if ( ! $notification['is_read'] ) : ?>
@@ -143,7 +155,25 @@ foreach ( $notification_groups as $dak_group_rows ) {
 				<input type="hidden" name="<?php echo esc_attr( $filter_field_name ); ?>" value="<?php echo esc_attr( $filter_field_value ); ?>">
 				<label for="dak-notifications-filter-date"><?php esc_html_e( 'Date', 'doctor-ak-portal' ); ?></label>
 				<input type="date" class="dak-compact-select" id="dak-notifications-filter-date" name="date" value="<?php echo esc_attr( $selected_date ); ?>" onchange="this.form.submit()">
-				<?php if ( '' !== $selected_date ) : ?>
+				<?php if ( $filter_doctors ) : ?>
+					<label for="dak-notifications-filter-doctor"><?php esc_html_e( 'Doctor', 'doctor-ak-portal' ); ?></label>
+					<select class="dak-compact-select" id="dak-notifications-filter-doctor" name="doctor" onchange="this.form.submit()">
+						<option value=""><?php esc_html_e( 'All doctors', 'doctor-ak-portal' ); ?></option>
+						<?php foreach ( $filter_doctors as $dak_doctor_id => $dak_doctor_name ) : ?>
+							<option value="<?php echo esc_attr( $dak_doctor_id ); ?>"<?php selected( $dak_doctor_id, $selected_doctor ); ?>><?php echo esc_html( sprintf( /* translators: %s: doctor's name. */ __( 'Dr. %s', 'doctor-ak-portal' ), $dak_doctor_name ) ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				<?php endif; ?>
+				<?php if ( $filter_services ) : ?>
+					<label for="dak-notifications-filter-service"><?php esc_html_e( 'Service', 'doctor-ak-portal' ); ?></label>
+					<select class="dak-compact-select" id="dak-notifications-filter-service" name="service" onchange="this.form.submit()">
+						<option value=""><?php esc_html_e( 'All services', 'doctor-ak-portal' ); ?></option>
+						<?php foreach ( $filter_services as $dak_service_name ) : ?>
+							<option value="<?php echo esc_attr( $dak_service_name ); ?>"<?php selected( $dak_service_name, $selected_service ); ?>><?php echo esc_html( $dak_service_name ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				<?php endif; ?>
+				<?php if ( $dak_filtered ) : ?>
 					<a class="dak-text-action" href="?<?php echo esc_attr( $filter_field_name ); ?>=<?php echo esc_attr( $filter_field_value ); ?>"><?php esc_html_e( 'Clear', 'doctor-ak-portal' ); ?></a>
 				<?php endif; ?>
 			</form>
@@ -156,8 +186,8 @@ foreach ( $notification_groups as $dak_group_rows ) {
 	<?php if ( 0 === $dak_total_count ) : ?>
 		<p class="dak-empty-state">
 			<?php
-			echo '' !== $selected_date
-				? esc_html__( 'No notifications on this date.', 'doctor-ak-portal' )
+			echo $dak_filtered
+				? esc_html__( 'No notifications match these filters.', 'doctor-ak-portal' )
 				: esc_html__( 'No notifications yet.', 'doctor-ak-portal' );
 			?>
 		</p>

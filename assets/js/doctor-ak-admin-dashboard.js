@@ -20,6 +20,143 @@
 		initDoctorDetails();
 	} );
 
+	/**
+	 * Receptionist "Assigned Clinics": Select all / Clear, and Copy / Paste
+	 * so the same clinics can be given to another account. Copy keeps the
+	 * clinic IDs in this browser (localStorage) and also puts them on the
+	 * clipboard as "dak-clinics:1,2,3", so Paste works on any account's form
+	 * opened later — even after a reload.
+	 */
+	var CLINICS_KEY = 'dakCopiedClinics';
+
+	document.addEventListener( 'click', function ( event ) {
+		var button = event.target.closest( '[data-dak-clinic-tool]' );
+
+		if ( ! button ) {
+			return;
+		}
+
+		var tools = button.closest( '[data-dak-clinic-tools]' );
+		var select = tools ? document.getElementById( tools.getAttribute( 'data-dak-clinic-tools' ) ) : null;
+		var status = tools ? tools.querySelector( '[data-dak-clinic-tools-status]' ) : null;
+
+		if ( ! select ) {
+			return;
+		}
+
+		var options = Array.prototype.slice.call( select.options );
+
+		function say( text ) {
+			if ( status ) {
+				status.textContent = text;
+			}
+		}
+
+		function changed() {
+			select.dispatchEvent( new Event( 'dak-multiselect-refresh' ) );
+			select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		}
+
+		function applyIds( ids ) {
+			var added = 0;
+
+			options.forEach( function ( option ) {
+				if ( -1 !== ids.indexOf( option.value ) && ! option.selected ) {
+					option.selected = true;
+					added++;
+				}
+			} );
+
+			changed();
+			var known = options.filter( function ( option ) {
+				return -1 !== ids.indexOf( option.value );
+			} ).length;
+
+			say( known ? ( added + ' clinic' + ( 1 === added ? '' : 's' ) + ' added' + ( known > added ? ' (' + ( known - added ) + ' already selected)' : '' ) + '.' ) : 'None of the copied clinics exist here.' );
+		}
+
+		function parse( text ) {
+			var match = /dak-clinics:([0-9,]+)/.exec( String( text || '' ) );
+
+			return match ? match[1].split( ',' ).filter( Boolean ) : null;
+		}
+
+		switch ( button.getAttribute( 'data-dak-clinic-tool' ) ) {
+			case 'all':
+				options.forEach( function ( option ) {
+					option.selected = true;
+				} );
+				changed();
+				say( options.length + ' clinics selected.' );
+				break;
+
+			case 'none':
+				options.forEach( function ( option ) {
+					option.selected = false;
+				} );
+				changed();
+				say( 'Cleared.' );
+				break;
+
+			case 'copy': {
+				var ids = options.filter( function ( option ) {
+					return option.selected;
+				} ).map( function ( option ) {
+					return option.value;
+				} );
+
+				if ( ! ids.length ) {
+					say( 'Select some clinics first.' );
+					break;
+				}
+
+				var token = 'dak-clinics:' + ids.join( ',' );
+
+				try {
+					window.localStorage.setItem( CLINICS_KEY, token );
+				} catch ( e ) {
+					// Private mode: the clipboard copy below still works.
+				}
+
+				if ( navigator.clipboard && navigator.clipboard.writeText ) {
+					navigator.clipboard.writeText( token ).catch( function () {} );
+				}
+
+				say( ids.length + ' clinic' + ( 1 === ids.length ? '' : 's' ) + ' copied — open another account and click “Paste clinics”.' );
+				break;
+			}
+
+			case 'paste': {
+				var saved = null;
+
+				try {
+					saved = parse( window.localStorage.getItem( CLINICS_KEY ) );
+				} catch ( e ) {
+					saved = null;
+				}
+
+				if ( saved ) {
+					applyIds( saved );
+				} else if ( navigator.clipboard && navigator.clipboard.readText ) {
+					navigator.clipboard.readText().then( function ( text ) {
+						var fromClipboard = parse( text );
+
+						if ( fromClipboard ) {
+							applyIds( fromClipboard );
+						} else {
+							say( 'Nothing copied yet — use “Copy clinics” on an account first.' );
+						}
+					} ).catch( function () {
+						say( 'Nothing copied yet — use “Copy clinics” on an account first.' );
+					} );
+				} else {
+					say( 'Nothing copied yet — use “Copy clinics” on an account first.' );
+				}
+				break;
+			}
+		}
+	} );
+
 	// The "+N" specialization chip (data-specialty-toggle) used to be bound
 	// here AND in doctor-ak-dashboard.js — both scripts load on this page, so
 	// every click toggled twice and nothing visibly changed. It now lives

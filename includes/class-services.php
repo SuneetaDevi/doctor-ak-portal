@@ -751,6 +751,11 @@ class Services {
 				$groups[ $key ]['discount_percent'] = max( $groups[ $key ]['discount_percent'], $row['discount_percent'] );
 			}
 
+			// Booked with a doctor if any doctor's row says so (rows can disagree in older data).
+			if ( ! empty( $row['requires_doctor'] ) ) {
+				$groups[ $key ]['requires_doctor'] = true;
+			}
+
 			if ( '' === $groups[ $key ]['description'] && '' !== $row['description'] ) {
 				$groups[ $key ]['description'] = $row['description'];
 			}
@@ -1141,6 +1146,46 @@ class Services {
 		}
 
 		return $duplicates;
+	}
+
+	/**
+	 * Whether a service is booked with a doctor: true when any of its rows
+	 * (one per doctor offering it) says so. Older data can disagree across
+	 * rows (an admin edit used to change only the row it opened).
+	 *
+	 * @param array $rows Decoded rows of one service.
+	 * @return bool
+	 */
+	public static function rows_require_doctor( array $rows ) {
+		foreach ( $rows as $row ) {
+			if ( ! empty( $row['requires_doctor'] ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Sets "Requires a doctor" on every row of a service (same name, case-
+	 * insensitive, trimmed). It describes the service itself — booked with a
+	 * doctor, or requested — so every doctor's copy must agree; otherwise
+	 * the public page could pick a copy that says "no doctor" and hide them.
+	 *
+	 * @param string $name            Service name.
+	 * @param bool   $requires_doctor New value.
+	 * @return void
+	 */
+	public static function set_requires_doctor_for_name( $name, $requires_doctor ) {
+		global $wpdb;
+
+		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				'UPDATE ' . self::table_name() . ' SET requires_doctor = %d WHERE LOWER(TRIM(name)) = LOWER(TRIM(%s))', // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name, not user input.
+				$requires_doctor ? 1 : 0,
+				(string) $name
+			)
+		);
 	}
 
 	/**

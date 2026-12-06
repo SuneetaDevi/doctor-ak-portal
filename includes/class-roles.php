@@ -50,6 +50,18 @@ class Roles {
 	const RECEPTIONIST_ROLE = 'receptionist';
 
 	/**
+	 * Lab staff role slug — a partner lab's own login, added by an
+	 * administrator (Dashboard → Labs). Linked to one lab (user meta, see
+	 * Lab_Staff) and routed to the separate [lab_portal]: that lab's
+	 * bookings (collect, record payment, upload results), its reviews and
+	 * payouts, and proposed changes to its details, hours and prices, which
+	 * an administrator approves before they go live.
+	 *
+	 * @var string
+	 */
+	const LAB_ROLE = 'lab_staff';
+
+	/**
 	 * Option name tracking which version of the role definitions below is
 	 * currently applied.
 	 *
@@ -64,7 +76,7 @@ class Roles {
 	 *
 	 * @var string
 	 */
-	const ROLES_VERSION = '1.2.0';
+	const ROLES_VERSION = '1.3.0'; // 1.3.0: Lab staff.
 
 	/**
 	 * Registers the plugin roles, or refreshes their capabilities if the
@@ -76,6 +88,7 @@ class Roles {
 		self::add_or_update_role( self::DOCTOR_ROLE, __( 'Doctor', 'doctor-ak-portal' ), self::doctor_capabilities() );
 		self::add_or_update_role( self::PATIENT_ROLE, __( 'Patient', 'doctor-ak-portal' ), self::patient_capabilities() );
 		self::add_or_update_role( self::RECEPTIONIST_ROLE, __( 'Receptionist', 'doctor-ak-portal' ), self::receptionist_capabilities() );
+		self::add_or_update_role( self::LAB_ROLE, __( 'Lab staff', 'doctor-ak-portal' ), self::lab_capabilities() );
 	}
 
 	/**
@@ -110,6 +123,7 @@ class Roles {
 		remove_role( self::DOCTOR_ROLE );
 		remove_role( self::PATIENT_ROLE );
 		remove_role( self::RECEPTIONIST_ROLE );
+		remove_role( self::LAB_ROLE );
 	}
 
 	/**
@@ -164,6 +178,19 @@ class Roles {
 			'upload_files'             => true,
 			'doctor_ak_view_dashboard' => true,
 			'doctor_ak_manage_profile' => true,
+		);
+	}
+
+	/**
+	 * Capabilities granted to the Lab staff role — just enough to log in and
+	 * upload results; everything else is checked against their own lab.
+	 *
+	 * @return array
+	 */
+	public static function lab_capabilities() {
+		return array(
+			'read'         => true,
+			'upload_files' => true,
 		);
 	}
 

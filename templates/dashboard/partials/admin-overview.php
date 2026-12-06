@@ -154,9 +154,11 @@ $dak_money = array( '\DoctorAKPortal\Includes\Dashboard_Format', 'money' );
 						$dak_ts        = strtotime( $dak_row['date'] . ' ' . $dak_row['time'] );
 						$dak_can_check = in_array( $dak_row['status'], array( 'confirmed', 'paid', 'rescheduled' ), true ) && ( $dak_row['is_paid'] || (float) $dak_row['charge'] <= 0 );
 						$dak_unpaid    = ! $dak_row['is_paid'] && (float) $dak_row['charge'] > 0;
+						// Time passed but paid: check in rather than reschedule.
+						$dak_overdue   = $dak_row['is_overdue'] && ! \DoctorAKPortal\Includes\Appointments::can_check_in_overdue( $dak_row );
 						$dak_encounter_url = '';
 
-						if ( ! $dak_row['is_overdue'] && 'checked_in' === $dak_row['status'] ) {
+						if ( ! $dak_overdue && 'checked_in' === $dak_row['status'] ) {
 							$dak_open_encounter = \DoctorAKPortal\Includes\Encounters::find_by_appointment( $dak_row['id'], \DoctorAKPortal\Includes\Encounters::STATUS_OPEN );
 							$dak_encounter_url  = $dak_open_encounter ? add_query_arg( array( 'section' => 'encounter', 'encounter_id' => $dak_open_encounter['id'], 'from' => 'dashboard' ), $dak_dashboard_base ) : '';
 						}
@@ -192,7 +194,7 @@ $dak_money = array( '\DoctorAKPortal\Includes\Dashboard_Format', 'money' );
 							</td>
 							<td class="dak-col-actions" data-label="<?php esc_attr_e( 'Actions', 'doctor-ak-portal' ); ?>">
 								<div class="dak-row-actions">
-									<?php if ( $dak_row['is_overdue'] ) : ?>
+									<?php if ( $dak_overdue ) : ?>
 										<?php
 										// The appointment dialog only lives on the Appointments
 										// section (this overview doesn't load it), so Reschedule
@@ -220,7 +222,7 @@ $dak_money = array( '\DoctorAKPortal\Includes\Dashboard_Format', 'money' );
 									<?php endif; ?>
 
 									<?php
-									$dak_has_more = ! $dak_row['is_overdue'] && ( $dak_unpaid || ( ! empty( $dak_row['video_call']['can_join'] ) && ( $dak_can_check || '' !== $dak_encounter_url ) ) );
+									$dak_has_more = ! $dak_overdue && ( $dak_unpaid || ( ! empty( $dak_row['video_call']['can_join'] ) && ( $dak_can_check || '' !== $dak_encounter_url ) ) );
 									?>
 									<?php if ( $dak_has_more ) : ?>
 										<details class="dak-row-menu">

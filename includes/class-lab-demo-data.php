@@ -108,6 +108,54 @@ class Lab_Demo_Data {
 	}
 
 	/**
+	 * Per demo lab (same order as labs()): map points (approximate, for the
+	 * made-up labs) of its main address and each centre, platform share (%),
+	 * slot length, and walk-in / home-collection hours.
+	 *
+	 * @return array[]
+	 */
+	private static function extras() {
+		$mon_sat = function ( $open, $close ) {
+			return array_fill_keys( range( 1, 6 ), array( $open, $close ) );
+		};
+
+		return array(
+			array(
+				'point'   => array( 24.8138, 67.0299 ),
+				'centres' => array( array( 24.8138, 67.0299 ), array( 24.7980, 67.0640 ) ),
+				'share'   => 15,
+				'slot'    => 30,
+				'visit'   => $mon_sat( '07:00', '21:00' ) + array( 7 => array( '09:00', '13:00' ) ),
+				'home'    => $mon_sat( '07:00', '12:00' ),
+			),
+			array(
+				'point'   => array( 24.9180, 67.0971 ),
+				'centres' => array( array( 24.9180, 67.0971 ), array( 24.9100, 67.1330 ) ),
+				'share'   => 12.5,
+				'slot'    => 60,
+				'visit'   => $mon_sat( '08:00', '20:00' ),
+				'home'    => $mon_sat( '08:00', '14:00' ) + array( 7 => array( '09:00', '12:00' ) ),
+			),
+			array(
+				'point'   => array( 24.9420, 67.0400 ),
+				'centres' => array( array( 24.9420, 67.0400 ) ),
+				'share'   => 10,
+				'slot'    => 60,
+				'visit'   => $mon_sat( '09:00', '17:00' ),
+				'home'    => array(),
+			),
+			array(
+				'point'   => array( 24.8555, 67.0255 ),
+				'centres' => array( array( 24.8555, 67.0255 ) ),
+				'share'   => 18,
+				'slot'    => 30,
+				'visit'   => array_fill_keys( range( 1, 5 ), array( '10:00', '18:00' ) ) + array( 6 => array( '10:00', '14:00' ) ),
+				'home'    => array(),
+			),
+		);
+	}
+
+	/**
 	 * Demo packages per lab index: name, test indexes, description.
 	 *
 	 * @return array lab index => list
@@ -185,8 +233,10 @@ class Lab_Demo_Data {
 		}
 
 		$lab_ids = array();
+		$extras  = self::extras();
 
 		foreach ( self::labs() as $l => $lab ) {
+			$extra  = $extras[ $l ];
 			$lab_id = Labs::create(
 				array(
 					'name'                => $lab[0],
@@ -196,9 +246,14 @@ class Lab_Demo_Data {
 					'areas'               => $lab[1],
 					'home_collection'     => null === $lab[2] ? 0 : 1,
 					'home_collection_fee' => null === $lab[2] ? 0 : $lab[2],
-					'open_days'           => '1,2,3,4,5,6',
-					'time_windows'        => 'morning,afternoon,evening',
+					'open_days'           => implode( ',', array_keys( $extra['visit'] + $extra['home'] ) ),
 					'blocked_dates'       => '',
+					'latitude'            => $extra['point'][0],
+					'longitude'           => $extra['point'][1],
+					'share_percent'       => $extra['share'],
+					'slot_minutes'        => $extra['slot'],
+					'visit_hours'         => Lab_Hours::encode( $extra['visit'] ),
+					'home_hours'          => Lab_Hours::encode( $extra['home'] ),
 					'active'              => 1,
 					'is_demo'             => 1,
 				)
@@ -210,10 +265,11 @@ class Lab_Demo_Data {
 			Labs::save_centres(
 				$lab_id,
 				array_map(
-					function ( $c ) {
-						return array( 'id' => 0, 'name' => $c[0], 'area' => $c[1], 'address' => $c[2], 'phone' => '' );
+					function ( $c, $point ) {
+						return array( 'id' => 0, 'name' => $c[0], 'area' => $c[1], 'address' => $c[2], 'phone' => '', 'latitude' => $point[0], 'longitude' => $point[1] );
 					},
-					$lab[6]
+					$lab[6],
+					$extra['centres']
 				)
 			);
 
@@ -281,6 +337,61 @@ class Lab_Demo_Data {
 		}
 
 		return $counts;
+	}
+
+	/**
+	 * Demo labs installed before map points and hours existed (DB 1.3.0):
+	 * gives each one still without a map point its demo map points, share,
+	 * slot length and hours. Labs an admin has already placed are left alone.
+	 *
+	 * @return void
+	 */
+	public static function upgrade_installed() {
+		$extras = self::extras();
+
+		foreach ( self::labs() as $l => $lab ) {
+			$row = null;
+
+			foreach ( Labs::all() as $candidate ) {
+				if ( $candidate['is_demo'] && $candidate['name'] === $lab[0] ) {
+					$row = $candidate;
+				}
+			}
+
+			if ( ! $row || null !== $row['latitude'] ) {
+				continue;
+			}
+
+			$extra = $extras[ $l ];
+
+			Labs::update(
+				$row['id'],
+				array(
+					'latitude'      => $extra['point'][0],
+					'longitude'     => $extra['point'][1],
+					'share_percent' => $extra['share'],
+					'slot_minutes'  => $extra['slot'],
+					'visit_hours'   => Lab_Hours::encode( $extra['visit'] ),
+					'home_hours'    => Lab_Hours::encode( $row['home_collection'] ? $extra['home'] : array() ),
+				)
+			);
+
+			$centres = Labs::centres_for_lab( $row['id'] );
+			$rows    = array();
+
+			foreach ( $centres as $i => $centre ) {
+				$point  = isset( $extra['centres'][ $i ] ) ? $extra['centres'][ $i ] : null;
+				$rows[] = array_merge(
+					$centre,
+					array(
+						'latitude'  => $point ? $point[0] : null,
+						'longitude' => $point ? $point[1] : null,
+					)
+				);
+			}
+
+			Labs::save_centres( $row['id'], $rows );
+		}
 	}
 
 	/**

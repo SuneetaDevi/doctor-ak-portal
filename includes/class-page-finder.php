@@ -56,6 +56,7 @@ class Page_Finder {
 		'clinics_directory',
 		'clinic_profile_view',
 		'lab_tests',
+		'lab_portal',
 	);
 
 	/**

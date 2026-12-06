@@ -630,7 +630,9 @@ $dak_more_label = $dak_more_active > 0 ? sprintf( __( 'More filters (%d)', 'doct
 							$dak_workflow      = '';
 							$dak_encounter_url = '';
 
-							if ( $row['is_overdue'] ) {
+							// A lapsed appointment that has been paid for can still be
+							// checked in (the patient is here and has paid).
+							if ( $row['is_overdue'] && ! \DoctorAKPortal\Includes\Appointments::can_check_in_overdue( $row ) ) {
 								$dak_workflow = 'reschedule';
 							} elseif ( in_array( $row['status'], array( 'confirmed', 'paid', 'rescheduled' ), true ) && ( $row['is_paid'] || (float) $row['charge'] <= 0 ) ) {
 								$dak_workflow = 'check_in';
@@ -665,6 +667,10 @@ $dak_more_label = $dak_more_active > 0 ? sprintf( __( 'More filters (%d)', 'doct
 										<span class="dak-cell-primary"><?php echo esc_html( $row['patient_name'] ); ?></span>
 									<?php endif; ?>
 										<span class="dak-cell-sub is-tabular"><?php echo esc_html( $dak_appt_id ); ?></span>
+										<?php $dak_booked_by = \DoctorAKPortal\Includes\Appointments::booked_by( (int) $row['id'] ); ?>
+										<?php if ( '' !== $dak_booked_by['label'] ) : ?>
+											<span class="dak-added-by is-<?php echo esc_attr( $dak_booked_by['role'] ); ?>"><?php echo esc_html( $dak_booked_by['label'] ); ?></span>
+										<?php endif; ?>
 										<?php if ( '' !== trim( (string) $row['patient_phone'] ) ) : ?>
 											<a class="dak-cell-sub dak-cell-phone is-tabular" href="tel:<?php echo esc_attr( preg_replace( '/[^\d+]/', '', $row['patient_phone'] ) ); ?>"><?php echo esc_html( $row['patient_phone'] ); ?></a>
 										<?php else : ?>

@@ -35,7 +35,7 @@ class Dashboard_Layout {
 	 *
 	 * @var array
 	 */
-	const DASHBOARD_SHORTCODES = array( 'admin_dashboard', 'doctor_dashboard', 'patient_dashboard' );
+	const DASHBOARD_SHORTCODES = array( 'admin_dashboard', 'doctor_dashboard', 'patient_dashboard', 'lab_portal' );
 
 	/**
 	 * Every public-facing (non-dashboard) shortcode this plugin owns a whole
@@ -165,6 +165,11 @@ class Dashboard_Layout {
 
 		if ( in_array( Roles::PATIENT_ROLE, (array) $user->roles, true ) ) {
 			return 'patient_dashboard';
+		}
+
+		// Partner labs' staff: their own portal.
+		if ( in_array( Roles::LAB_ROLE, (array) $user->roles, true ) ) {
+			return 'lab_portal';
 		}
 
 		return '';

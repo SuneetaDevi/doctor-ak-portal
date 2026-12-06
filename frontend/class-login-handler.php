@@ -197,6 +197,10 @@ class Login_Handler {
 			return Page_Finder::url_for_shortcode( 'patient_dashboard' );
 		}
 
+		if ( in_array( Roles::LAB_ROLE, (array) $user->roles, true ) ) {
+			return Page_Finder::url_for_shortcode( 'lab_portal' );
+		}
+
 		return '';
 	}
 

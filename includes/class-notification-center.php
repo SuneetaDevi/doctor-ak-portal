@@ -104,9 +104,11 @@ class Notification_Center {
 			$appointment_id
 		);
 
+		// Neutral wording: staff may have booked it for the patient (the list
+		// shows who added it — see for_user()'s added_by).
 		$admin_message = sprintf(
 			/* translators: 1: patient's display name, 2: doctor's display name. */
-			__( '%1$s booked an appointment with Dr. %2$s.', 'doctor-ak-portal' ),
+			__( 'New appointment: %1$s with Dr. %2$s.', 'doctor-ak-portal' ),
 			$appt['patient_name'],
 			$appt['doctor_name']
 		);
@@ -392,6 +394,11 @@ class Notification_Center {
 
 			foreach ( array_unique( array_merge( self::admin_user_ids(), self::receptionist_ids_for_clinic_location( 0 ) ) ) as $staff_id ) {
 				self::record( $staff_id, self::TYPE_LAB, $message, $order['appointment_id'] );
+			}
+
+			// The lab's own logins (their lab portal).
+			foreach ( Lab_Staff::active_ids_for_lab( (int) $order['lab_id'] ) as $lab_user_id ) {
+				self::record( $lab_user_id, self::TYPE_LAB, $message, 0 );
 			}
 		} elseif ( 'ready' === $event ) {
 			if ( $order['patient_id'] > 0 ) {
@@ -695,6 +702,19 @@ class Notification_Center {
 	 * @param int    $appointment_id Related appointment's post ID.
 	 * @return void
 	 */
+	public static function record_for( $recipient_id, $type, $message, $appointment_id ) {
+		self::record( $recipient_id, $type, $message, $appointment_id );
+	}
+
+	/**
+	 * Inserts one notification row (see record_for() for callers outside this class).
+	 *
+	 * @param int    $recipient_id   User who should see this.
+	 * @param string $type           One of the TYPE_* constants.
+	 * @param string $message        Notification text.
+	 * @param int    $appointment_id Related appointment's post ID.
+	 * @return void
+	 */
 	private static function record( $recipient_id, $type, $message, $appointment_id ) {
 		global $wpdb;
 
@@ -718,9 +738,11 @@ class Notification_Center {
 	 * @param int    $user_id     Recipient's user ID.
 	 * @param int    $limit       Max rows to return. Default 100.
 	 * @param string $date_filter Optional 'YYYY-MM-DD' — only notifications from that day.
-	 * @return array List of `array( 'id', 'type', 'message', 'is_read', 'date', 'date_raw', 'appointment_id' )`.
+	 * @param array  $filters     Optional { doctor_id: int, service: string (service name) } — only
+	 *                            notifications about appointments with that doctor / for that service.
+	 * @return array List of `array( 'id', 'type', 'message', 'is_read', 'date', 'date_raw', 'appointment_id', 'added_by' )`.
 	 */
-	public static function for_user( $user_id, $limit = 100, $date_filter = '' ) {
+	public static function for_user( $user_id, $limit = 100, $date_filter = '', array $filters = array() ) {
 		global $wpdb;
 
 		$table  = self::table_name();
@@ -730,6 +752,18 @@ class Notification_Center {
 		if ( '' !== $date_filter ) {
 			$where   .= ' AND DATE(created_at) = %s';
 			$params[] = $date_filter;
+		}
+
+		// Doctor: the appointment's doctor.
+		if ( ! empty( $filters['doctor_id'] ) ) {
+			$where   .= " AND appointment_id > 0 AND EXISTS ( SELECT 1 FROM {$wpdb->postmeta} dm WHERE dm.post_id = appointment_id AND dm.meta_key = 'doctor_ak_appointment_doctor_id' AND dm.meta_value = %s )";
+			$params[] = (string) (int) $filters['doctor_id'];
+		}
+
+		// Service: any of the appointment's services has this name.
+		if ( ! empty( $filters['service'] ) ) {
+			$where   .= " AND appointment_id > 0 AND EXISTS ( SELECT 1 FROM {$wpdb->postmeta} sm WHERE sm.post_id = appointment_id AND sm.meta_key = 'doctor_ak_appointment_service_name' AND sm.meta_value LIKE %s )";
+			$params[] = '%' . $wpdb->esc_like( (string) $filters['service'] ) . '%';
 		}
 
 		$params[] = $limit;
@@ -749,6 +783,7 @@ class Notification_Center {
 		return array_map(
 			function ( $row ) {
 				$timestamp = strtotime( $row['created_at'] );
+				$booked_by = self::TYPE_BOOKED === $row['type'] && (int) $row['appointment_id'] > 0 ? Appointments::booked_by( (int) $row['appointment_id'] ) : null;
 
 				return array(
 					'id'             => (int) $row['id'],
@@ -758,9 +793,96 @@ class Notification_Center {
 					'is_read'        => '1' === $row['is_read'],
 					'date'           => $timestamp ? date_i18n( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $timestamp ) : '',
 					'date_raw'       => $timestamp ? date_i18n( 'Y-m-d', $timestamp ) : '',
+					// New-appointment notifications: who added it (patient, admin, receptionist…).
+					'added_by'       => $booked_by ? $booked_by['label'] : '',
+					'added_by_role'  => $booked_by ? $booked_by['role'] : '',
 				);
 			},
 			$rows
+		);
+	}
+
+	/**
+	 * The doctors and services a user's notifications are about — the
+	 * choices for the Notifications tab's filters (only what actually
+	 * appears, newest 500 notifications).
+	 *
+	 * @param int $user_id Recipient's user ID.
+	 * @return array { doctors: id => name (sorted), services: string[] (sorted) }.
+	 */
+	public static function filter_options( $user_id ) {
+		global $wpdb;
+
+		$table = self::table_name();
+		$ids   = array_map(
+			'intval',
+			(array) $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT DISTINCT appointment_id FROM ( SELECT appointment_id FROM {$table} WHERE recipient_id = %d AND appointment_id > 0 ORDER BY id DESC LIMIT 500 ) recent", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $table is our own table_name().
+					(int) $user_id
+				)
+			)
+		);
+
+		$doctors  = array();
+		$services = array();
+
+		if ( $ids ) {
+			$rows = $wpdb->get_results( 'SELECT post_id, meta_key, meta_value FROM ' . $wpdb->postmeta . " WHERE meta_key IN ( 'doctor_ak_appointment_doctor_id', 'doctor_ak_appointment_service_name' ) AND post_id IN (" . implode( ',', $ids ) . ')', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- integer IDs.
+
+			foreach ( (array) $rows as $row ) {
+				if ( 'doctor_ak_appointment_doctor_id' === $row['meta_key'] ) {
+					$doctor_id = (int) $row['meta_value'];
+					$doctor    = $doctor_id > 0 && ! isset( $doctors[ $doctor_id ] ) ? get_userdata( $doctor_id ) : null;
+
+					if ( $doctor ) {
+						$doctors[ $doctor_id ] = trim( $doctor->first_name . ' ' . $doctor->last_name ) ?: $doctor->display_name;
+					}
+				} else {
+					// An appointment with several services stores them joined by commas.
+					foreach ( array_map( 'trim', explode( ',', (string) $row['meta_value'] ) ) as $name ) {
+						if ( '' !== $name ) {
+							$services[ mb_strtolower( $name ) ] = $name;
+						}
+					}
+				}
+			}
+		}
+
+		natcasesort( $doctors );
+		natcasesort( $services );
+
+		return array(
+			'doctors'  => $doctors,
+			'services' => array_values( $services ),
+		);
+	}
+
+	/**
+	 * Everything the shared Notifications tab template needs for a user,
+	 * with the date / doctor / service filters read from the request.
+	 *
+	 * @param int  $user_id            Recipient's user ID.
+	 * @param bool $show_doctor_filter Offer the doctor filter (not on a doctor's own dashboard).
+	 * @return array { notification_groups, selected_date, selected_doctor, selected_service, filter_doctors, filter_services }.
+	 */
+	public static function list_view_data( $user_id, $show_doctor_filter = true ) {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only filters.
+		$date    = isset( $_GET['date'] ) ? sanitize_text_field( wp_unslash( $_GET['date'] ) ) : '';
+		$doctor  = $show_doctor_filter && isset( $_GET['doctor'] ) ? absint( $_GET['doctor'] ) : 0;
+		$service = isset( $_GET['service'] ) ? sanitize_text_field( wp_unslash( $_GET['service'] ) ) : '';
+		// phpcs:enable
+
+		$date    = preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ? $date : '';
+		$options = self::filter_options( $user_id );
+
+		return array(
+			'notification_groups' => self::group_by_recency( self::for_user( $user_id, 100, $date, array( 'doctor_id' => $doctor, 'service' => mb_substr( $service, 0, 191 ) ) ) ),
+			'selected_date'       => $date,
+			'selected_doctor'     => $doctor,
+			'selected_service'    => $service,
+			'filter_doctors'      => $show_doctor_filter ? $options['doctors'] : array(),
+			'filter_services'     => $options['services'],
 		);
 	}
 

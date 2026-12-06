@@ -3821,3 +3821,47 @@ body.dak-app-page .wp-block-template-part {
 .dak-admin-dashboard a.dak-sidebar-brand:hover strong {
 	color: var( --dak-primary-dark ) !important;
 }
+
+/* Who added an appointment (notifications and appointment lists). */
+.dak-portal .dak-notification-added-by,
+.dak-portal .dak-added-by {
+	display: inline-flex !important;
+	align-self: flex-start !important;
+	width: fit-content !important;
+	margin-top: 4px !important;
+	padding: 1px 8px !important;
+	border-radius: 999px !important;
+	background: var( --dak-bg-subtle, #f1f5f4 ) !important;
+	color: var( --dak-muted, #64748b ) !important;
+	font-size: 12px !important;
+	font-weight: 600 !important;
+	line-height: 1.6 !important;
+	white-space: nowrap !important;
+}
+
+.dak-portal .dak-notification-added-by.is-admin,
+.dak-portal .dak-added-by.is-admin {
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+	color: var( --dak-primary, #10614a ) !important;
+}
+
+.dak-portal .dak-notification-added-by.is-receptionist,
+.dak-portal .dak-added-by.is-receptionist {
+	background: var( --dak-tint-amber, #fef3c7 ) !important;
+	color: var( --dak-tint-amber-text, #92400e ) !important;
+}
+
+/* Receptionist clinic assignment: Select all / Clear / Copy / Paste. */
+.dak-portal .dak-clinic-tools {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 6px !important;
+	margin-top: 8px !important;
+}
+
+.dak-portal .dak-clinic-tools-status {
+	font-size: 12.5px !important;
+	font-weight: 600 !important;
+	color: var( --dak-primary, #10614a ) !important;
+}

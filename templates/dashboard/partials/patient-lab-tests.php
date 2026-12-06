@@ -1,17 +1,16 @@
 <?php
 /**
  * Template: the patient's "Lab tests" tab — tests their doctors suggested,
- * booked in one step (cheapest lab, lab visit, first open day and time
- * already chosen), then tracked through to the results.
+ * booked in one step (cheapest lab nearby, lab visit, first free day and
+ * time slot already chosen), then tracked through to the results, and the
+ * lab rated once the sample has been collected.
  *
  * Driven by doctor-ak-patient-labs.js (data-* attributes below).
  *
  * @package DoctorAKPortal\Templates
  *
- * @var array  $orders        Patient_Lab_Handler::view_model() orders.
- * @var array  $days          Bookable days — { value, label, isToday }.
- * @var array  $windows       Time windows, slug => label.
- * @var int    $hour          Current hour (site time), for today's windows.
+ * @var array  $orders        Patient_Lab_Handler::view_model() orders (each quote has its
+ *                             lab's bookable days and slots per method).
  * @var string $saved_address Last home-collection address used.
  */
 
@@ -41,11 +40,9 @@ $dak_status_pill = array(
 	'cancelled' => 'dak-status-pill-is-neutral',
 );
 
-// Each window's closing hour, so today's past windows can't be picked.
-$dak_window_ends = array( 'morning' => 12, 'afternoon' => 16, 'evening' => 20 );
-$dak_phone       = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone'];
+$dak_phone = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone'];
 ?>
-<div class="dak-labs" data-lab-hour="<?php echo esc_attr( $hour ); ?>">
+<div class="dak-labs">
 	<?php if ( empty( $orders ) ) : ?>
 		<div class="dak-dashboard-card dak-labs-empty">
 			<span class="dak-labs-empty-icon" aria-hidden="true"><?php echo $dak_lab_icons['flask']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
@@ -145,6 +142,7 @@ $dak_phone       = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()[
 				<?php else : ?>
 					<form class="dak-lab-book" data-lab-book novalidate>
 						<input type="hidden" name="order_id" value="<?php echo esc_attr( $order['id'] ); ?>">
+						<script type="application/json" data-lab-slots><?php echo wp_json_encode( (object) array_combine( wp_list_pluck( $dak_covering, 'lab_id' ), wp_list_pluck( $dak_covering, 'methods' ) ), JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
 
 						<fieldset class="dak-lab-step">
 							<legend><span class="dak-lab-step-num">1</span><?php esc_html_e( 'Choose a lab', 'doctor-ak-portal' ); ?></legend>
@@ -162,8 +160,14 @@ $dak_phone       = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()[
 											<?php endif; ?>
 											<span class="dak-lab-choice-tags">
 												<?php if ( 0 === $dak_index && count( $dak_covering ) > 1 ) : ?>
-													<span class="dak-lab-tag is-best"><?php esc_html_e( 'Lowest price', 'doctor-ak-portal' ); ?></span>
-												<?php endif; ?>
+														<span class="dak-lab-tag is-best"><?php esc_html_e( 'Suggested', 'doctor-ak-portal' ); ?></span>
+													<?php endif; ?>
+													<?php if ( $quote['rating'] ) : ?>
+														<span class="dak-lab-tag"><?php echo esc_html( sprintf( /* translators: 1: rating, 2: number of reviews. */ __( '★ %1$s (%2$d)', 'doctor-ak-portal' ), number_format_i18n( $quote['rating']['average'], 1 ), $quote['rating']['count'] ) ); ?></span>
+													<?php endif; ?>
+													<?php if ( ! $quote['in_city'] ) : ?>
+														<span class="dak-lab-tag is-muted"><?php esc_html_e( 'Outside your city', 'doctor-ak-portal' ); ?></span>
+													<?php endif; ?>
 												<?php if ( $quote['home'] ) : ?>
 													<span class="dak-lab-tag">
 														<?php
@@ -219,20 +223,24 @@ $dak_phone       = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()[
 
 						<fieldset class="dak-lab-step">
 							<legend><span class="dak-lab-step-num">3</span><?php esc_html_e( 'When', 'doctor-ak-portal' ); ?></legend>
-							<div class="dak-lab-days" role="radiogroup" aria-label="<?php esc_attr_e( 'Day', 'doctor-ak-portal' ); ?>">
-								<?php foreach ( $days as $dak_day_index => $day ) : ?>
+							<?php
+							$dak_first_days  = isset( $dak_first['methods']['lab'] ) ? $dak_first['methods']['lab'] : array();
+							$dak_first_slots = $dak_first_days ? $dak_first_days[0]['slots'] : array();
+							?>
+							<p class="dak-lab-hint" data-lab-nodays<?php echo $dak_first_days ? ' hidden' : ''; ?>><?php esc_html_e( 'No free times in the next two weeks for this option.', 'doctor-ak-portal' ); ?></p>
+							<div class="dak-lab-days" role="radiogroup" aria-label="<?php esc_attr_e( 'Day', 'doctor-ak-portal' ); ?>" data-lab-days>
+								<?php foreach ( $dak_first_days as $dak_day_index => $day ) : ?>
 									<label class="dak-lab-day">
-										<input type="radio" name="date" value="<?php echo esc_attr( $day['value'] ); ?>" data-today="<?php echo $day['isToday'] ? '1' : '0'; ?>"<?php checked( 0, $dak_day_index ); ?>>
+										<input type="radio" name="date" value="<?php echo esc_attr( $day['value'] ); ?>"<?php checked( 0, $dak_day_index ); ?>>
 										<span><?php echo esc_html( $day['label'] ); ?></span>
 									</label>
 								<?php endforeach; ?>
 							</div>
-							<div class="dak-lab-pills dak-lab-windows" role="radiogroup" aria-label="<?php esc_attr_e( 'Time', 'doctor-ak-portal' ); ?>">
-								<?php $dak_window_index = 0; ?>
-								<?php foreach ( $windows as $dak_window => $dak_window_label ) : ?>
+							<div class="dak-lab-pills dak-lab-windows" role="radiogroup" aria-label="<?php esc_attr_e( 'Time', 'doctor-ak-portal' ); ?>" data-lab-slots-box>
+								<?php foreach ( $dak_first_slots as $dak_slot_index => $dak_slot ) : ?>
 									<label class="dak-lab-pill">
-										<input type="radio" name="time_window" value="<?php echo esc_attr( $dak_window ); ?>" data-ends="<?php echo esc_attr( $dak_window_ends[ $dak_window ] ); ?>"<?php checked( 0, $dak_window_index++ ); ?>>
-										<span><?php echo esc_html( $dak_window_label ); ?></span>
+										<input type="radio" name="slot" value="<?php echo esc_attr( $dak_slot['value'] ); ?>"<?php checked( 0, $dak_slot_index ); ?>>
+										<span><?php echo esc_html( $dak_slot['label'] ); ?></span>
 									</label>
 								<?php endforeach; ?>
 							</div>
@@ -302,9 +310,35 @@ $dak_phone       = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()[
 						<button type="button" class="dak-text-action dak-lab-cancel" data-lab-cancel="<?php echo esc_attr( $order['id'] ); ?>"><?php esc_html_e( 'Cancel booking', 'doctor-ak-portal' ); ?></button>
 					<?php endif; ?>
 				</div>
-			<?php else : ?>
-				<p class="dak-lab-hint"><?php esc_html_e( 'This order was cancelled.', 'doctor-ak-portal' ); ?></p>
+
+			<?php if ( $order['review'] ) : ?>
+				<p class="dak-lab-review-done">
+					<?php
+					/* translators: 1: stars, e.g. ★★★★☆, 2: lab name. */
+					echo esc_html( sprintf( __( 'You rated %2$s %1$s — thank you.', 'doctor-ak-portal' ), str_repeat( '★', $order['review']['rating'] ) . str_repeat( '☆', 5 - $order['review']['rating'] ), $order['lab_name'] ) );
+					?>
+				</p>
+			<?php elseif ( $order['can_review'] ) : ?>
+				<form class="dak-lab-review" data-lab-review novalidate>
+					<input type="hidden" name="order_id" value="<?php echo esc_attr( $order['id'] ); ?>">
+					<fieldset>
+						<legend><?php echo esc_html( sprintf( /* translators: %s: lab name. */ __( 'How was %s?', 'doctor-ak-portal' ), $order['lab_name'] ) ); ?></legend>
+						<div class="dak-lab-stars">
+							<?php for ( $dak_star = 5; $dak_star >= 1; $dak_star-- ) : ?>
+								<input type="radio" id="<?php echo esc_attr( $dak_order_id . '-star-' . $dak_star ); ?>" name="rating" value="<?php echo esc_attr( $dak_star ); ?>">
+								<label for="<?php echo esc_attr( $dak_order_id . '-star-' . $dak_star ); ?>" title="<?php echo esc_attr( sprintf( /* translators: %d: stars. */ _n( '%d star', '%d stars', $dak_star, 'doctor-ak-portal' ), $dak_star ) ); ?>"><span aria-hidden="true">★</span><span class="dak-visually-hidden"><?php echo esc_html( sprintf( /* translators: %d: stars. */ _n( '%d star', '%d stars', $dak_star, 'doctor-ak-portal' ), $dak_star ) ); ?></span></label>
+							<?php endfor; ?>
+						</div>
+					</fieldset>
+					<label class="dak-visually-hidden" for="<?php echo esc_attr( $dak_order_id ); ?>-review"><?php esc_html_e( 'Comment (optional)', 'doctor-ak-portal' ); ?></label>
+					<textarea id="<?php echo esc_attr( $dak_order_id ); ?>-review" name="comment" rows="2" maxlength="1000" placeholder="<?php esc_attr_e( 'Anything other patients should know? (optional — please don’t share medical details)', 'doctor-ak-portal' ); ?>"></textarea>
+					<div class="dak-alert dak-alert-error dak-hidden" data-lab-error role="alert"></div>
+					<button type="submit" class="dak-button dak-button-secondary dak-button-sm" data-lab-review-submit><?php esc_html_e( 'Send review', 'doctor-ak-portal' ); ?></button>
+				</form>
 			<?php endif; ?>
+		<?php else : ?>
+			<p class="dak-lab-hint"><?php esc_html_e( 'This order was cancelled.', 'doctor-ak-portal' ); ?></p>
+		<?php endif; ?>
 		</article>
 	<?php endforeach; ?>
 </div>

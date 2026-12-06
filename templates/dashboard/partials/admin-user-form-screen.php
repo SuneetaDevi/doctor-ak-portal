@@ -509,7 +509,16 @@ $dak_editing_video_clinic_for_js = $editing_video_clinic ? array(
 							</option>
 						<?php endforeach; ?>
 					</select>
-					<p class="dak-field-hint"><?php esc_html_e( 'Limits which clinics\' appointments/notifications this receptionist sees. Leave empty for front-desk access to every clinic.', 'doctor-ak-portal' ); ?></p>
+					<?php if ( ! empty( $clinic_locations ) ) : ?>
+						<div class="dak-clinic-tools" data-dak-clinic-tools="dak-admin-user-clinic-locations">
+							<button type="button" class="dak-button dak-button-secondary dak-button-sm" data-dak-clinic-tool="all"><?php esc_html_e( 'Select all', 'doctor-ak-portal' ); ?></button>
+							<button type="button" class="dak-button dak-button-secondary dak-button-sm" data-dak-clinic-tool="none"><?php esc_html_e( 'Clear', 'doctor-ak-portal' ); ?></button>
+							<button type="button" class="dak-button dak-button-secondary dak-button-sm" data-dak-clinic-tool="copy"><?php esc_html_e( 'Copy clinics', 'doctor-ak-portal' ); ?></button>
+							<button type="button" class="dak-button dak-button-secondary dak-button-sm" data-dak-clinic-tool="paste"><?php esc_html_e( 'Paste clinics', 'doctor-ak-portal' ); ?></button>
+							<span class="dak-clinic-tools-status" data-dak-clinic-tools-status role="status" aria-live="polite"></span>
+						</div>
+					<?php endif; ?>
+					<p class="dak-field-hint"><?php esc_html_e( 'Limits which clinics\' appointments/notifications this receptionist sees. Leave empty for front-desk access to every clinic. "Copy clinics" remembers this selection in this browser so you can "Paste clinics" into another account.', 'doctor-ak-portal' ); ?></p>
 					<span class="dak-field-error" data-field="clinic_location_ids"></span>
 					<?php if ( empty( $clinic_locations ) ) : ?>
 						<p class="dak-field-hint"><?php esc_html_e( 'No clinics added yet — add one first from the admin "Clinic" section.', 'doctor-ak-portal' ); ?></p>

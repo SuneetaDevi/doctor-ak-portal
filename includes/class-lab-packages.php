@@ -146,6 +146,20 @@ class Lab_Packages {
 	}
 
 	/**
+	 * Deletes a package and its test list (bookings keep the package's name
+	 * and price they were made with).
+	 *
+	 * @param int $id Package ID.
+	 * @return void
+	 */
+	public static function delete( $id ) {
+		global $wpdb;
+
+		$wpdb->delete( self::items_table_name(), array( 'package_id' => (int) $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->delete( self::table_name(), array( 'id' => (int) $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	}
+
+	/**
 	 * One package with its test IDs.
 	 *
 	 * @param int $id Package ID.

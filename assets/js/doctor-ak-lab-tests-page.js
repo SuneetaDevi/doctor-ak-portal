@@ -1,26 +1,247 @@
 /**
- * Doctor AK Portal — the public "Book a lab test" page
- * (templates/directory/lab-tests-page.php).
+ * Doctor AK Portal — the lab-test booking pages: the "Book a lab test"
+ * landing page (templates/directory/lab-tests-page.php), the lab
+ * comparison (lab-compare.php) and checkout (lab-checkout.php).
  *
- * Picking: one tap on Add (or a Popular chip) puts a test in the lab-test
- * cart (doctor-ak-lab-cart.js, window.DakLabCart); the search box filters
- * the list by name, other names and sample. Tests arriving as ?tests=1,2
- * (a doctor's suggestion) go into the cart too.
+ * Location (all pages): the patient's city and area live in the
+ * `dak_lab_loc` cookie as "city~area" (the server reads it on the compare
+ * page). If they share their device location, the coordinates stay in this
+ * tab (sessionStorage) and are only used to work out distances here.
  *
- * Cart: the labs offering everything in it are compared by price (the
- * cheapest chosen, or the one picked; a package's lab is the only choice),
- * labs missing some are shown greyed with what's missing. Checkout
- * (/lab-tests/checkout/) takes it from there — day, time, lab visit or home
- * collection — and prices it again on the server.
+ * Landing: step 1 asks where the patient is; step 2 shows the tests
+ * available in that city (prices "from" the city's labs) to add to the
+ * cart (doctor-ak-lab-cart.js, window.DakLabCart); step 3 is the cart, with
+ * how many labs nearby can do all of it, and on to the comparison. Tests
+ * arriving as ?tests=1,2 (a doctor's suggestion) go into the cart too.
+ *
+ * Compare: sorts the labs by price, distance or rating, and replaces the
+ * distances with ones from the device location when shared.
+ *
+ * Checkout: switching between lab visit and home collection shows that
+ * method's days and time slots, the address box and the fee. The server
+ * checks everything again.
  */
 ( function () {
 	'use strict';
 
 	var settings = window.dakLabsPage || {};
 	var labels = settings.labels || {};
+	var POS_KEY = 'dakLabPos';
 
-	// Lab and category pages: the search box and category chips filter the
-	// test list ([data-dak-filter-scope] holds both and the list).
+	function fill( template, a, b ) {
+		return String( template || '' ).replace( '%1$s', a ).replace( '%2$s', b ).replace( '%d', a ).replace( '%s', a );
+	}
+
+	function money( amount ) {
+		return 'Rs. ' + Math.round( amount ).toLocaleString( 'en-US' );
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Location
+	 * ------------------------------------------------------------------- */
+
+	var Loc = {
+		cookie: settings.locCookie || 'dak_lab_loc',
+
+		get: function () {
+			var match = new RegExp( '(?:^|; )' + this.cookie + '=([^;]*)' ).exec( document.cookie );
+			var value = match ? decodeURIComponent( match[1] ) : '';
+			var parts = /^([a-z0-9-]+)(?:~([a-z0-9-]*))?$/.exec( value );
+
+			return parts ? { city: parts[1], area: parts[2] || '' } : null;
+		},
+
+		set: function ( city, area ) {
+			document.cookie = this.cookie + '=' + encodeURIComponent( city + '~' + ( area || '' ) ) + '; path=/; max-age=' + ( 30 * 86400 ) + '; SameSite=Lax' + ( settings.secure ? '; Secure' : '' );
+			document.dispatchEvent( new CustomEvent( 'dak-lab-loc-change' ) );
+		},
+
+		// The device location, kept in this tab only.
+		pos: function () {
+			try {
+				var raw = window.sessionStorage.getItem( POS_KEY );
+				var pos = raw ? JSON.parse( raw ) : null;
+
+				return pos && 'number' === typeof pos.lat && 'number' === typeof pos.lng ? pos : null;
+			} catch ( e ) {
+				return null;
+			}
+		},
+
+		setPos: function ( lat, lng ) {
+			try {
+				window.sessionStorage.setItem( POS_KEY, JSON.stringify( { lat: lat, lng: lng } ) );
+			} catch ( e ) {
+				// Private mode: distances just won't survive a reload.
+			}
+		},
+
+		km: function ( lat1, lng1, lat2, lng2 ) {
+			var rad = Math.PI / 180;
+			var dLat = ( lat2 - lat1 ) * rad;
+			var dLng = ( lng2 - lng1 ) * rad;
+			var a = Math.pow( Math.sin( dLat / 2 ), 2 ) + Math.cos( lat1 * rad ) * Math.cos( lat2 * rad ) * Math.pow( Math.sin( dLng / 2 ), 2 );
+
+			return 6371 * 2 * Math.atan2( Math.sqrt( a ), Math.sqrt( 1 - a ) );
+		},
+
+		// The area (with a known point) nearest to a position.
+		nearestArea: function ( cities, lat, lng ) {
+			var best = null;
+
+			cities.forEach( function ( city ) {
+				city.areas.forEach( function ( area ) {
+					if ( null === area.lat || undefined === area.lat ) {
+						return;
+					}
+
+					var d = Loc.km( lat, lng, area.lat, area.lng );
+
+					if ( ! best || d < best.km ) {
+						best = { city: city, area: area, km: d };
+					}
+				} );
+			} );
+
+			return best;
+		},
+
+		// The "Where are you?" form: areas follow the city; the device
+		// location picks the nearest area; submit saves (no page load).
+		bindForm: function ( form, cities, done ) {
+			var citySelect = form.querySelector( '[data-dak-loc-city]' );
+			var areaSelect = form.querySelector( '[data-dak-loc-area]' );
+			var gps = form.querySelector( '[data-dak-loc-gps]' );
+			var status = form.querySelector( '[data-dak-loc-status]' );
+			var byKey = {};
+
+			cities.forEach( function ( city ) {
+				byKey[ city.key ] = city;
+			} );
+
+			function filterAreas() {
+				var city = citySelect.value;
+
+				Array.prototype.forEach.call( areaSelect.querySelectorAll( 'option[data-city], optgroup[data-city]' ), function ( el ) {
+					var on = el.getAttribute( 'data-city' ) === city;
+
+					el.hidden = ! on;
+					el.disabled = ! on;
+				} );
+
+				var chosen = areaSelect.options[ areaSelect.selectedIndex ];
+
+				if ( chosen && chosen.disabled ) {
+					areaSelect.value = '';
+				}
+			}
+
+			function say( text ) {
+				if ( status ) {
+					status.textContent = text || '';
+				}
+			}
+
+			citySelect.addEventListener( 'change', filterAreas );
+			filterAreas();
+
+			if ( gps && navigator.geolocation ) {
+				gps.hidden = false;
+				gps.addEventListener( 'click', function () {
+					say( labels.locating );
+					gps.disabled = true;
+
+					navigator.geolocation.getCurrentPosition(
+						function ( position ) {
+							var lat = position.coords.latitude;
+							var lng = position.coords.longitude;
+							var near = Loc.nearestArea( cities, lat, lng );
+
+							gps.disabled = false;
+							Loc.setPos( lat, lng );
+
+							// More than ~60 km from any area we know: probably another city.
+							if ( ! near || near.km > 60 ) {
+								say( labels.locateFar );
+								return;
+							}
+
+							citySelect.value = near.city.key;
+							filterAreas();
+							areaSelect.value = near.area.key;
+							say( fill( labels.located, near.area.name + ', ' + near.city.name ) );
+						},
+						function () {
+							gps.disabled = false;
+							say( labels.locateFailed );
+						},
+						{ enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+					);
+				} );
+			}
+
+			form.addEventListener( 'submit', function ( event ) {
+				event.preventDefault();
+
+				if ( ! citySelect.value || ! byKey[ citySelect.value ] ) {
+					say( labels.cityPick );
+					citySelect.focus();
+					return;
+				}
+
+				say( '' );
+				Loc.set( citySelect.value, areaSelect.value );
+				done( Loc.get() );
+			} );
+
+			return {
+				show: function ( location ) {
+					if ( location && byKey[ location.city ] ) {
+						citySelect.value = location.city;
+						filterAreas();
+						areaSelect.value = location.area || '';
+					}
+				},
+			};
+		},
+
+		// The cities and areas the form carries (with area points).
+		formCities: function ( form ) {
+			var el = form.querySelector( '[data-dak-loc-cities]' );
+
+			try {
+				return el ? JSON.parse( el.textContent ) : [];
+			} catch ( e ) {
+				return [];
+			}
+		},
+
+		label: function ( cities, location ) {
+			var city = null;
+			var area = null;
+
+			cities.forEach( function ( c ) {
+				if ( c.key === location.city ) {
+					city = c;
+					c.areas.forEach( function ( a ) {
+						if ( a.key === location.area ) {
+							area = a;
+						}
+					} );
+				}
+			} );
+
+			return city ? ( area ? area.name + ', ' : '' ) + city.name : '';
+		},
+	};
+
+	window.DakLabLoc = Loc;
+
+	/* ---------------------------------------------------------------------
+	 * Lab and category pages: the search box and category chips filter the
+	 * test list ([data-dak-filter-scope] holds both and the list).
+	 * ------------------------------------------------------------------- */
+
 	document.addEventListener( 'DOMContentLoaded', function () {
 		document.querySelectorAll( '[data-dak-filter-scope]' ).forEach( function ( scope ) {
 			var input = scope.querySelector( '[data-dak-filter]' );
@@ -62,8 +283,10 @@
 		} );
 	} );
 
-	// The landing page: picking tests fills the cart; step 2 compares the
-	// labs for the whole cart and goes on to checkout.
+	/* ---------------------------------------------------------------------
+	 * Landing page: location → tests in that city → cart → compare.
+	 * ------------------------------------------------------------------- */
+
 	document.addEventListener( 'DOMContentLoaded', function () {
 		var root = document.querySelector( '[data-dak-labs-page]' );
 		var dataEl = document.getElementById( 'dak-labs-data' );
@@ -82,11 +305,16 @@
 		}
 
 		var tests = {};
-		var labs = data.labs;
+		var labs = {};
 		var packages = {};
+		var cities = data.cities || [];
 
 		data.tests.forEach( function ( test ) {
 			tests[ test.id ] = test;
+		} );
+
+		data.labs.forEach( function ( lab ) {
+			labs[ lab.id ] = lab;
 		} );
 
 		( data.packages || [] ).forEach( function ( pack ) {
@@ -127,8 +355,14 @@
 			}
 		}
 
+		var locBox = root.querySelector( '[data-dak-loc]' );
+		var locAsk = root.querySelector( '[data-dak-loc-ask]' );
+		var locSummary = root.querySelector( '[data-dak-loc-summary]' );
+		var locLabel = root.querySelector( '[data-dak-loc-label]' );
+		var afterLoc = root.querySelectorAll( '[data-dak-labs-after-loc], [data-dak-labs-packages], [data-dak-labs-partners]' );
+		var pickHeading = root.querySelector( '[data-dak-labs-pick-heading]' );
+		var noCity = root.querySelector( '[data-dak-labs-nocity]' );
 		var book = root.querySelector( '[data-dak-labs-book]' );
-		var form = root.querySelector( '[data-dak-labs-form]' );
 		var choices = root.querySelector( '[data-dak-labs-choices]' );
 		var pickedList = root.querySelector( '[data-dak-labs-picked]' );
 		var packageNote = root.querySelector( '[data-dak-labs-package-note]' );
@@ -136,13 +370,40 @@
 		var cartText = root.querySelector( '[data-dak-labs-cart-text]' );
 		var total = root.querySelector( '[data-dak-labs-total]' );
 		var checkout = root.querySelector( '[data-dak-labs-checkout]' );
+		var location = Loc.get();
+		var cityLabs = [];
 
-		function money( amount ) {
-			return 'Rs. ' + Math.round( amount ).toLocaleString( 'en-US' );
+		function validLocation( loc ) {
+			return loc && cities.some( function ( city ) {
+				return city.key === loc.city;
+			} ) ? loc : null;
 		}
 
-		function fill( template, value ) {
-			return String( template || '' ).replace( '%d', value ).replace( '%s', value );
+		location = validLocation( location );
+
+		function cityName( key ) {
+			var name = '';
+
+			cities.forEach( function ( city ) {
+				if ( city.key === key ) {
+					name = city.name;
+				}
+			} );
+
+			return name;
+		}
+
+		// A test's prices at this city's labs, lab_id => price.
+		function cityPrices( test ) {
+			var out = {};
+
+			Object.keys( test.prices ).forEach( function ( labId ) {
+				if ( -1 !== cityLabs.indexOf( parseInt( labId, 10 ) ) ) {
+					out[ labId ] = test.prices[ labId ];
+				}
+			} );
+
+			return out;
 		}
 
 		function currentPackage() {
@@ -160,148 +421,167 @@
 			} );
 		}
 
-		function labById( id ) {
-			for ( var i = 0; i < labs.length; i++ ) {
-				if ( labs[ i ].id === id ) {
-					return labs[ i ];
-				}
-			}
+		/* Location step ------------------------------------------------ */
 
-			return null;
+		var form = locBox ? locBox.querySelector( '[data-dak-loc-form]' ) : null;
+		var formApi = form ? Loc.bindForm( form, cities, function ( loc ) {
+			location = validLocation( loc );
+			applyLocation();
+			sync();
+
+			var picker = document.getElementById( 'dak-labs-picker' );
+
+			if ( picker ) {
+				picker.scrollIntoView( { behavior: 'smooth', block: 'start' } );
+			}
+		} ) : null;
+
+		function setVisible( el, on ) {
+			if ( el ) {
+				el.hidden = ! on;
+			}
 		}
 
-		// The labs for the cart: full coverage first, cheapest first. A
-		// package's lab is the only choice.
+		// Filters the page to the chosen city.
+		function applyLocation() {
+			var asking = ! location || '#dak-labs-location' === window.location.hash && ! locBox.getAttribute( 'data-shown' );
+
+			setVisible( locAsk, asking );
+			setVisible( locSummary, ! asking && !! location );
+			Array.prototype.forEach.call( afterLoc, function ( el ) {
+				setVisible( el, !! location );
+			} );
+
+			if ( ! location ) {
+				return;
+			}
+
+			locBox.setAttribute( 'data-shown', '1' );
+
+			if ( formApi ) {
+				formApi.show( location );
+			}
+
+			if ( locLabel ) {
+				locLabel.textContent = Loc.label( cities, location );
+			}
+
+			cityLabs = Object.keys( labs ).map( Number ).filter( function ( id ) {
+				return labs[ id ].city === location.city;
+			} );
+
+			if ( pickHeading ) {
+				pickHeading.textContent = fill( labels.testsIn, cityName( location.city ) );
+			}
+
+			var shown = 0;
+
+			// Test rows: hide what this city doesn't offer; "from" its own prices.
+			Array.prototype.forEach.call( root.querySelectorAll( '[data-dak-labs-test]' ), function ( row ) {
+				var test = tests[ row.getAttribute( 'data-dak-labs-test' ) ];
+				var prices = test ? cityPrices( test ) : {};
+				var values = Object.keys( prices ).map( function ( k ) {
+					return prices[ k ];
+				} );
+				var off = ! values.length;
+
+				row.setAttribute( 'data-city-off', off ? '1' : '' );
+				row.hidden = off || '1' === row.getAttribute( 'data-search-off' );
+
+				if ( ! off ) {
+					shown++;
+
+					var price = row.querySelector( '.dak-labs-test-price' );
+					var count = row.querySelector( '.dak-labs-test-labs' );
+
+					if ( price ) {
+						price.textContent = fill( labels.from, money( Math.min.apply( null, values ) ) );
+					}
+
+					if ( count ) {
+						count.textContent = 1 === values.length ? ( labels.oneLab || '1 lab' ) : fill( labels.nLabs || '%d labs', values.length );
+					}
+				}
+			} );
+
+			Array.prototype.forEach.call( root.querySelectorAll( '.dak-labs-popular [data-dak-labs-toggle]' ), function ( chip ) {
+				var test = tests[ chip.getAttribute( 'data-dak-labs-toggle' ) ];
+
+				chip.hidden = ! test || ! Object.keys( cityPrices( test ) ).length;
+			} );
+
+			setVisible( noCity, 0 === shown );
+
+			// Packages and partner labs: this city's, six at most.
+			[ [ '[data-dak-pack-lab]', 'data-dak-pack-lab', '[data-dak-labs-packages]' ], [ '.dak-labs-labcard[data-city]', null, '[data-dak-labs-partners]' ] ].forEach( function ( spec ) {
+				var visible = 0;
+
+				Array.prototype.forEach.call( root.querySelectorAll( spec[0] ), function ( item ) {
+					var on = spec[1] ? -1 !== cityLabs.indexOf( parseInt( item.getAttribute( spec[1] ), 10 ) ) : item.getAttribute( 'data-city' ) === location.city;
+
+					on = on && visible < 6;
+					item.hidden = ! on;
+					visible += on ? 1 : 0;
+				} );
+
+				setVisible( root.querySelector( spec[2] ), visible > 0 );
+			} );
+
+			var partnersTitle = root.querySelector( '[data-dak-labs-partners-title]' );
+
+			if ( partnersTitle && partnersTitle.getAttribute( 'data-in' ) ) {
+				partnersTitle.textContent = fill( partnersTitle.getAttribute( 'data-in' ), cityName( location.city ) );
+			}
+		}
+
+		var change = root.querySelector( '[data-dak-loc-change]' );
+
+		if ( change ) {
+			change.addEventListener( 'click', function () {
+				setVisible( locAsk, true );
+				setVisible( locSummary, false );
+
+				var first = locAsk.querySelector( 'select' );
+
+				if ( first ) {
+					first.focus();
+				}
+			} );
+		}
+
+		/* Cart step ------------------------------------------------------ */
+
+		// Labs in the city (or the package's lab) that can do the whole cart.
 		function quotes() {
 			var pack = currentPackage();
 			var list = picked();
+			var pool = pack ? [ pack.lab ] : cityLabs;
 
-			return labs.filter( function ( lab ) {
-				return ! pack || lab.id === pack.lab;
-			} ).map( function ( lab ) {
+			return pool.filter( function ( id ) {
+				return labs[ id ];
+			} ).map( function ( id ) {
 				var subtotal = pack ? pack.price : 0;
-				var missing = [];
+				var covers = true;
 
-				list.forEach( function ( id ) {
-					var price = tests[ id ].prices[ lab.id ];
+				list.forEach( function ( testId ) {
+					var price = tests[ testId ].prices[ id ];
 
 					if ( undefined === price ) {
-						missing.push( tests[ id ].name );
+						covers = false;
 					} else {
 						subtotal += price;
 					}
 				} );
 
-				return { lab: lab, subtotal: subtotal, missing: missing, offers: list.length - missing.length };
+				return { lab: labs[ id ], subtotal: subtotal, covers: covers };
 			} ).filter( function ( quote ) {
-				return pack || quote.offers > 0;
+				return quote.covers && ( pack || list.length );
 			} ).sort( function ( a, b ) {
-				if ( ! a.missing.length !== ! b.missing.length ) {
-					return a.missing.length ? 1 : -1;
-				}
-
 				return a.subtotal - b.subtotal;
 			} );
 		}
 
-		function addTag( container, text, extra ) {
-			var tag = document.createElement( 'span' );
-			tag.className = 'dak-labs-tag' + ( extra ? ' ' + extra : '' );
-			tag.textContent = text;
-			container.appendChild( tag );
-		}
-
-		// Lab choices and the subtotal. Returns the chosen quote, null when
-		// no lab covers the cart, or false when it moved the cart to another
-		// lab (the change event renders again).
-		function renderChoices() {
-			var list = quotes();
-			var pack = currentPackage();
-			var cart = cartApi.get();
-			var covering = list.filter( function ( quote ) {
-				return ! quote.missing.length;
-			} );
-			var chosen = null;
-
-			covering.forEach( function ( quote ) {
-				if ( quote.lab.id === cart.lab ) {
-					chosen = quote;
-				}
-			} );
-
-			if ( ! chosen && covering.length ) {
-				chosen = covering[0];
-			}
-
-			// Keep the cart's lab in step with what's shown (quietly — no prompt).
-			if ( chosen && chosen.lab.id !== cart.lab ) {
-				cartApi.setLab( chosen.lab.id );
-				return false;
-			}
-
-			choices.innerHTML = '';
-
-			if ( packageNote ) {
-				var packLab = pack ? labById( pack.lab ) : null;
-
-				packageNote.hidden = ! packLab;
-				packageNote.textContent = packLab ? fill( labels.packageLab, packLab.name ) : '';
-			}
-
-			if ( ! covering.length ) {
-				var none = document.createElement( 'p' );
-				none.className = 'dak-labs-nolab';
-				none.textContent = labels.noLab;
-				choices.appendChild( none );
-			}
-
-			list.forEach( function ( quote, index ) {
-				var lab = quote.lab;
-				var full = ! quote.missing.length;
-				var item = document.createElement( full ? 'label' : 'div' );
-				item.className = 'dak-labs-choice' + ( full ? '' : ' is-unavailable' );
-
-				var body = '<span class="dak-labs-choice-body"><span class="dak-labs-choice-top"><strong></strong>' + ( full ? '<span class="dak-labs-choice-price"></span>' : '' ) + '</span><span class="dak-labs-choice-place"></span><span class="dak-labs-choice-tags"></span></span>';
-
-				if ( full ) {
-					item.innerHTML = '<input type="radio" name="lab_id">' + body;
-
-					var radio = item.querySelector( 'input' );
-					radio.value = lab.id;
-					radio.checked = chosen && lab.id === chosen.lab.id;
-					item.querySelector( '.dak-labs-choice-price' ).textContent = money( quote.subtotal );
-				} else {
-					item.innerHTML = body;
-				}
-
-				item.querySelector( 'strong' ).textContent = lab.name;
-				item.querySelector( '.dak-labs-choice-place' ).textContent = full ? lab.place : fill( labels.missing, quote.missing.join( ', ' ) );
-
-				var tags = item.querySelector( '.dak-labs-choice-tags' );
-
-				if ( full ) {
-					if ( 0 === index && covering.length > 1 ) {
-						addTag( tags, labels.lowest, 'is-best' );
-					}
-
-					var home = lab.home && ( ! pack || pack.home );
-					addTag( tags, home ? ( lab.homeFee > 0 ? fill( labels.homeFee, money( lab.homeFee ) ) : labels.homeFree ) : labels.labOnly, home ? '' : 'is-muted' );
-				}
-
-				choices.appendChild( item );
-			} );
-
-			total.textContent = money( chosen ? chosen.subtotal : 0 );
-
-			if ( checkout ) {
-				checkout.classList.toggle( 'is-disabled', ! chosen );
-				checkout.setAttribute( 'aria-disabled', chosen ? 'false' : 'true' );
-			}
-
-			return chosen;
-		}
-
-		function addPickedRow( name, attrs, meta ) {
+		function addPickedRow( name, attrs, meta, warn ) {
 			var li = document.createElement( 'li' );
 			li.innerHTML = '<span></span><button type="button" class="dak-labs-remove">×</button>';
 			li.querySelector( 'span' ).textContent = name;
@@ -309,6 +589,7 @@
 			if ( meta ) {
 				var em = document.createElement( 'em' );
 				em.textContent = ' · ' + meta;
+				em.className = warn ? 'dak-labs-warn' : '';
 				li.querySelector( 'span' ).appendChild( em );
 			}
 
@@ -343,36 +624,65 @@
 				row.classList.toggle( 'is-picked', -1 !== list.indexOf( parseInt( row.getAttribute( 'data-dak-labs-test' ), 10 ) ) );
 			} );
 
-			book.hidden = ! items;
-			cartBar.hidden = ! items;
-
+			book.hidden = ! items || ! location;
+			cartBar.hidden = ! items || ! location;
 			pickedList.innerHTML = '';
+
+			if ( ! items || ! location ) {
+				return;
+			}
+
+			var notHere = [];
 
 			if ( pack ) {
 				addPickedRow( pack.name, { 'data-dak-labs-remove-package': '1' }, labels.package );
 			}
 
 			list.forEach( function ( id ) {
-				addPickedRow( tests[ id ].name, { 'data-dak-labs-toggle': id } );
+				var here = !! Object.keys( cityPrices( tests[ id ] ) ).length;
+
+				if ( ! here && ! pack ) {
+					notHere.push( tests[ id ].name );
+				}
+
+				addPickedRow( tests[ id ].name, { 'data-dak-labs-toggle': id }, here || pack ? '' : ( labels.notAvailable || 'Not available here' ), ! here );
 			} );
 
-			if ( ! items ) {
-				return;
+			if ( packageNote ) {
+				var packLab = pack ? labs[ pack.lab ] : null;
+
+				packageNote.hidden = ! packLab;
+				packageNote.textContent = packLab ? fill( labels.packageLab, packLab.name ) : '';
 			}
 
-			var chosen = renderChoices();
+			var found = quotes();
+			var from = found.length ? found[0].subtotal : 0;
 
-			if ( false === chosen ) {
-				return;
+			// Nobody does it all: "from" the cheapest of each test here.
+			if ( ! found.length ) {
+				from = pack ? pack.price : 0;
+
+				list.forEach( function ( id ) {
+					var prices = cityPrices( tests[ id ] );
+					var values = Object.keys( prices ).map( function ( k ) {
+						return prices[ k ];
+					} );
+
+					from += values.length ? Math.min.apply( null, values ) : 0;
+				} );
 			}
 
-			var from = pack ? pack.price : 0;
+			choices.textContent = found.length ? ( 1 === found.length ? labels.labCan : fill( labels.labsCan, found.length ) ) : ( notHere.length ? fill( labels.notHere, notHere.join( ', ' ) ) : labels.noLab );
+			choices.classList.toggle( 'is-problem', ! found.length );
+			total.textContent = money( from );
 
-			list.forEach( function ( id ) {
-				from += tests[ id ].from;
-			} );
+			if ( checkout ) {
+				checkout.classList.toggle( 'is-disabled', ! found.length );
+				checkout.setAttribute( 'aria-disabled', found.length ? 'false' : 'true' );
+				checkout.textContent = found.length > 1 ? fill( labels.compareN, found.length ) : ( labels.compareOne || checkout.textContent );
+			}
 
-			cartText.textContent = ( 1 === items ? labels.item : fill( labels.items, items ) ) + ' · ' + ( chosen ? money( chosen.subtotal ) : fill( labels.from, money( from ) ) );
+			cartText.textContent = ( 1 === items ? labels.item : fill( labels.items, items ) ) + ' · ' + fill( labels.from, money( from ) );
 		}
 
 		root.addEventListener( 'click', function ( event ) {
@@ -402,15 +712,9 @@
 			}
 		} );
 
-		form.addEventListener( 'change', function ( event ) {
-			if ( 'lab_id' === event.target.name ) {
-				cartApi.setLab( event.target.value );
-			}
-		} );
-
 		document.addEventListener( 'dak-lab-cart-change', sync );
 
-		// Search.
+		// Search (within the city's tests).
 		var search = root.querySelector( '[data-dak-labs-search]' );
 		var noMatch = root.querySelector( '[data-dak-labs-nomatch]' );
 
@@ -425,14 +729,16 @@
 						return -1 !== text.indexOf( word );
 					} );
 
-					row.hidden = ! match;
-					shown += match ? 1 : 0;
+					row.setAttribute( 'data-search-off', match ? '' : '1' );
+					row.hidden = ! match || '1' === row.getAttribute( 'data-city-off' );
+					shown += row.hidden ? 0 : 1;
 				} );
 
 				noMatch.hidden = shown > 0;
 			} );
 		}
 
+		applyLocation();
 		sync();
 
 		// Arrived from a Book link: the cart step only shows now, so scroll to it.
@@ -443,10 +749,176 @@
 		}
 	} );
 
-	// Checkout (/lab-tests/checkout/): switching labs, days and collection
-	// updates what's offered and the total in place; removing an item
-	// updates the cart and reloads (the server prices it again). The server
-	// checks everything again on submit.
+	/* ---------------------------------------------------------------------
+	 * Compare page: sort; distances from the device location.
+	 * ------------------------------------------------------------------- */
+
+	document.addEventListener( 'DOMContentLoaded', function () {
+		var root = document.querySelector( '[data-dak-compare]' );
+
+		if ( ! root ) {
+			return;
+		}
+
+		// No location yet: the form saves it and the page reloads with labs.
+		var form = root.querySelector( '[data-dak-loc-form]' );
+
+		if ( form ) {
+			Loc.bindForm( form, Loc.formCities( form ), function () {
+				window.location.href = settings.compareUrl || window.location.pathname;
+			} );
+		}
+
+		var dataEl = document.getElementById( 'dak-compare-data' );
+		var list = root.querySelector( '[data-dak-cmp-list]' );
+
+		if ( ! dataEl || ! list ) {
+			return;
+		}
+
+		var data;
+
+		try {
+			data = JSON.parse( dataEl.textContent );
+		} catch ( e ) {
+			return;
+		}
+
+		var cards = Array.prototype.slice.call( list.querySelectorAll( '[data-dak-cmp-lab]' ) );
+		var sortBox = root.querySelector( '[data-dak-cmp-sort]' );
+		var gps = root.querySelector( '[data-dak-cmp-gps]' );
+		var status = root.querySelector( '[data-dak-cmp-status]' );
+		var points = {};
+
+		data.labs.forEach( function ( lab ) {
+			points[ lab.id ] = lab.points;
+		} );
+
+		function num( card, attr, missing ) {
+			var value = card.getAttribute( attr );
+
+			return '' === value || null === value ? missing : parseFloat( value );
+		}
+
+		function sortBy( key ) {
+			cards.sort( function ( a, b ) {
+				if ( 'distance' === key ) {
+					return num( a, 'data-distance', Infinity ) - num( b, 'data-distance', Infinity ) || num( a, 'data-price', 0 ) - num( b, 'data-price', 0 );
+				}
+
+				if ( 'rating' === key ) {
+					return num( b, 'data-rating', -1 ) - num( a, 'data-rating', -1 ) || num( b, 'data-reviews', 0 ) - num( a, 'data-reviews', 0 ) || num( a, 'data-price', 0 ) - num( b, 'data-price', 0 );
+				}
+
+				return num( a, 'data-price', 0 ) - num( b, 'data-price', 0 );
+			} );
+
+			cards.forEach( function ( card ) {
+				list.appendChild( card );
+			} );
+		}
+
+		// The "Nearest" badge follows the distances.
+		function badgeNearest() {
+			var best = null;
+
+			cards.forEach( function ( card ) {
+				var badge = card.querySelector( '[data-dak-cmp-badge="nearest"]' );
+
+				if ( badge ) {
+					badge.parentNode.removeChild( badge );
+				}
+
+				if ( num( card, 'data-distance', Infinity ) < ( best ? num( best, 'data-distance', Infinity ) : Infinity ) ) {
+					best = card;
+				}
+			} );
+
+			if ( best && cards.length > 1 ) {
+				var tag = document.createElement( 'span' );
+				tag.className = 'dak-labs-tag is-best';
+				tag.setAttribute( 'data-dak-cmp-badge', 'nearest' );
+				tag.textContent = sortBox ? sortBox.querySelector( 'input[value="distance"] + span' ).textContent : 'Nearest';
+				best.querySelector( '.dak-labs-cmp-badges' ).appendChild( tag );
+			}
+		}
+
+		function applyPosition( pos ) {
+			cards.forEach( function ( card ) {
+				var mine = points[ card.getAttribute( 'data-dak-cmp-lab' ) ] || [];
+				var best = null;
+
+				mine.forEach( function ( p ) {
+					var d = Loc.km( pos.lat, pos.lng, p[0], p[1] );
+					best = null === best || d < best ? d : best;
+				} );
+
+				if ( null === best ) {
+					return;
+				}
+
+				card.setAttribute( 'data-distance', best.toFixed( 1 ) );
+
+				var cell = card.querySelector( '[data-dak-cmp-distance]' );
+				var extra = cell.querySelector( 'span' );
+
+				cell.textContent = fill( labels.kmAway, best.toFixed( 1 ) );
+
+				if ( extra ) {
+					cell.appendChild( extra );
+				}
+			} );
+
+			badgeNearest();
+		}
+
+		if ( sortBox && cards.length > 1 ) {
+			sortBox.hidden = false;
+			sortBox.addEventListener( 'change', function ( event ) {
+				sortBy( event.target.value );
+			} );
+		}
+
+		var hasPoints = data.labs.some( function ( lab ) {
+			return lab.points.length;
+		} );
+		var saved = Loc.pos();
+
+		if ( saved && hasPoints ) {
+			applyPosition( saved );
+		} else if ( gps && navigator.geolocation && hasPoints ) {
+			gps.hidden = false;
+			gps.addEventListener( 'click', function () {
+				status.textContent = labels.locating || '';
+				gps.disabled = true;
+
+				navigator.geolocation.getCurrentPosition(
+					function ( position ) {
+						Loc.setPos( position.coords.latitude, position.coords.longitude );
+						applyPosition( { lat: position.coords.latitude, lng: position.coords.longitude } );
+						gps.hidden = true;
+						status.textContent = labels.distancesOn || '';
+
+						var distanceSort = sortBox ? sortBox.querySelector( 'input[value="distance"]' ) : null;
+
+						if ( distanceSort && distanceSort.checked ) {
+							sortBy( 'distance' );
+						}
+					},
+					function () {
+						gps.disabled = false;
+						status.textContent = labels.locateFailed || '';
+					},
+					{ enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+				);
+			} );
+		}
+	} );
+
+	/* ---------------------------------------------------------------------
+	 * Checkout: method → its days → that day's slots; totals.
+	 * ------------------------------------------------------------------- */
+
 	document.addEventListener( 'DOMContentLoaded', function () {
 		var root = document.querySelector( '[data-dak-checkout]' );
 		var cartApi = window.DakLabCart;
@@ -455,7 +927,7 @@
 			return;
 		}
 
-		// Remove buttons in the summary.
+		// Remove buttons in the summary: the server prices the cart again.
 		root.addEventListener( 'click', function ( event ) {
 			var remove = event.target.closest( '[data-dak-co-remove]' );
 
@@ -490,128 +962,95 @@
 		}
 
 		var daysBox = form.querySelector( '[data-dak-co-days]' );
-		var windowsBox = form.querySelector( '[data-dak-co-windows]' );
-		var home = form.querySelector( '[data-dak-co-home]' );
-		var homeFee = form.querySelector( '[data-dak-co-home-fee]' );
-		var noHome = form.querySelector( '[data-dak-co-no-home]' );
+		var slotsBox = form.querySelector( '[data-dak-co-slots]' );
+		var noDays = form.querySelector( '[data-dak-co-nodays]' );
 		var address = form.querySelector( '[data-dak-co-address]' );
-		var expected = form.querySelector( '[data-dak-co-expected]' );
-		var subtotalEl = root.querySelector( '[data-dak-co-subtotal]' );
 		var feeRow = root.querySelector( '[data-dak-co-fee-row]' );
-		var feeEl = root.querySelector( '[data-dak-co-fee]' );
 		var totalEl = root.querySelector( '[data-dak-co-total]' );
-		var labName = root.querySelector( '[data-dak-co-lab-name] span' );
 		var submit = root.querySelector( '[data-dak-co-submit]' );
 
-		function money( amount ) {
-			return 'Rs. ' + Math.round( amount ).toLocaleString( 'en-US' );
+		function method() {
+			var chosen = form.querySelector( 'input[name="collection"]:checked' );
+
+			return chosen && 'home' === chosen.value && data.methods.home && data.methods.home.available ? 'home' : 'lab';
 		}
 
-		function chosenLab() {
-			var radio = form.querySelector( 'input[name="lab_id"]:checked' ) || form.querySelector( 'input[name="lab_id"][type="hidden"]' );
+		function pill( name, value, text, checked ) {
+			var label = document.createElement( 'label' );
+			label.className = 'dak-labs-pill';
+			label.innerHTML = '<input type="radio"><span></span>';
 
-			return radio && data.labs[ radio.value ] ? data.labs[ radio.value ] : null;
+			var input = label.querySelector( 'input' );
+			input.name = name;
+			input.value = value;
+			input.checked = checked;
+			label.querySelector( 'span' ).textContent = text;
+
+			return label;
 		}
 
-		// A different lab: its days, its home collection, its prices.
-		function renderLab( lab ) {
+		function days() {
+			return ( data.methods[ method() ] || {} ).days || [];
+		}
+
+		function renderDays() {
 			var current = form.querySelector( 'input[name="date"]:checked' );
 			var keep = current ? current.value : '';
+			var list = days();
+			var has = list.some( function ( day ) {
+				return day.value === keep;
+			} );
 
 			daysBox.innerHTML = '';
 
-			lab.days.forEach( function ( day, index ) {
-				var label = document.createElement( 'label' );
-				label.className = 'dak-labs-pill';
-				label.innerHTML = '<input type="radio" name="date"><span></span>';
-
-				var input = label.querySelector( 'input' );
-				input.value = day.value;
-				input.setAttribute( 'data-windows', day.windows.join( ',' ) );
-				input.checked = keep ? day.value === keep : 0 === index;
-				label.querySelector( 'span' ).textContent = day.label;
-				daysBox.appendChild( label );
+			list.forEach( function ( day, index ) {
+				daysBox.appendChild( pill( 'date', day.value, day.label, has ? day.value === keep : 0 === index ) );
 			} );
 
-			if ( ! daysBox.querySelector( 'input:checked' ) && daysBox.querySelector( 'input' ) ) {
-				daysBox.querySelector( 'input' ).checked = true;
-			}
-
-			if ( submit ) {
-				submit.disabled = ! lab.days.length;
-			}
-
-			home.disabled = ! lab.home;
-
-			if ( home.disabled && home.checked ) {
-				form.querySelector( 'input[name="collection"][value="lab"]' ).checked = true;
-			}
-
-			noHome.hidden = lab.home;
-			homeFee.textContent = lab.homeFee > 0 ? '+' + money( lab.homeFee ) : ( homeFee.getAttribute( 'data-free' ) || homeFee.textContent );
-			expected.value = Number( lab.subtotal ).toFixed( 2 );
-
-			if ( labName ) {
-				labName.textContent = lab.name;
-			}
+			noDays.hidden = list.length > 0;
 		}
 
-		// Today's (or a part-open day's) windows.
-		function renderWindows() {
-			var day = form.querySelector( 'input[name="date"]:checked' );
-			var open = day ? ( day.getAttribute( 'data-windows' ) || '' ).split( ',' ) : [];
-			var first = null;
+		function renderSlots() {
+			var current = form.querySelector( 'input[name="slot"]:checked' );
+			var keep = current ? current.value : '';
+			var date = form.querySelector( 'input[name="date"]:checked' );
+			var slots = [];
 
-			Array.prototype.forEach.call( windowsBox.querySelectorAll( 'input' ), function ( input ) {
-				input.disabled = -1 === open.indexOf( input.value );
-
-				if ( ! input.disabled && ! first ) {
-					first = input;
+			days().forEach( function ( day ) {
+				if ( date && day.value === date.value ) {
+					slots = day.slots;
 				}
 			} );
 
-			var chosen = windowsBox.querySelector( 'input:checked' );
+			var has = slots.some( function ( slot ) {
+				return slot.value === keep;
+			} );
 
-			if ( ( ! chosen || chosen.disabled ) && first ) {
-				first.checked = true;
+			slotsBox.innerHTML = '';
+
+			slots.forEach( function ( slot, index ) {
+				slotsBox.appendChild( pill( 'slot', slot.value, slot.label, has ? slot.value === keep : 0 === index ) );
+			} );
+
+			if ( submit ) {
+				submit.disabled = ! slots.length;
 			}
 		}
 
 		function renderTotals() {
-			var lab = chosenLab();
-
-			if ( ! lab ) {
-				return;
-			}
-
-			var atHome = home.checked && ! home.disabled;
+			var atHome = 'home' === method();
 
 			address.hidden = ! atHome;
 			feeRow.hidden = ! atHome;
-			subtotalEl.textContent = money( lab.subtotal );
-			feeEl.textContent = lab.homeFee > 0 ? money( lab.homeFee ) : feeEl.textContent;
-			totalEl.textContent = money( lab.subtotal + ( atHome ? lab.homeFee : 0 ) );
-		}
-
-		if ( homeFee && ! homeFee.hasAttribute( 'data-free' ) && ! /\d/.test( homeFee.textContent ) ) {
-			homeFee.setAttribute( 'data-free', homeFee.textContent );
+			totalEl.textContent = money( data.subtotal + ( atHome ? data.homeFee : 0 ) );
 		}
 
 		form.addEventListener( 'change', function ( event ) {
-			if ( 'lab_id' === event.target.name ) {
-				var lab = chosenLab();
-
-				if ( lab ) {
-					if ( cartApi ) {
-						cartApi.setLab( lab.id );
-					}
-
-					renderLab( lab );
-				}
-			}
-
-			if ( 'lab_id' === event.target.name || 'date' === event.target.name ) {
-				renderWindows();
+			if ( 'collection' === event.target.name ) {
+				renderDays();
+				renderSlots();
+			} else if ( 'date' === event.target.name ) {
+				renderSlots();
 			}
 
 			renderTotals();
@@ -626,7 +1065,6 @@
 			}
 		} );
 
-		renderWindows();
 		renderTotals();
 	} );
 } )();

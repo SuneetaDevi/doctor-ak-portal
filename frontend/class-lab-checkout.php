@@ -1,7 +1,8 @@
 <?php
 /**
- * Lab-test checkout (/lab-tests/checkout/) and booking confirmation
- * (/lab-tests/booking/LT-YYYY-NNNNNN/), both shown by the [lab_tests] page.
+ * Lab-test comparison (/lab-tests/compare/), checkout (/lab-tests/checkout/)
+ * and booking confirmation (/lab-tests/booking/LT-YYYY-NNNNNN/), all shown
+ * by the [lab_tests] page.
  *
  * @package DoctorAKPortal\Frontend
  */
@@ -11,6 +12,9 @@ namespace DoctorAKPortal\Frontend;
 use DoctorAKPortal\Includes\Lab_Bookings;
 use DoctorAKPortal\Includes\Lab_Cart;
 use DoctorAKPortal\Includes\Lab_Catalog;
+use DoctorAKPortal\Includes\Lab_Compare;
+use DoctorAKPortal\Includes\Lab_Geo;
+use DoctorAKPortal\Includes\Lab_Hours;
 use DoctorAKPortal\Includes\Lab_Orders;
 use DoctorAKPortal\Includes\Lab_Tests;
 use DoctorAKPortal\Includes\Labs;
@@ -25,20 +29,26 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Class Lab_Checkout
  *
- * Checkout shows the cart priced by the server, the labs that can take it
- * (one lab per booking), lab visit or home collection, a day and time the
- * lab is open, a phone number and notes. Booking needs an account: a
- * visitor sees their cart with "Log in" / "Create an account", which bring
- * them back here with the cart intact (Lab_Cart).
+ * The booking steps after the landing page (location → tests → cart):
  *
- * The form posts back to the checkout page itself and is handled on
+ * - Compare: the labs in the patient's city that can take the whole cart,
+ *   side by side — price, distance, rating, home collection, next free
+ *   time (Lab_Compare). Choosing one goes to checkout with ?lab=ID, which
+ *   puts that lab in the cart. Without a location yet, the page asks for it
+ *   (?dak_city=&dak_area= sets the location cookie).
+ * - Checkout: the chosen lab; lab visit or home collection; a day and a
+ *   time slot from that lab's hours for that method (Lab_Hours); phone and
+ *   notes. Without a chosen lab it sends the patient to compare. Booking
+ *   needs an account: a visitor sees "Log in" / "Create an account", which
+ *   bring them back with the cart intact (Lab_Cart).
+ * - Confirmation: by booking number, only for the account that booked (and
+ *   lab staff).
+ *
+ * The checkout form posts back to itself and is handled on
  * 'template_redirect' (nonce, login, rate limit, re-pricing — see
- * Lab_Bookings::place()). A booking redirects to its confirmation page;
- * a problem re-shows the form with what was entered and the reason.
- * Sending the same form twice goes to the booking it already made.
- *
- * Both pages are personal: never cached, never indexed, and the
- * confirmation only shows to the account that booked (and lab staff).
+ * Lab_Bookings::place()). Sending the same form twice goes to the booking
+ * it already made. All three pages are personal: never cached, never
+ * indexed.
  */
 class Lab_Checkout {
 
@@ -71,18 +81,37 @@ class Lab_Checkout {
 	}
 
 	/**
-	 * /lab-tests/checkout/.
+	 * A sub-page of the lab-tests page: /lab-tests/{view}/.
 	 *
+	 * @param string $view 'compare' | 'checkout'.
 	 * @return string
 	 */
-	public static function checkout_url() {
+	private static function view_url( $view ) {
 		$landing = Lab_Browse::landing_url();
 
 		if ( '' === $landing ) {
 			return '';
 		}
 
-		return self::pretty( $landing ) ? trailingslashit( $landing ) . 'checkout/' : add_query_arg( Lab_Browse::VIEW_QUERY_VAR, 'checkout', $landing );
+		return self::pretty( $landing ) ? trailingslashit( $landing ) . $view . '/' : add_query_arg( Lab_Browse::VIEW_QUERY_VAR, $view, $landing );
+	}
+
+	/**
+	 * /lab-tests/compare/.
+	 *
+	 * @return string
+	 */
+	public static function compare_url() {
+		return self::view_url( 'compare' );
+	}
+
+	/**
+	 * /lab-tests/checkout/.
+	 *
+	 * @return string
+	 */
+	public static function checkout_url() {
+		return self::view_url( 'checkout' );
 	}
 
 	/**
@@ -110,14 +139,14 @@ class Lab_Checkout {
 	}
 
 	/**
-	 * Whether this request is the checkout or a confirmation page.
+	 * Whether this request is the compare, checkout or a confirmation page.
 	 *
 	 * @return bool
 	 */
 	public static function is_private_view() {
 		$request = Lab_Browse::request();
 
-		return $request && in_array( $request['type'], array( 'checkout', 'booking' ), true ) && Lab_Tests_Page::is_current_page();
+		return $request && in_array( $request['type'], array( 'compare', 'checkout', 'booking' ), true ) && Lab_Tests_Page::is_current_page();
 	}
 
 	/**
@@ -131,9 +160,9 @@ class Lab_Checkout {
 			return true;
 		}
 
-		$checkout = self::checkout_url();
+		$compare = self::compare_url();
 
-		if ( '' === $checkout ) {
+		if ( '' === $compare ) {
 			return false;
 		}
 
@@ -144,7 +173,8 @@ class Lab_Checkout {
 			'dakLabCart',
 			array(
 				'ajaxUrl'     => admin_url( 'admin-ajax.php' ),
-				'checkoutUrl' => $checkout,
+				// The cart's next step is choosing a lab.
+				'checkoutUrl' => $compare,
 				'landingUrl'  => Lab_Browse::landing_url(),
 				'cookie'      => Lab_Cart::COOKIE,
 				'secure'      => is_ssl(),
@@ -152,12 +182,13 @@ class Lab_Checkout {
 				'labels'      => array(
 					'added'        => __( 'Added to your cart', 'doctor-ak-portal' ),
 					'inCart'       => __( 'In cart', 'doctor-ak-portal' ),
-					'checkout'     => __( 'Checkout', 'doctor-ak-portal' ),
+					'checkout'     => __( 'Compare labs', 'doctor-ak-portal' ),
 					'addMore'      => __( 'Add more tests', 'doctor-ak-portal' ),
 					'empty'        => __( 'Your cart is empty.', 'doctor-ak-portal' ),
 					'loading'      => __( 'Loading…', 'doctor-ak-portal' ),
 					'error'        => __( 'Couldn’t load your cart. Please try again.', 'doctor-ak-portal' ),
 					'subtotal'     => __( 'Subtotal', 'doctor-ak-portal' ),
+					'from'         => __( 'From', 'doctor-ak-portal' ),
 					/* translators: %s: lab name. */
 					'atLab'        => __( 'At %s', 'doctor-ak-portal' ),
 					/* translators: %s: test or package name. */
@@ -181,9 +212,8 @@ class Lab_Checkout {
 	 * ------------------------------------------------------------------- */
 
 	/**
-	 * 'template_redirect': no caching for these pages, the cart tidied
-	 * (items that can't be booked any more dropped, lab settled), and the
-	 * checkout form handled.
+	 * 'template_redirect': no caching for these pages; the location form
+	 * (compare), the lab choice and the checkout form (checkout).
 	 *
 	 * @return void
 	 */
@@ -200,20 +230,120 @@ class Lab_Checkout {
 
 		do_action( 'litespeed_control_set_nocache', 'lab checkout' ); // LiteSpeed Cache.
 
-		if ( 'checkout' !== Lab_Browse::request()['type'] ) {
+		$type = Lab_Browse::request()['type'];
+
+		if ( 'compare' === $type ) {
+			self::maybe_set_location();
+			return;
+		}
+
+		if ( 'checkout' !== $type ) {
+			return;
+		}
+
+		if ( isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] && isset( $_POST['dak_lab_checkout'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in process().
+			self::process();
 			return;
 		}
 
 		$cart  = Lab_Cart::current();
 		$quote = Lab_Cart::quote( $cart );
 
+		// Chosen on the compare page: ?lab=ID (only a lab that can take the cart).
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- choosing a lab for this browser's own cart; checked against the cart.
+		$pick = isset( $_GET['lab'] ) ? absint( $_GET['lab'] ) : 0;
+
+		if ( $pick ) {
+			if ( in_array( $pick, self::covering_ids( $quote ), true ) ) {
+				$cart['lab'] = $pick;
+				Lab_Cart::save( Lab_Cart::quote( $cart )['cart'] );
+				wp_safe_redirect( self::checkout_url() );
+			} else {
+				wp_safe_redirect( self::compare_url() );
+			}
+
+			exit;
+		}
+
+		// No lab chosen yet (or it can't take the cart any more): compare first.
+		if ( $quote['count'] && ! self::has_chosen_lab( $cart, $quote ) ) {
+			wp_safe_redirect( self::compare_url() );
+			exit;
+		}
+
 		if ( ! Lab_Cart::is_empty( $cart ) && Lab_Cart::encode( $quote['cart'] ) !== Lab_Cart::encode( $cart ) ) {
 			Lab_Cart::save( $quote['cart'] );
 		}
+	}
 
-		if ( isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] && isset( $_POST['dak_lab_checkout'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in process().
-			self::process();
+	/**
+	 * The labs that can take the whole cart.
+	 *
+	 * @param array $quote Lab_Cart::quote().
+	 * @return int[]
+	 */
+	private static function covering_ids( array $quote ) {
+		return array_map(
+			function ( $choice ) {
+				return (int) $choice['lab']['id'];
+			},
+			$quote['labs']
+		);
+	}
+
+	/**
+	 * Whether the patient has chosen a lab that can take the cart (a
+	 * package chooses its own lab).
+	 *
+	 * @param array $cart  The cart as stored.
+	 * @param array $quote Lab_Cart::quote().
+	 * @return bool
+	 */
+	private static function has_chosen_lab( array $cart, array $quote ) {
+		if ( $quote['package'] ) {
+			return $quote['ready'];
 		}
+
+		return (int) $cart['lab'] > 0 && in_array( (int) $cart['lab'], self::covering_ids( $quote ), true );
+	}
+
+	/**
+	 * Compare page, ?dak_city=&dak_area= (the location form without the page
+	 * script): saves the location and comes back without the query.
+	 *
+	 * @return void
+	 */
+	private static function maybe_set_location() {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- a public preference (city/area slugs), validated against the list.
+		if ( ! isset( $_GET['dak_city'] ) ) {
+			return;
+		}
+
+		$city = sanitize_title( wp_unslash( $_GET['dak_city'] ) );
+		$area = isset( $_GET['dak_area'] ) ? sanitize_title( wp_unslash( $_GET['dak_area'] ) ) : '';
+		// phpcs:enable
+
+		$location = Lab_Geo::parse( $city . '~' . $area );
+
+		if ( $location && ! headers_sent() ) {
+			setcookie(
+				Lab_Geo::COOKIE,
+				$location['city'] . '~' . $location['area'],
+				array(
+					'expires'  => time() + 30 * DAY_IN_SECONDS,
+					'path'     => '/',
+					'secure'   => is_ssl(),
+					'httponly' => false, // The page script reads it (pages are cached).
+					'samesite' => 'Lax',
+				)
+			);
+		}
+
+		$cart = Lab_Cart::current();
+
+		// Nothing to compare yet: on to the tests for this location.
+		wp_safe_redirect( Lab_Cart::is_empty( $cart ) ? Lab_Browse::landing_url() . '#dak-labs-picker' : self::compare_url() );
+		exit;
 	}
 
 	/**
@@ -242,7 +372,7 @@ class Lab_Checkout {
 			'collection'        => isset( $_POST['collection'] ) && 'home' === sanitize_key( wp_unslash( $_POST['collection'] ) ) ? 'home' : 'lab',
 			'address'           => isset( $_POST['address'] ) ? sanitize_textarea_field( wp_unslash( $_POST['address'] ) ) : '',
 			'date'              => isset( $_POST['date'] ) ? sanitize_text_field( wp_unslash( $_POST['date'] ) ) : '',
-			'time_window'       => isset( $_POST['time_window'] ) ? sanitize_key( wp_unslash( $_POST['time_window'] ) ) : '',
+			'slot'              => isset( $_POST['slot'] ) ? sanitize_text_field( wp_unslash( $_POST['slot'] ) ) : '',
 			'phone'             => isset( $_POST['phone'] ) ? sanitize_text_field( wp_unslash( $_POST['phone'] ) ) : '',
 			'notes'             => isset( $_POST['notes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['notes'] ) ) : '',
 			'expected_subtotal' => isset( $_POST['expected_subtotal'] ) ? sanitize_text_field( wp_unslash( $_POST['expected_subtotal'] ) ) : '',
@@ -290,7 +420,7 @@ class Lab_Checkout {
 	}
 
 	/**
-	 * 'wp_robots': keeps both pages out of search engines.
+	 * 'wp_robots': keeps these pages out of search engines.
 	 *
 	 * @param array $robots Directives.
 	 * @return array
@@ -317,13 +447,41 @@ class Lab_Checkout {
 
 	/**
 	 * AJAX (anyone): the cart in this browser, priced — for the header's
-	 * mini cart. Read-only; holds no patient data.
+	 * mini cart. Until the patient picks a lab, prices are the lowest in
+	 * their city ("From"). Read-only; holds no patient data.
 	 *
 	 * @return void
 	 */
 	public function ajax_summary() {
-		$summary                = Lab_Cart::summary( Lab_Cart::quote( Lab_Cart::current() ) );
-		$summary['checkoutUrl'] = self::checkout_url();
+		$cart    = Lab_Cart::current();
+		$quote   = Lab_Cart::quote( $cart );
+		$summary = Lab_Cart::summary( $quote );
+
+		if ( $quote['count'] && ! self::has_chosen_lab( $cart, $quote ) ) {
+			// The quote priced the cart at the cheapest lab; that isn't the
+			// patient's choice, so it mustn't go back into their cart.
+			$summary['cart']['lab'] = 0;
+			$summary['lab']         = '';
+			$summary['from']        = true;
+			$location         = Lab_Geo::current();
+			$compare          = Lab_Compare::build( $cart, $location );
+			$cheapest         = null;
+
+			foreach ( $compare['rows'] as $row ) {
+				if ( $row['covers'] && ( null === $cheapest || $row['subtotal'] < $cheapest ) ) {
+					$cheapest = $row['subtotal'];
+				}
+			}
+
+			$summary['subtotal'] = null !== $cheapest ? Lab_Catalog::money( $cheapest ) : $summary['subtotal'];
+
+			foreach ( $summary['items'] as $i => $item ) {
+				$summary['items'][ $i ]['meta']  = 'test' === $item['type'] ? '' : $item['meta'];
+				$summary['items'][ $i ]['price'] = 'test' === $item['type'] ? '' : $item['price'];
+			}
+		}
+
+		$summary['checkoutUrl'] = self::compare_url();
 
 		wp_send_json_success( $summary );
 	}
@@ -333,16 +491,24 @@ class Lab_Checkout {
 	 * ------------------------------------------------------------------- */
 
 	/**
-	 * Title and description for the two pages.
+	 * Title and description for the pages.
 	 *
-	 * @param string $type 'checkout' | 'booking'.
+	 * @param string $type 'compare' | 'checkout' | 'booking'.
 	 * @return array { title, description, canonical }
 	 */
 	public static function meta( $type ) {
+		if ( 'compare' === $type ) {
+			return array(
+				'title'       => __( 'Compare Labs — Lab Tests', 'doctor-ak-portal' ),
+				'description' => __( 'Compare partner labs near you for the tests in your cart — price, distance and patient ratings — and choose one.', 'doctor-ak-portal' ),
+				'canonical'   => self::compare_url(),
+			);
+		}
+
 		return 'checkout' === $type
 			? array(
 				'title'       => __( 'Checkout — Lab Tests', 'doctor-ak-portal' ),
-				'description' => __( 'Review your lab tests, choose a lab visit or home sample collection and a time, and confirm your booking.', 'doctor-ak-portal' ),
+				'description' => __( 'Choose a lab visit or home sample collection and a time, and confirm your booking.', 'doctor-ak-portal' ),
 				'canonical'   => self::checkout_url(),
 			)
 			: array(
@@ -353,35 +519,74 @@ class Lab_Checkout {
 	}
 
 	/**
+	 * The lab comparison page.
+	 *
+	 * @param Template_Loader $loader Template loader.
+	 * @return string
+	 */
+	public static function render_compare( Template_Loader $loader ) {
+		$location = Lab_Geo::current();
+		$cart     = Lab_Cart::current();
+		$compare  = Lab_Compare::build( $cart, $location );
+
+		return $loader->get_template(
+			'directory/lab-compare.php',
+			array(
+				'location'     => $location,
+				'cities'       => Lab_Geo::cities(),
+				'compare'      => $compare,
+				'quote'        => $compare['quote'],
+				'compare_url'  => self::compare_url(),
+				'checkout_url' => self::checkout_url(),
+				'landing_url'  => Lab_Browse::landing_url(),
+				'phone'        => \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone'],
+				'icons'        => Lab_Browse::icons(),
+				'crumbs'       => Lab_Browse::crumbs_html(
+					array(
+						array( __( 'Lab tests', 'doctor-ak-portal' ), Lab_Browse::landing_url() ),
+						array( __( 'Compare labs', 'doctor-ak-portal' ), '' ),
+					)
+				),
+			)
+		);
+	}
+
+	/**
 	 * The checkout page.
 	 *
 	 * @param Template_Loader $loader Template loader.
 	 * @return string
 	 */
 	public static function render_checkout( Template_Loader $loader ) {
-		$posted = self::$state['posted'];
-		$cart   = Lab_Cart::current();
+		$posted   = self::$state['posted'];
+		$cart     = Lab_Cart::current();
+		$quote    = Lab_Cart::quote( $cart );
+		$user     = wp_get_current_user();
+		$lab      = $quote['lab'] && $quote['ready'] ? $quote['lab'] : null;
+		$location = Lab_Geo::current();
+		$methods  = array();
 
-		if ( ! empty( $posted['lab_id'] ) ) {
-			$cart['lab'] = (int) $posted['lab_id'];
-		}
+		if ( $lab ) {
+			$home_days = $quote['home'] ? Lab_Hours::days( $lab, Lab_Hours::HOME ) : array();
 
-		$quote = Lab_Cart::quote( $cart );
-		$user  = wp_get_current_user();
-
-		// Per lab: what it costs and when it's open (for switching labs on the page).
-		$labs = array();
-
-		foreach ( $quote['labs'] as $choice ) {
-			$labs[ $choice['lab']['id'] ] = array(
-				'id'       => $choice['lab']['id'],
-				'name'     => $choice['lab']['name'],
-				'place'    => $choice['lab']['place'],
-				'logo_url' => $choice['lab']['logo_url'],
-				'subtotal' => $choice['subtotal'],
-				'home'     => $choice['home'],
-				'homeFee'  => (float) $choice['lab']['home_collection_fee'],
-				'days'     => Lab_Bookings::days_for_lab( $choice['lab'] ),
+			$methods = array(
+				Lab_Hours::VISIT => array(
+					'available' => true,
+					'days'      => Lab_Hours::days( $lab, Lab_Hours::VISIT ),
+					'hours'     => Lab_Hours::summary_lines( Lab_Hours::for_method( $lab, Lab_Hours::VISIT ) ),
+					'fee'       => 0.0,
+				),
+				Lab_Hours::HOME  => array(
+					'available' => ! empty( $home_days ),
+					// Why not: the lab doesn't do it, or not for these tests.
+					'reason'    => ! $lab['home']
+						? __( 'This lab doesn’t collect samples at home.', 'doctor-ak-portal' )
+						: ( ! $quote['home'] ? __( 'Some of your tests can’t be sampled at home at this lab.', 'doctor-ak-portal' ) : __( 'No home-collection times in the next two weeks.', 'doctor-ak-portal' ) ),
+					'days'      => $home_days,
+					'hours'     => $quote['home'] ? Lab_Hours::summary_lines( Lab_Hours::for_method( $lab, Lab_Hours::HOME ) ) : array(),
+					'fee'       => (float) $lab['home_collection_fee'],
+					'serves'    => $location ? Lab_Geo::serves_area( $lab, $location['area'] ) : null,
+				),
 			);
 		}
 
@@ -395,22 +600,25 @@ class Lab_Checkout {
 			'directory/lab-checkout.php',
 			array(
 				'quote'        => $quote,
-				'labs'         => $labs,
-				'windows'      => Lab_Orders::time_windows(),
+				'lab'          => $lab,
+				'rating'       => $lab ? Lab_Browse::rating_for( $lab['id'] ) : null,
+				'methods'      => $methods,
+				'location'     => $location,
 				'guest'        => ! $user->ID,
 				'user_name'    => $user->ID ? ( trim( $user->first_name . ' ' . $user->last_name ) ?: $user->display_name ) : '',
 				'user_email'   => $user->ID ? $user->user_email : '',
 				'login_url'    => $login_url ? add_query_arg( 'redirect_to', rawurlencode( $checkout_url ), $login_url ) : '',
 				'register_url' => $register_url ? add_query_arg( 'redirect_to', rawurlencode( $checkout_url ), $register_url ) : '',
 				'landing_url'  => Lab_Browse::landing_url(),
+				'compare_url'  => self::compare_url(),
 				'checkout_url' => $checkout_url,
 				'values'       => array(
-					'collection'  => isset( $posted['collection'] ) ? $posted['collection'] : 'lab',
-					'address'     => isset( $posted['address'] ) ? $posted['address'] : $saved_addr,
-					'date'        => isset( $posted['date'] ) ? $posted['date'] : '',
-					'time_window' => isset( $posted['time_window'] ) ? $posted['time_window'] : '',
-					'phone'       => isset( $posted['phone'] ) ? $posted['phone'] : $saved_phone,
-					'notes'       => isset( $posted['notes'] ) ? $posted['notes'] : '',
+					'collection' => isset( $posted['collection'] ) ? $posted['collection'] : 'lab',
+					'address'    => isset( $posted['address'] ) ? $posted['address'] : $saved_addr,
+					'date'       => isset( $posted['date'] ) ? $posted['date'] : '',
+					'slot'       => isset( $posted['slot'] ) ? $posted['slot'] : '',
+					'phone'      => isset( $posted['phone'] ) ? $posted['phone'] : $saved_phone,
+					'notes'      => isset( $posted['notes'] ) ? $posted['notes'] : '',
 				),
 				'error'        => self::$state['error'],
 				'token'        => wp_generate_password( 20, false ),
@@ -419,6 +627,7 @@ class Lab_Checkout {
 				'crumbs'       => Lab_Browse::crumbs_html(
 					array(
 						array( __( 'Lab tests', 'doctor-ak-portal' ), Lab_Browse::landing_url() ),
+						array( __( 'Compare labs', 'doctor-ak-portal' ), self::compare_url() ),
 						array( __( 'Checkout', 'doctor-ak-portal' ), '' ),
 					)
 				),

@@ -285,7 +285,7 @@ class Db_Installer {
 	 * @var string
 	 */
 	const LABS_DB_VERSION_OPTION = 'dak_labs_db_version';
-	const LABS_DB_VERSION        = '1.2.0';
+	const LABS_DB_VERSION        = '1.4.0';
 
 	/**
 	 * Doctor change requests: clinic/session/service/video-price edits a
@@ -919,6 +919,12 @@ class Db_Installer {
 		// 1.2.0 (cart and checkout): orders gain a booking number
 		// (LT-YYYY-NNNNNN), where they came from, a contact phone and the
 		// health package they include (one per booking).
+		// 1.3.0 (location-first booking): labs and centres gain map
+		// coordinates; labs gain the platform's share (%), separate walk-in
+		// and home-collection hours (JSON, replacing open_days/time_windows,
+		// which stay as the source for older rows) and a slot length; a price
+		// may override the lab's share. Orders keep the booked slot and the
+		// platform's share. New: lab reviews (one per booking).
 		dbDelta(
 			'CREATE TABLE ' . Labs::table_name() . " (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -934,6 +940,12 @@ class Db_Installer {
 			open_days VARCHAR(20) NOT NULL DEFAULT '1,2,3,4,5,6',
 			time_windows VARCHAR(60) NOT NULL DEFAULT 'morning,afternoon,evening',
 			blocked_dates TEXT NULL,
+			latitude DECIMAL(10,7) NULL DEFAULT NULL,
+			longitude DECIMAL(10,7) NULL DEFAULT NULL,
+			share_percent DECIMAL(5,2) NOT NULL DEFAULT 0,
+			visit_hours TEXT NULL,
+			home_hours TEXT NULL,
+			slot_minutes SMALLINT UNSIGNED NOT NULL DEFAULT 60,
 			active TINYINT(1) NOT NULL DEFAULT 1,
 			is_demo TINYINT(1) NOT NULL DEFAULT 0,
 			created_at DATETIME NOT NULL,
@@ -976,6 +988,7 @@ class Db_Installer {
 			original_price DECIMAL(10,2) NOT NULL DEFAULT 0,
 			home_sampling TINYINT(1) NOT NULL DEFAULT 1,
 			active TINYINT(1) NOT NULL DEFAULT 1,
+			share_percent DECIMAL(5,2) NULL DEFAULT NULL,
 			updated_at DATETIME NULL,
 			PRIMARY KEY  (lab_id,test_id),
 			KEY test_id (test_id)
@@ -990,6 +1003,8 @@ class Db_Installer {
 			area VARCHAR(100) NOT NULL DEFAULT '',
 			address VARCHAR(255) NOT NULL DEFAULT '',
 			phone VARCHAR(30) NOT NULL DEFAULT '',
+			latitude DECIMAL(10,7) NULL DEFAULT NULL,
+			longitude DECIMAL(10,7) NULL DEFAULT NULL,
 			active TINYINT(1) NOT NULL DEFAULT 1,
 			sort_order INT NOT NULL DEFAULT 0,
 			PRIMARY KEY  (id),
@@ -1053,6 +1068,8 @@ class Db_Installer {
 			package_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			package_name VARCHAR(191) NOT NULL DEFAULT '',
 			package_price DECIMAL(10,2) NOT NULL DEFAULT 0,
+			slot_time VARCHAR(11) NOT NULL DEFAULT '',
+			share_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
@@ -1070,15 +1087,58 @@ class Db_Installer {
 			test_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			test_name VARCHAR(191) NOT NULL DEFAULT '',
 			price DECIMAL(10,2) NOT NULL DEFAULT 0,
+			share_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
 			note VARCHAR(255) NOT NULL DEFAULT '',
 			PRIMARY KEY  (id),
 			KEY order_id (order_id)
 		) {$charset_collate};"
 		);
 
+		// 1.4.0: lab staff's proposed changes, waiting for an administrator.
+		dbDelta(
+			'CREATE TABLE ' . Lab_Change_Requests::table_name() . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			lab_id BIGINT UNSIGNED NOT NULL,
+			user_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			payload LONGTEXT NULL,
+			status VARCHAR(20) NOT NULL DEFAULT 'pending',
+			admin_note TEXT NULL,
+			created_at DATETIME NOT NULL,
+			reviewed_at DATETIME NULL,
+			reviewed_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			PRIMARY KEY  (id),
+			KEY lab_id (lab_id),
+			KEY status (status)
+		) {$charset_collate};"
+		);
+
+		// One review per booking; patient_id is the account that booked.
+		dbDelta(
+			'CREATE TABLE ' . Lab_Reviews::table_name() . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			lab_id BIGINT UNSIGNED NOT NULL,
+			order_id BIGINT UNSIGNED NOT NULL,
+			patient_id BIGINT UNSIGNED NOT NULL,
+			rating TINYINT UNSIGNED NOT NULL,
+			comment TEXT NULL,
+			status VARCHAR(20) NOT NULL DEFAULT 'published',
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY order_id (order_id),
+			KEY lab_id (lab_id),
+			KEY status (status)
+		) {$charset_collate};"
+		);
+
 		// Labs and tests made before 1.1.0 have no slug yet (their public pages need one).
 		Labs::backfill_slugs();
 		Lab_Tests::backfill_slugs();
+
+		// Labs made before 1.3.0 get walk-in / home-collection hours from their
+		// old open days and time windows.
+		Labs::backfill_hours();
+		Lab_Demo_Data::upgrade_installed();
 	}
 
 	/**

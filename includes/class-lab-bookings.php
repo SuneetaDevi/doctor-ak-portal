@@ -21,9 +21,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * place() turns the cart into a booked Lab_Orders row: it re-prices the
  * cart from the live catalogue (Lab_Cart::quote), refuses if the price the
- * patient saw has changed, checks the lab's open days, blocked dates and
- * time windows, then saves the order, its tests (a package's tests at no
- * extra charge, noted with the package name) and a booking number
+ * patient saw has changed, checks the day and time slot against the lab's
+ * hours for the chosen collection method (Lab_Hours), then saves the order,
+ * its tests (a package's tests at no extra charge, noted with the package
+ * name), the platform's share of the price (shares()) and a booking number
  * LT-YYYY-NNNNNN.
  *
  * Submissions are rate-limited per account. Nothing about the patient is
@@ -38,13 +39,6 @@ class Lab_Bookings {
 	/** Booking attempts allowed per account per RATE_WINDOW. */
 	const RATE_LIMIT  = 6;
 	const RATE_WINDOW = 600;
-
-	/** When each time window closes (hour, site time). */
-	const WINDOW_ENDS = array(
-		'morning'   => 12,
-		'afternoon' => 16,
-		'evening'   => 20,
-	);
 
 	/**
 	 * The booking number for an order, e.g. LT-2026-000123.
@@ -112,93 +106,35 @@ class Lab_Bookings {
 	}
 
 	/* ---------------------------------------------------------------------
-	 * Days and times
+	 * The platform's share
 	 * ------------------------------------------------------------------- */
 
 	/**
-	 * The days a lab can take a booking, soonest first: its open days, not
-	 * blocked, within Lab_Orders::BOOK_AHEAD_DAYS, each with the time
-	 * windows it offers (today: only those still open).
+	 * The platform's share of a booking at a lab: each test's price times its
+	 * share (the price's own override, else the lab's), and the lab's share
+	 * of a package's price. The home-collection fee is the lab's.
 	 *
-	 * @param array $lab   Lab (Labs::find() or Lab_Catalog::lab()).
-	 * @param int   $limit At most this many days.
-	 * @return array List of { value 'Y-m-d', label, isToday, windows: string[] }.
+	 * @param array $lab           Lab.
+	 * @param array $prices        test_id => price charged.
+	 * @param float $package_price A package's price (0 for none).
+	 * @return array { tests: test_id => amount, package: amount, total }.
 	 */
-	public static function days_for_lab( array $lab, $limit = 7 ) {
-		$today     = current_time( 'Y-m-d' );
-		$hour      = (int) current_time( 'G' );
-		$all       = array_keys( Lab_Orders::time_windows() );
-		$windows   = ! empty( $lab['time_windows'] ) ? array_values( array_intersect( $all, $lab['time_windows'] ) ) : $all;
-		$open_days = ! empty( $lab['open_days'] ) ? array_map( 'intval', $lab['open_days'] ) : range( 1, 7 );
-		$blocked   = ! empty( $lab['blocked_dates'] ) ? (array) $lab['blocked_dates'] : array();
-		$days      = array();
+	public static function shares( array $lab, array $prices, $package_price = 0.0 ) {
+		$rows  = Labs::price_rows_for_lab( $lab['id'] );
+		$tests = array();
 
-		for ( $offset = 0; $offset <= Lab_Orders::BOOK_AHEAD_DAYS && count( $days ) < $limit; $offset++ ) {
-			$time = strtotime( $today . ' 00:00:00 UTC +' . $offset . ' days' );
-			$date = gmdate( 'Y-m-d', $time );
-
-			if ( ! in_array( (int) gmdate( 'N', $time ), $open_days, true ) || in_array( $date, $blocked, true ) ) {
-				continue;
-			}
-
-			$open = $windows;
-
-			if ( 0 === $offset ) {
-				$open = array_values(
-					array_filter(
-						$open,
-						function ( $window ) use ( $hour ) {
-							return $hour < self::WINDOW_ENDS[ $window ];
-						}
-					)
-				);
-			}
-
-			if ( empty( $open ) ) {
-				continue;
-			}
-
-			if ( 0 === $offset ) {
-				$label = __( 'Today', 'doctor-ak-portal' );
-			} elseif ( 1 === $offset ) {
-				$label = __( 'Tomorrow', 'doctor-ak-portal' );
-			} else {
-				$label = date_i18n( 'D j M', $time );
-			}
-
-			$days[] = array(
-				'value'   => $date,
-				'label'   => $label,
-				'isToday' => 0 === $offset,
-				'windows' => $open,
-			);
+		foreach ( $prices as $test_id => $price ) {
+			$percent           = Labs::share_for( $lab, isset( $rows[ $test_id ] ) ? $rows[ $test_id ] : null );
+			$tests[ $test_id ] = round( (float) $price * $percent / 100, 2 );
 		}
 
-		return $days;
-	}
+		$package = round( (float) $package_price * Labs::share_for( $lab ) / 100, 2 );
 
-	/**
-	 * Whether a lab takes bookings at this day and time window.
-	 *
-	 * @param array  $lab    Lab.
-	 * @param string $date   'Y-m-d'.
-	 * @param string $window Time window slug.
-	 * @return true|\WP_Error
-	 */
-	public static function check_slot( array $lab, $date, $window ) {
-		if ( ! array_key_exists( (string) $window, Lab_Orders::time_windows() ) ) {
-			return new \WP_Error( 'doctor_ak_lab_time_invalid', __( 'Please choose a time.', 'doctor-ak-portal' ) );
-		}
-
-		foreach ( self::days_for_lab( $lab, 99 ) as $day ) {
-			if ( $day['value'] === $date ) {
-				return in_array( $window, $day['windows'], true )
-					? true
-					: new \WP_Error( 'doctor_ak_lab_time_unavailable', __( 'That time isn’t available on this day. Please choose another time.', 'doctor-ak-portal' ) );
-			}
-		}
-
-		return new \WP_Error( 'doctor_ak_lab_date_invalid', __( 'The lab doesn’t take bookings on that day. Please choose another day.', 'doctor-ak-portal' ) );
+		return array(
+			'tests'   => $tests,
+			'package' => $package,
+			'total'   => round( array_sum( $tests ) + $package, 2 ),
+		);
 	}
 
 	/**
@@ -228,7 +164,7 @@ class Lab_Bookings {
 	 *
 	 * @param int   $user_id User booking (the patient).
 	 * @param array $cart    Lab_Cart cart.
-	 * @param array $args    { collection 'lab'|'home', address, date, time_window, phone, notes, expected_subtotal }.
+	 * @param array $args    { lab_id?, collection 'lab'|'home', address, date 'Y-m-d', slot 'HH:MM', phone, notes, expected_subtotal }.
 	 * @return array|\WP_Error The new order.
 	 */
 	public static function place( $user_id, array $cart, array $args ) {
@@ -280,12 +216,13 @@ class Lab_Bookings {
 			}
 		}
 
-		$date   = isset( $args['date'] ) ? (string) $args['date'] : '';
-		$window = isset( $args['time_window'] ) ? (string) $args['time_window'] : '';
-		$slot   = self::check_slot( $lab, $date, $window );
+		// A day and slot within the lab's hours for this way of giving the sample.
+		$date  = isset( $args['date'] ) ? (string) $args['date'] : '';
+		$slot  = Lab_Hours::clean_time( isset( $args['slot'] ) ? $args['slot'] : '' );
+		$check = Lab_Hours::check( $lab, $collection, $date, $slot );
 
-		if ( is_wp_error( $slot ) ) {
-			return $slot;
+		if ( is_wp_error( $check ) ) {
+			return $check;
 		}
 
 		$phone = self::clean_phone( isset( $args['phone'] ) ? $args['phone'] : '' );
@@ -297,6 +234,8 @@ class Lab_Bookings {
 		$package  = $quote['package'];
 		$home_fee = 'home' === $collection ? $quote['home_fee'] : 0.0;
 		$now      = current_time( 'mysql' );
+		$length   = Lab_Hours::slot_length( $lab );
+		$share    = self::shares( $lab, wp_list_pluck( $quote['tests'], 'price', 'id' ), $package ? $package['price'] : 0 );
 
 		$inserted = $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			Lab_Orders::table_name(),
@@ -306,7 +245,9 @@ class Lab_Bookings {
 				'status'         => Lab_Orders::STATUS_BOOKED,
 				'collection'     => $collection,
 				'preferred_date' => $date,
-				'time_window'    => $window,
+				'time_window'    => Lab_Hours::window_for( $slot ),
+				'slot_time'      => $slot . '-' . Lab_Hours::time_value( Lab_Hours::minutes( $slot ) + $length ),
+				'share_amount'   => $share['total'],
 				'address'        => 'home' === $collection ? $address : '',
 				'patient_notes'  => isset( $args['notes'] ) ? mb_substr( trim( (string) $args['notes'] ), 0, 500 ) : '',
 				'home_fee'       => $home_fee,
@@ -336,7 +277,7 @@ class Lab_Bookings {
 		}
 
 		foreach ( $quote['tests'] as $line ) {
-			self::add_item( $order_id, $line['id'], $line['name'], $line['price'], '' );
+			self::add_item( $order_id, $line['id'], $line['name'], $line['price'], '', isset( $share['tests'][ $line['id'] ] ) ? $share['tests'][ $line['id'] ] : 0 );
 		}
 
 		$wpdb->update( Lab_Orders::table_name(), array( 'booking_ref' => self::ref_for( $order_id ) ), array( 'id' => $order_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -360,19 +301,21 @@ class Lab_Bookings {
 	 * @param string $name     Test name (kept as booked).
 	 * @param float  $price    Price charged for it.
 	 * @param string $note     e.g. the package it came with.
+	 * @param float  $share    The platform's share of the price.
 	 * @return void
 	 */
-	private static function add_item( $order_id, $test_id, $name, $price, $note ) {
+	private static function add_item( $order_id, $test_id, $name, $price, $note, $share = 0.0 ) {
 		global $wpdb;
 
 		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			Lab_Orders::items_table_name(),
 			array(
-				'order_id'  => (int) $order_id,
-				'test_id'   => (int) $test_id,
-				'test_name' => mb_substr( (string) $name, 0, 191 ),
-				'price'     => (float) $price,
-				'note'      => mb_substr( (string) $note, 0, 255 ),
+				'order_id'     => (int) $order_id,
+				'test_id'      => (int) $test_id,
+				'test_name'    => mb_substr( (string) $name, 0, 191 ),
+				'price'        => (float) $price,
+				'share_amount' => (float) $share,
+				'note'         => mb_substr( (string) $note, 0, 255 ),
 			)
 		);
 	}

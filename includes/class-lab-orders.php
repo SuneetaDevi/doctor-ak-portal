@@ -285,7 +285,7 @@ class Lab_Orders {
 	 *
 	 * @param int   $order_id   Order ID.
 	 * @param int   $patient_id Must own the order.
-	 * @param array $args { lab_id, collection 'lab'|'home', date 'Y-m-d', time_window, address, notes }.
+	 * @param array $args { lab_id, collection 'lab'|'home', date 'Y-m-d', slot 'HH:MM', address, notes }.
 	 * @return true|\WP_Error
 	 */
 	public static function book( $order_id, $patient_id, array $args ) {
@@ -328,33 +328,28 @@ class Lab_Orders {
 			}
 		}
 
+		// A day and a slot within the lab's hours for this way of giving the sample.
 		$date  = isset( $args['date'] ) ? (string) $args['date'] : '';
-		$today = current_time( 'Y-m-d' );
-		$last  = gmdate( 'Y-m-d', strtotime( $today . ' +' . self::BOOK_AHEAD_DAYS . ' days' ) );
+		$slot  = Lab_Hours::clean_time( isset( $args['slot'] ) ? $args['slot'] : '' );
+		$check = Lab_Hours::check( $quote['lab'], $collection, $date, $slot );
 
-		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) || $date < $today || $date > $last ) {
-			return new \WP_Error( 'doctor_ak_lab_date_invalid', __( 'Please choose a day within the next two weeks.', 'doctor-ak-portal' ) );
+		if ( is_wp_error( $check ) ) {
+			return $check;
 		}
 
-		$window = isset( $args['time_window'] ) ? (string) $args['time_window'] : '';
+		$length = Lab_Hours::slot_length( $quote['lab'] );
+		$share  = Lab_Bookings::shares( $quote['lab'], $quote['prices'] );
 
-		if ( ! array_key_exists( $window, self::time_windows() ) ) {
-			return new \WP_Error( 'doctor_ak_lab_time_invalid', __( 'Please choose a time.', 'doctor-ak-portal' ) );
-		}
-
-		// Today's earlier windows are gone.
-		if ( $date === $today ) {
-			$hour = (int) current_time( 'G' );
-			$ends = array( 'morning' => 12, 'afternoon' => 16, 'evening' => 20 );
-
-			if ( $hour >= $ends[ $window ] ) {
-				return new \WP_Error( 'doctor_ak_lab_time_past', __( 'That time has already passed today. Please choose a later time or another day.', 'doctor-ak-portal' ) );
-			}
-		}
-
-		// Snapshot each test's price at this lab.
+		// Snapshot each test's price (and the platform's share of it) at this lab.
 		foreach ( $order['items'] as $item ) {
-			$wpdb->update( self::items_table_name(), array( 'price' => $quote['prices'][ $item['test_id'] ] ), array( 'id' => $item['id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				self::items_table_name(),
+				array(
+					'price'        => $quote['prices'][ $item['test_id'] ],
+					'share_amount' => isset( $share['tests'][ $item['test_id'] ] ) ? $share['tests'][ $item['test_id'] ] : 0,
+				),
+				array( 'id' => $item['id'] )
+			);
 		}
 
 		$home_fee = 'home' === $collection ? (float) $quote['lab']['home_collection_fee'] : 0.0;
@@ -367,11 +362,13 @@ class Lab_Orders {
 				'status'         => self::STATUS_BOOKED,
 				'collection'     => $collection,
 				'preferred_date' => $date,
-				'time_window'    => $window,
+				'time_window'    => Lab_Hours::window_for( $slot ),
+				'slot_time'      => $slot . '-' . Lab_Hours::time_value( Lab_Hours::minutes( $slot ) + $length ),
 				'address'        => 'home' === $collection ? $address : '',
 				'patient_notes'  => isset( $args['notes'] ) ? mb_substr( trim( (string) $args['notes'] ), 0, 500 ) : '',
 				'home_fee'       => $home_fee,
 				'total'          => $quote['subtotal'] + $home_fee,
+				'share_amount'   => $share['total'],
 				'booked_at'      => $now,
 				'updated_at'     => $now,
 			),
@@ -414,16 +411,18 @@ class Lab_Orders {
 				'collection'     => '',
 				'preferred_date' => null,
 				'time_window'    => '',
+				'slot_time'      => '',
 				'address'        => '',
 				'home_fee'       => 0,
 				'total'          => 0,
+				'share_amount'   => 0,
 				'booked_at'      => null,
 				'updated_at'     => current_time( 'mysql' ),
 			),
 			array( 'id' => $order['id'] )
 		);
 
-		$wpdb->update( self::items_table_name(), array( 'price' => 0 ), array( 'order_id' => $order['id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->update( self::items_table_name(), array( 'price' => 0, 'share_amount' => 0 ), array( 'order_id' => $order['id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 
 		return true;
 	}
@@ -541,11 +540,12 @@ class Lab_Orders {
 		return array_map(
 			function ( $row ) {
 				return array(
-					'id'        => (int) $row['id'],
-					'test_id'   => (int) $row['test_id'],
-					'test_name' => (string) $row['test_name'],
-					'price'     => (float) $row['price'],
-					'note'      => (string) $row['note'],
+					'id'           => (int) $row['id'],
+					'test_id'      => (int) $row['test_id'],
+					'test_name'    => (string) $row['test_name'],
+					'price'        => (float) $row['price'],
+					'share_amount' => isset( $row['share_amount'] ) ? (float) $row['share_amount'] : 0.0,
+					'note'         => (string) $row['note'],
 				);
 			},
 			(array) $rows
@@ -602,13 +602,15 @@ class Lab_Orders {
 	/**
 	 * Order counts by status, slug => count (every status present).
 	 *
+	 * @param int $lab_id Only this lab's orders (0 = every lab).
 	 * @return array
 	 */
-	public static function status_counts() {
+	public static function status_counts( $lab_id = 0 ) {
 		global $wpdb;
 
 		$counts = array_fill_keys( array_keys( self::statuses() ), 0 );
-		$rows   = $wpdb->get_results( 'SELECT status, COUNT(*) AS total FROM ' . self::table_name() . ' GROUP BY status', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$where  = $lab_id > 0 ? $wpdb->prepare( ' WHERE lab_id = %d', (int) $lab_id ) : '';
+		$rows   = $wpdb->get_results( 'SELECT status, COUNT(*) AS total FROM ' . self::table_name() . $where . ' GROUP BY status', ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 
 		foreach ( (array) $rows as $row ) {
 			if ( isset( $counts[ $row['status'] ] ) ) {
@@ -622,7 +624,7 @@ class Lab_Orders {
 	/**
 	 * Orders for the staff list.
 	 *
-	 * @param array $args { status ('' = all), search (patient name/phone), page, per_page }.
+	 * @param array $args { status ('' = all), search (patient name/phone), lab_id (0 = all), page, per_page }.
 	 * @return array { rows, total }.
 	 */
 	public static function admin_query( array $args ) {
@@ -636,6 +638,12 @@ class Lab_Orders {
 		if ( ! empty( $args['status'] ) ) {
 			$where[]  = 'o.status = %s';
 			$params[] = $args['status'];
+		}
+
+		// One lab's orders (the lab portal; the Labs tab's "Bookings" link).
+		if ( ! empty( $args['lab_id'] ) ) {
+			$where[]  = 'o.lab_id = %d';
+			$params[] = (int) $args['lab_id'];
 		}
 
 		if ( ! empty( $args['search'] ) ) {
@@ -688,6 +696,13 @@ class Lab_Orders {
 		$statuses = self::statuses();
 		$windows  = self::time_windows();
 		$report   = (int) $row['report_attachment_id'];
+		$slot     = isset( $row['slot_time'] ) ? (string) $row['slot_time'] : '';
+		$slot_lbl = '';
+
+		// Booked to a slot ("09:00-10:00"): say that rather than the window.
+		if ( preg_match( '/^(\d{2}:\d{2})-(\d{2}:\d{2})$/', $slot, $m ) ) {
+			$slot_lbl = Lab_Hours::slot_label( $m[1], Lab_Hours::minutes( $m[2] ) - Lab_Hours::minutes( $m[1] ) );
+		}
 
 		return array(
 			'id'                => (int) $row['id'],
@@ -701,7 +716,8 @@ class Lab_Orders {
 			'collection'        => (string) $row['collection'],
 			'preferred_date'    => $row['preferred_date'] ? (string) $row['preferred_date'] : '',
 			'time_window'       => (string) $row['time_window'],
-			'time_window_label' => isset( $windows[ $row['time_window'] ] ) ? $windows[ $row['time_window'] ] : '',
+			'time_window_label' => '' !== $slot_lbl ? $slot_lbl : ( isset( $windows[ $row['time_window'] ] ) ? $windows[ $row['time_window'] ] : '' ),
+			'slot_time'         => $slot,
 			'address'           => (string) $row['address'],
 			'patient_notes'     => (string) $row['patient_notes'],
 			'home_fee'          => (float) $row['home_fee'],
@@ -718,6 +734,9 @@ class Lab_Orders {
 			'package_id'        => isset( $row['package_id'] ) ? (int) $row['package_id'] : 0,
 			'package_name'      => isset( $row['package_name'] ) ? (string) $row['package_name'] : '',
 			'package_price'     => isset( $row['package_price'] ) ? (float) $row['package_price'] : 0.0,
+			// The platform's share of the tests; the lab keeps the rest (home fee included).
+			'share_amount'      => isset( $row['share_amount'] ) ? (float) $row['share_amount'] : 0.0,
+			'lab_amount'        => max( 0, (float) $row['total'] - ( isset( $row['share_amount'] ) ? (float) $row['share_amount'] : 0.0 ) ),
 			'created_at'        => (string) $row['created_at'],
 			'items'             => self::items( (int) $row['id'] ),
 		);

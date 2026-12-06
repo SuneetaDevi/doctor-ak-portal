@@ -52,6 +52,63 @@ class Appointments {
 	const PAYMENT_MODE_MANUAL = 'manual';
 	const PAYMENT_MODE_ONLINE = 'online';
 
+	/** Post meta: the user who created the appointment (0 = guest on the website). */
+	const BOOKED_BY_META = 'doctor_ak_appointment_booked_by';
+
+	/**
+	 * Who added an appointment: the patient themselves, an admin, a
+	 * receptionist or a doctor. Appointments made before this was recorded
+	 * have no answer (role '').
+	 *
+	 * @param int $appointment_id Appointment post ID.
+	 * @return array { role: 'patient'|'admin'|'receptionist'|'doctor'|'staff'|'guest'|'', name, label }.
+	 */
+	public static function booked_by( $appointment_id ) {
+		$raw = get_post_meta( (int) $appointment_id, self::BOOKED_BY_META, true );
+
+		if ( '' === $raw ) {
+			return array( 'role' => '', 'name' => '', 'label' => '' );
+		}
+
+		$user_id = (int) $raw;
+
+		if ( $user_id <= 0 ) {
+			return array( 'role' => 'guest', 'name' => '', 'label' => __( 'Added by the patient (website, as a guest)', 'doctor-ak-portal' ) );
+		}
+
+		$user       = get_userdata( $user_id );
+		$patient_id = (int) get_post_meta( (int) $appointment_id, 'doctor_ak_appointment_patient_id', true );
+		$roles      = $user ? (array) $user->roles : array();
+		$name       = $user ? ( trim( $user->first_name . ' ' . $user->last_name ) ?: $user->display_name ) : '';
+
+		if ( $user_id === $patient_id ) {
+			return array( 'role' => 'patient', 'name' => $name, 'label' => __( 'Added by the patient', 'doctor-ak-portal' ) );
+		}
+
+		if ( in_array( 'administrator', $roles, true ) ) {
+			/* translators: %s: admin's name. */
+			return array( 'role' => 'admin', 'name' => $name, 'label' => sprintf( __( 'Added by admin · %s', 'doctor-ak-portal' ), $name ) );
+		}
+
+		if ( in_array( Roles::RECEPTIONIST_ROLE, $roles, true ) ) {
+			/* translators: %s: receptionist's name. */
+			return array( 'role' => 'receptionist', 'name' => $name, 'label' => sprintf( __( 'Added by receptionist · %s', 'doctor-ak-portal' ), $name ) );
+		}
+
+		if ( in_array( Roles::DOCTOR_ROLE, $roles, true ) ) {
+			/* translators: %s: doctor's name. */
+			return array( 'role' => 'doctor', 'name' => $name, 'label' => sprintf( __( 'Added by Dr. %s', 'doctor-ak-portal' ), $name ) );
+		}
+
+		if ( $user && in_array( Roles::PATIENT_ROLE, $roles, true ) ) {
+			/* translators: %s: account name. */
+			return array( 'role' => 'patient', 'name' => $name, 'label' => sprintf( __( 'Added by %s (patient account)', 'doctor-ak-portal' ), $name ) );
+		}
+
+		/* translators: %s: account name. */
+		return array( 'role' => 'staff', 'name' => $name, 'label' => '' !== $name ? sprintf( __( 'Added by %s', 'doctor-ak-portal' ), $name ) : '' );
+	}
+
 	/**
 	 * How early, and for how long after the scheduled start, a video
 	 * appointment's "Join Call" link is active. There's no explicit call
@@ -482,6 +539,10 @@ class Appointments {
 		update_post_meta( $post_id, 'doctor_ak_appointment_discount_percent', $discount_percent );
 		update_post_meta( $post_id, 'doctor_ak_appointment_is_instant', $is_instant ? 1 : 0 );
 		update_post_meta( $post_id, 'doctor_ak_appointment_surcharge', $surcharge );
+
+		// Who made the booking (the patient, or staff on their behalf) — 0 for
+		// a guest booking on the website. See booked_by().
+		update_post_meta( $post_id, self::BOOKED_BY_META, get_current_user_id() );
 
 		if ( self::TYPE_VIDEO === $type ) {
 			// A random, unguessable Jitsi Meet room per video appointment —
@@ -2312,6 +2373,23 @@ class Appointments {
 	}
 
 	/**
+	 * Whether an appointment whose time has passed can still be checked in
+	 * rather than rescheduled: it has a charge and that charge has been paid
+	 * (the patient turned up and paid). Free appointments that lapse still
+	 * need rescheduling.
+	 *
+	 * @param array $appointment Appointment (get() or an admin row) with charge and payment_status or is_paid.
+	 * @return bool
+	 */
+	public static function can_check_in_overdue( array $appointment ) {
+		$paid = isset( $appointment['payment_status'] )
+			? self::PAYMENT_STATUS_PAID === $appointment['payment_status']
+			: ! empty( $appointment['is_paid'] );
+
+		return (float) $appointment['charge'] > 0 && $paid;
+	}
+
+	/**
 	 * Checks a patient in for their appointment — opens a clinical Encounter
 	 * against it (see Encounters::check_in(), which calls this). Callable by
 	 * the treating doctor OR admin/receptionist (authorization is enforced
@@ -2344,7 +2422,10 @@ class Appointments {
 
 		$start = strtotime( $appointment['date'] . ' ' . $appointment['time'] );
 
-		if ( false !== $start && $start < current_time( 'timestamp' ) ) { // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- comparing against strtotime() of a stored local date/time string, not doing math that needs UTC.
+		// A lapsed appointment normally has to be rescheduled first — unless
+		// it has been paid for: the patient is here and has paid, so staff
+		// can check them in (see can_check_in_overdue()).
+		if ( false !== $start && $start < current_time( 'timestamp' ) && ! self::can_check_in_overdue( $appointment ) ) { // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- comparing against strtotime() of a stored local date/time string, not doing math that needs UTC.
 			return new \WP_Error( 'doctor_ak_appointment_overdue', __( "This appointment's time has already passed — reschedule it before checking the patient in.", 'doctor-ak-portal' ) );
 		}
 

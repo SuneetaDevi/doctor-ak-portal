@@ -113,34 +113,91 @@ class Labs {
 			return new \WP_Error( 'doctor_ak_lab_name_required', __( 'Please enter the lab’s name.', 'doctor-ak-portal' ) );
 		}
 
+		$city = isset( $posted['city'] ) ? mb_substr( sanitize_text_field( wp_unslash( $posted['city'] ) ), 0, 100 ) : '';
+
+		if ( '' === $city ) {
+			return new \WP_Error( 'doctor_ak_lab_city_required', __( 'Please enter the lab’s city — patients choose their city first, then see the labs there.', 'doctor-ak-portal' ) );
+		}
+
 		$home = ! empty( $posted['home_collection'] );
 		$fee  = isset( $posted['home_collection_fee'] ) ? (float) wp_unslash( $posted['home_collection_fee'] ) : 0;
 
-		$days = array_values( array_intersect( array_map( 'intval', (array) ( isset( $posted['open_days'] ) ? wp_unslash( $posted['open_days'] ) : array() ) ), array_keys( self::days() ) ) );
+		$coordinates = Clinic_Locations::parse_coordinates( isset( $posted['coordinates'] ) ? sanitize_text_field( wp_unslash( $posted['coordinates'] ) ) : '' );
 
-		if ( empty( $days ) ) {
-			return new \WP_Error( 'doctor_ak_lab_days_required', __( 'Please choose at least one day the lab takes bookings.', 'doctor-ak-portal' ) );
+		if ( is_wp_error( $coordinates ) ) {
+			return $coordinates;
 		}
 
-		$windows = array_values( array_intersect( array_map( 'sanitize_key', (array) ( isset( $posted['time_windows'] ) ? wp_unslash( $posted['time_windows'] ) : array() ) ), array_keys( Lab_Orders::time_windows() ) ) );
+		$share = self::percent_value( isset( $posted['share_percent'] ) ? $posted['share_percent'] : '' );
 
-		if ( empty( $windows ) ) {
-			return new \WP_Error( 'doctor_ak_lab_windows_required', __( 'Please choose at least one time window the lab takes bookings in.', 'doctor-ak-portal' ) );
+		if ( is_wp_error( $share ) ) {
+			return $share;
 		}
+
+		$hours   = isset( $posted['hours'] ) && is_array( $posted['hours'] ) ? $posted['hours'] : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- validated by Lab_Hours::sanitize_rows().
+		$methods = Lab_Hours::methods();
+		$visit   = Lab_Hours::sanitize_rows( isset( $hours['lab'] ) ? $hours['lab'] : array(), __( 'Walk-in', 'doctor-ak-portal' ) );
+
+		if ( is_wp_error( $visit ) ) {
+			return $visit;
+		}
+
+		if ( empty( $visit ) ) {
+			return new \WP_Error( 'doctor_ak_lab_days_required', __( 'Please set the walk-in hours for at least one day.', 'doctor-ak-portal' ) );
+		}
+
+		$home_hours = Lab_Hours::sanitize_rows( isset( $hours['home'] ) ? $hours['home'] : array(), $methods[ Lab_Hours::HOME ] );
+
+		if ( is_wp_error( $home_hours ) ) {
+			return $home_hours;
+		}
+
+		if ( $home && empty( $home_hours ) ) {
+			return new \WP_Error( 'doctor_ak_lab_home_hours_required', __( 'This lab collects samples at home — please set its home-collection hours for at least one day.', 'doctor-ak-portal' ) );
+		}
+
+		$slot = isset( $posted['slot_minutes'] ) ? absint( $posted['slot_minutes'] ) : Lab_Hours::DEFAULT_SLOT;
 
 		return array(
 			'name'                => mb_substr( $name, 0, 191 ),
 			'phone'               => isset( $posted['phone'] ) ? mb_substr( sanitize_text_field( wp_unslash( $posted['phone'] ) ), 0, 30 ) : '',
 			'address'             => isset( $posted['address'] ) ? mb_substr( sanitize_text_field( wp_unslash( $posted['address'] ) ), 0, 255 ) : '',
-			'city'                => isset( $posted['city'] ) ? mb_substr( sanitize_text_field( wp_unslash( $posted['city'] ) ), 0, 100 ) : '',
+			'city'                => $city,
 			'areas'               => implode( ', ', self::split_list( isset( $posted['areas'] ) ? wp_unslash( $posted['areas'] ) : '' ) ),
+			'latitude'            => $coordinates ? $coordinates[0] : null,
+			'longitude'           => $coordinates ? $coordinates[1] : null,
+			'share_percent'       => $share,
 			'home_collection'     => $home ? 1 : 0,
 			'home_collection_fee' => $home ? max( 0, round( $fee, 2 ) ) : 0,
-			'open_days'           => implode( ',', $days ),
-			'time_windows'        => implode( ',', $windows ),
+			'visit_hours'         => Lab_Hours::encode( $visit ),
+			'home_hours'          => Lab_Hours::encode( $home_hours ),
+			'slot_minutes'        => in_array( $slot, Lab_Hours::SLOT_LENGTHS, true ) ? $slot : Lab_Hours::DEFAULT_SLOT,
+			// Kept in step for anything still reading the old columns.
+			'open_days'           => implode( ',', array_keys( $visit + $home_hours ) ),
 			'blocked_dates'       => implode( ',', self::sanitize_dates( isset( $posted['blocked_dates'] ) ? wp_unslash( $posted['blocked_dates'] ) : '' ) ),
 			'active'              => empty( $posted['active'] ) ? 0 : 1,
 		);
+	}
+
+	/**
+	 * A posted percentage, 0–100 with up to two decimals; '' is 0.
+	 *
+	 * @param mixed $raw        Raw value.
+	 * @param bool  $allow_null Return null for '' (a per-test override left blank).
+	 * @return float|null|\WP_Error
+	 */
+	public static function percent_value( $raw, $allow_null = false ) {
+		$raw = is_scalar( $raw ) ? trim( str_replace( '%', '', (string) wp_unslash( $raw ) ) ) : '';
+
+		if ( '' === $raw ) {
+			return $allow_null ? null : 0.0;
+		}
+
+		if ( ! is_numeric( $raw ) || (float) $raw < 0 || (float) $raw > 100 ) {
+			return new \WP_Error( 'doctor_ak_lab_share_invalid', __( 'The platform share must be a percentage between 0 and 100.', 'doctor-ak-portal' ) );
+		}
+
+		return round( (float) $raw, 2 );
 	}
 
 	/**
@@ -254,6 +311,74 @@ class Labs {
 	}
 
 	/**
+	 * Gives every lab without hours (made before 1.3.0) walk-in hours from
+	 * its old open days and time windows, and the same home-collection hours
+	 * if it collects at home. Admins can change them afterwards.
+	 *
+	 * @return void
+	 */
+	public static function backfill_hours() {
+		global $wpdb;
+
+		$rows = $wpdb->get_results( 'SELECT id, open_days, time_windows, home_collection FROM ' . self::table_name() . " WHERE visit_hours IS NULL OR visit_hours = ''", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+
+		foreach ( (array) $rows as $row ) {
+			$hours = Lab_Hours::from_legacy(
+				array_map( 'intval', array_filter( explode( ',', (string) $row['open_days'] ) ) ),
+				array_filter( explode( ',', (string) $row['time_windows'] ) )
+			);
+
+			if ( empty( $hours ) ) {
+				$hours = Lab_Hours::defaults();
+			}
+
+			$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				self::table_name(),
+				array(
+					'visit_hours'  => Lab_Hours::encode( $hours ),
+					'home_hours'   => Lab_Hours::encode( ! empty( $row['home_collection'] ) ? $hours : array() ),
+					'slot_minutes' => Lab_Hours::DEFAULT_SLOT,
+				),
+				array( 'id' => (int) $row['id'] )
+			);
+		}
+	}
+
+	/**
+	 * Deletes a lab with its prices, centres and packages — only a lab that
+	 * was never booked (bookings and reviews keep pointing at it; switch such
+	 * a lab off instead).
+	 *
+	 * @param int $id Lab ID.
+	 * @return true|\WP_Error
+	 */
+	public static function delete( $id ) {
+		global $wpdb;
+
+		$id = (int) $id;
+
+		if ( ! self::find( $id ) ) {
+			return new \WP_Error( 'doctor_ak_lab_not_found', __( 'That lab could not be found.', 'doctor-ak-portal' ) );
+		}
+
+		$orders = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Lab_Orders::table_name() . ' WHERE lab_id = %d', $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+
+		if ( $orders > 0 ) {
+			return new \WP_Error( 'doctor_ak_lab_has_orders', __( 'This lab has bookings, so it can’t be deleted — untick “Active” to stop new bookings instead.', 'doctor-ak-portal' ) );
+		}
+
+		foreach ( Lab_Packages::all( array( 'lab_id' => $id ) ) as $package ) {
+			Lab_Packages::delete( $package['id'] );
+		}
+
+		$wpdb->delete( self::prices_table_name(), array( 'lab_id' => $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->delete( self::centres_table_name(), array( 'lab_id' => $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->delete( self::table_name(), array( 'id' => $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+
+		return true;
+	}
+
+	/**
 	 * One lab.
 	 *
 	 * @param int $id Lab ID.
@@ -321,12 +446,15 @@ class Labs {
 			}
 
 			$original = self::money_value( isset( $row['original_price'] ) ? $row['original_price'] : '' );
+			$share    = self::percent_value( isset( $row['share_percent'] ) ? $row['share_percent'] : '', true );
 
 			$rows[ (int) $test_id ] = array(
 				'price'          => $price,
 				'original_price' => $original > $price ? $original : 0,
 				'home_sampling'  => empty( $row['home_sampling'] ) ? 0 : 1,
 				'active'         => empty( $row['active'] ) ? 0 : 1,
+				// Blank (or invalid): the lab's own share applies.
+				'share_percent'  => is_wp_error( $share ) ? null : $share,
 			);
 		}
 
@@ -363,11 +491,33 @@ class Labs {
 	}
 
 	/**
+	 * Applies a lab's edited price list without touching what only admins
+	 * set: tests left out are removed; the rest are added or updated with
+	 * their per-test platform share kept as it was.
+	 *
+	 * @param int   $lab_id Lab ID.
+	 * @param array $rows   test_id => { price, original_price, home_sampling, active } (no share_percent).
+	 * @return void
+	 */
+	public static function apply_price_changes( $lab_id, array $rows ) {
+		global $wpdb;
+
+		foreach ( array_diff( array_keys( self::price_rows_for_lab( $lab_id ) ), array_map( 'intval', array_keys( $rows ) ) ) as $gone ) {
+			$wpdb->delete( self::prices_table_name(), array( 'lab_id' => (int) $lab_id, 'test_id' => (int) $gone ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+
+		foreach ( $rows as $test_id => $row ) {
+			unset( $row['share_percent'] );
+			self::upsert_price( $lab_id, (int) $test_id, (array) $row );
+		}
+	}
+
+	/**
 	 * Adds or updates one lab-test price.
 	 *
 	 * @param int   $lab_id  Lab ID.
 	 * @param int   $test_id Test ID.
-	 * @param array $row     { price, original_price?, home_sampling?, active? }.
+	 * @param array $row     { price, original_price?, home_sampling?, active?, share_percent? (null: the lab's) }.
 	 * @return void
 	 */
 	public static function upsert_price( $lab_id, $test_id, array $row ) {
@@ -375,6 +525,14 @@ class Labs {
 
 		$price    = (float) $row['price'];
 		$original = isset( $row['original_price'] ) ? (float) $row['original_price'] : 0;
+
+		// A price list import doesn't carry the share: keep the override already set.
+		if ( array_key_exists( 'share_percent', $row ) ) {
+			$share = null === $row['share_percent'] ? null : (float) $row['share_percent'];
+		} else {
+			$share = $wpdb->get_var( $wpdb->prepare( 'SELECT share_percent FROM ' . self::prices_table_name() . ' WHERE lab_id = %d AND test_id = %d', (int) $lab_id, (int) $test_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+			$share = null === $share ? null : (float) $share;
+		}
 
 		$wpdb->replace( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			self::prices_table_name(),
@@ -385,9 +543,10 @@ class Labs {
 				'original_price' => $original > $price ? $original : 0,
 				'home_sampling'  => isset( $row['home_sampling'] ) ? ( $row['home_sampling'] ? 1 : 0 ) : 1,
 				'active'         => isset( $row['active'] ) ? ( $row['active'] ? 1 : 0 ) : 1,
+				'share_percent'  => $share,
 				'updated_at'     => current_time( 'mysql' ),
 			),
-			array( '%d', '%d', '%f', '%f', '%d', '%d', '%s' )
+			array( '%d', '%d', '%f', '%f', '%d', '%d', '%f', '%s' )
 		);
 	}
 
@@ -419,7 +578,7 @@ class Labs {
 	public static function price_rows_for_lab( $lab_id ) {
 		global $wpdb;
 
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT test_id, price, original_price, home_sampling, active FROM ' . self::prices_table_name() . ' WHERE lab_id = %d', (int) $lab_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT test_id, price, original_price, home_sampling, active, share_percent FROM ' . self::prices_table_name() . ' WHERE lab_id = %d', (int) $lab_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		$out  = array();
 
 		foreach ( (array) $rows as $row ) {
@@ -572,10 +731,11 @@ class Labs {
 
 	/**
 	 * Sanitizes the centre rows of the Add/Edit Lab form: centres[n] =
-	 * { id?, name, area, address, phone }. Rows without a name are dropped.
+	 * { id?, name, area, address, phone, coordinates? "lat, lng" }. Rows
+	 * without a name are dropped.
 	 *
 	 * @param mixed $posted Raw `centres` array.
-	 * @return array List of rows.
+	 * @return array|\WP_Error List of rows.
 	 */
 	public static function sanitize_centres( $posted ) {
 		$rows = array();
@@ -591,12 +751,21 @@ class Labs {
 				continue;
 			}
 
+			$coordinates = Clinic_Locations::parse_coordinates( isset( $row['coordinates'] ) ? sanitize_text_field( wp_unslash( $row['coordinates'] ) ) : '' );
+
+			if ( is_wp_error( $coordinates ) ) {
+				/* translators: 1: centre name, 2: the problem. */
+				return new \WP_Error( $coordinates->get_error_code(), sprintf( __( '%1$s: %2$s', 'doctor-ak-portal' ), $name, $coordinates->get_error_message() ) );
+			}
+
 			$rows[] = array(
-				'id'      => isset( $row['id'] ) ? absint( $row['id'] ) : 0,
-				'name'    => $name,
-				'area'    => isset( $row['area'] ) ? mb_substr( sanitize_text_field( wp_unslash( $row['area'] ) ), 0, 100 ) : '',
-				'address' => isset( $row['address'] ) ? mb_substr( sanitize_text_field( wp_unslash( $row['address'] ) ), 0, 255 ) : '',
-				'phone'   => isset( $row['phone'] ) ? mb_substr( sanitize_text_field( wp_unslash( $row['phone'] ) ), 0, 30 ) : '',
+				'id'        => isset( $row['id'] ) ? absint( $row['id'] ) : 0,
+				'name'      => $name,
+				'area'      => isset( $row['area'] ) ? mb_substr( sanitize_text_field( wp_unslash( $row['area'] ) ), 0, 100 ) : '',
+				'address'   => isset( $row['address'] ) ? mb_substr( sanitize_text_field( wp_unslash( $row['address'] ) ), 0, 255 ) : '',
+				'phone'     => isset( $row['phone'] ) ? mb_substr( sanitize_text_field( wp_unslash( $row['phone'] ) ), 0, 30 ) : '',
+				'latitude'  => $coordinates ? $coordinates[0] : null,
+				'longitude' => $coordinates ? $coordinates[1] : null,
 			);
 		}
 
@@ -631,6 +800,8 @@ class Labs {
 				'area'       => $row['area'],
 				'address'    => $row['address'],
 				'phone'      => $row['phone'],
+				'latitude'   => isset( $row['latitude'] ) ? $row['latitude'] : null,
+				'longitude'  => isset( $row['longitude'] ) ? $row['longitude'] : null,
 				'active'     => 1,
 				'sort_order' => $i,
 			);
@@ -697,6 +868,15 @@ class Labs {
 	private static function decode( array $row ) {
 		$logo_id = isset( $row['logo_id'] ) ? (int) $row['logo_id'] : 0;
 		$logo    = $logo_id > 0 ? wp_get_attachment_image_url( $logo_id, 'thumbnail' ) : '';
+		$home    = ! empty( $row['home_collection'] );
+		$visit   = Lab_Hours::decode( isset( $row['visit_hours'] ) ? $row['visit_hours'] : null );
+		$legacy  = null === $visit
+			? Lab_Hours::from_legacy(
+				array_map( 'intval', array_filter( explode( ',', isset( $row['open_days'] ) ? (string) $row['open_days'] : '1,2,3,4,5,6' ) ) ),
+				array_filter( explode( ',', isset( $row['time_windows'] ) ? (string) $row['time_windows'] : '' ) )
+			)
+			: null;
+		$at_home = Lab_Hours::decode( isset( $row['home_hours'] ) ? $row['home_hours'] : null );
 
 		return array(
 			'id'                  => (int) $row['id'],
@@ -713,9 +893,32 @@ class Labs {
 			'open_days'           => array_map( 'intval', array_filter( explode( ',', isset( $row['open_days'] ) ? (string) $row['open_days'] : '1,2,3,4,5,6' ) ) ),
 			'time_windows'        => array_values( array_filter( explode( ',', isset( $row['time_windows'] ) ? (string) $row['time_windows'] : 'morning,afternoon,evening' ) ) ),
 			'blocked_dates'       => array_values( array_filter( explode( ',', isset( $row['blocked_dates'] ) ? (string) $row['blocked_dates'] : '' ) ) ),
+			'latitude'            => isset( $row['latitude'] ) && null !== $row['latitude'] && '' !== $row['latitude'] ? (float) $row['latitude'] : null,
+			'longitude'           => isset( $row['longitude'] ) && null !== $row['longitude'] && '' !== $row['longitude'] ? (float) $row['longitude'] : null,
+			'share_percent'       => isset( $row['share_percent'] ) ? (float) $row['share_percent'] : 0.0,
+			// Until hours are saved (labs made before 1.3.0), the old days and windows.
+			'visit_hours'         => null !== $visit ? $visit : $legacy,
+			'home_hours'          => null !== $at_home ? $at_home : ( $home && null !== $legacy ? $legacy : array() ),
+			'slot_minutes'        => isset( $row['slot_minutes'] ) ? (int) $row['slot_minutes'] : Lab_Hours::DEFAULT_SLOT,
 			'active'              => ! empty( $row['active'] ),
 			'is_demo'             => ! empty( $row['is_demo'] ),
 		);
+	}
+
+	/**
+	 * The platform's share (%) of a test at a lab: the price's own override,
+	 * else the lab's.
+	 *
+	 * @param array      $lab       Lab.
+	 * @param array|null $price_row Price row (with share_percent), or null.
+	 * @return float
+	 */
+	public static function share_for( array $lab, $price_row = null ) {
+		if ( is_array( $price_row ) && isset( $price_row['share_percent'] ) && null !== $price_row['share_percent'] ) {
+			return (float) $price_row['share_percent'];
+		}
+
+		return isset( $lab['share_percent'] ) ? (float) $lab['share_percent'] : 0.0;
 	}
 
 	/**
@@ -734,6 +937,7 @@ class Labs {
 			'discount_percent' => $original > $price && $original > 0 ? (int) floor( ( $original - $price ) / $original * 100 ) : 0,
 			'home_sampling'    => ! empty( $row['home_sampling'] ),
 			'active'           => ! empty( $row['active'] ),
+			'share_percent'    => isset( $row['share_percent'] ) && null !== $row['share_percent'] && '' !== $row['share_percent'] ? (float) $row['share_percent'] : null,
 		);
 	}
 
@@ -749,9 +953,11 @@ class Labs {
 			'lab_id'  => (int) $row['lab_id'],
 			'name'    => (string) $row['name'],
 			'area'    => (string) $row['area'],
-			'address' => (string) $row['address'],
-			'phone'   => (string) $row['phone'],
-			'active'  => ! empty( $row['active'] ),
+			'address'   => (string) $row['address'],
+			'phone'     => (string) $row['phone'],
+			'latitude'  => isset( $row['latitude'] ) && null !== $row['latitude'] && '' !== $row['latitude'] ? (float) $row['latitude'] : null,
+			'longitude' => isset( $row['longitude'] ) && null !== $row['longitude'] && '' !== $row['longitude'] ? (float) $row['longitude'] : null,
+			'active'    => ! empty( $row['active'] ),
 		);
 	}
 }

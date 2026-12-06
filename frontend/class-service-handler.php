@@ -271,6 +271,10 @@ class Service_Handler {
 				wp_send_json_error( array( 'message' => $result->get_error_message() ) );
 			}
 
+			// "Requires a doctor" describes the service, not one doctor's copy:
+			// apply it to every doctor offering it, so the public page agrees.
+			Services::set_requires_doctor_for_name( $fields['name'], $fields['requires_doctor'] );
+
 			wp_send_json_success(
 				array(
 					'message'    => __( 'Service saved successfully.', 'doctor-ak-portal' ),
@@ -292,6 +296,9 @@ class Service_Handler {
 		if ( 0 === $created_count ) {
 			wp_send_json_error( array( 'message' => __( 'The service could not be saved. Please try again.', 'doctor-ak-portal' ) ) );
 		}
+
+		// Other doctors may already offer a service with this name: keep them in step.
+		Services::set_requires_doctor_for_name( $fields['name'], $fields['requires_doctor'] );
 
 		wp_send_json_success(
 			array(

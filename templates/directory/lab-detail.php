@@ -8,8 +8,10 @@
  * @var array  $lab         Lab_Catalog::lab().
  * @var array  $rows        Tests at this lab: [ { id, name, aliases, category, category_label, sample, report, price, original_price, discount_percent, home_sampling, url, book_url } ].
  * @var array  $categories  slug => { label, count } — categories this lab covers.
- * @var array  $days        Labs::days() — 1..7 => "Mon"….
- * @var array  $windows     Time windows, slug => label.
+ * @var array  $visit_hours Walk-in hours, e.g. [ "Mon – Sat: 8 am – 8 pm" ].
+ * @var array  $home_hours  Home-collection hours (empty: none).
+ * @var array|null $rating  { average, count } of published reviews.
+ * @var array  $reviews     Latest published reviews.
  * @var array  $packages    This lab's packages.
  * @var string $landing_url Lab-tests page.
  * @var string $labs_url    All partner labs.
@@ -27,21 +29,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$dak_open = array();
-
-foreach ( $lab['open_days'] as $dak_day ) {
-	if ( isset( $days[ $dak_day ] ) ) {
-		$dak_open[] = $days[ $dak_day ];
-	}
-}
-
-$dak_windows = array();
-
-foreach ( $lab['time_windows'] as $dak_window ) {
-	if ( isset( $windows[ $dak_window ] ) ) {
-		$dak_windows[] = $windows[ $dak_window ];
-	}
-}
 // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- $icons are fixed SVG; *_html are built escaped in Lab_Browse.
 ?>
 <div class="dak-portal dak-labs-page dak-labs-browse">
@@ -60,6 +47,13 @@ foreach ( $lab['time_windows'] as $dak_window ) {
 				<div>
 					<span class="dak-labs-kicker"><?php echo $icons['flask']; ?><?php esc_html_e( 'Partner lab', 'doctor-ak-portal' ); ?></span>
 					<h1><?php echo esc_html( $lab['name'] ); ?></h1>
+					<?php if ( $rating ) : ?>
+						<p class="dak-labs-rating">
+							<?php echo Lab_Browse::stars_html( $rating['average'], sprintf( /* translators: %s: average rating. */ __( '%s out of 5 stars', 'doctor-ak-portal' ), number_format_i18n( $rating['average'], 1 ) ) ); ?>
+							<strong><?php echo esc_html( number_format_i18n( $rating['average'], 1 ) ); ?></strong>
+							<a href="#dak-labs-reviews-title"><?php echo esc_html( sprintf( /* translators: %d: number of reviews. */ _n( '%d review', '%d reviews', $rating['count'], 'doctor-ak-portal' ), $rating['count'] ) ); ?></a>
+						</p>
+					<?php endif; ?>
 				</div>
 			</div>
 
@@ -79,8 +73,11 @@ foreach ( $lab['time_windows'] as $dak_window ) {
 					);
 					?>
 				</li>
-				<?php if ( $dak_open ) : ?>
-					<li><?php echo $icons['clock']; ?><?php echo esc_html( implode( ', ', $dak_open ) . ( $dak_windows ? ' · ' . implode( ', ', $dak_windows ) : '' ) ); ?></li>
+				<?php if ( $visit_hours ) : ?>
+					<li><?php echo $icons['clock']; ?><span><?php esc_html_e( 'Walk-in:', 'doctor-ak-portal' ); ?> <?php echo esc_html( implode( '; ', $visit_hours ) ); ?></span></li>
+				<?php endif; ?>
+				<?php if ( $lab['home'] && $home_hours ) : ?>
+					<li><?php echo $icons['home']; ?><span><?php esc_html_e( 'Home collection:', 'doctor-ak-portal' ); ?> <?php echo esc_html( implode( '; ', $home_hours ) ); ?></span></li>
 				<?php endif; ?>
 				<?php if ( '' !== $lab['phone'] ) : ?>
 					<li><?php echo $icons['phone']; ?><a href="tel:<?php echo esc_attr( preg_replace( '/[^0-9+]/', '', $lab['phone'] ) ); ?>"><?php echo esc_html( $lab['phone'] ); ?></a></li>
@@ -178,6 +175,25 @@ foreach ( $lab['time_windows'] as $dak_window ) {
 					<p><?php echo esc_html( implode( ', ', array_filter( array( $lab['address'], $lab['city'] ) ) ) ); ?></p>
 				</section>
 			<?php endif; ?>
+
+			<section class="dak-labs-card dak-labs-side-card" aria-labelledby="dak-labs-reviews-title">
+				<h2 id="dak-labs-reviews-title"><?php esc_html_e( 'Patient reviews', 'doctor-ak-portal' ); ?></h2>
+				<?php if ( $reviews ) : ?>
+					<ul class="dak-labs-reviews">
+						<?php foreach ( $reviews as $dak_review ) : ?>
+							<li>
+								<?php echo Lab_Browse::stars_html( $dak_review['rating'], sprintf( /* translators: %d: stars. */ _n( '%d star', '%d stars', $dak_review['rating'], 'doctor-ak-portal' ), $dak_review['rating'] ) ); ?>
+								<?php if ( '' !== $dak_review['comment'] ) : ?>
+									<p><?php echo esc_html( $dak_review['comment'] ); ?></p>
+								<?php endif; ?>
+								<span><?php esc_html_e( 'Verified patient', 'doctor-ak-portal' ); ?> · <?php echo esc_html( date_i18n( 'M Y', strtotime( $dak_review['created_at'] ) ) ); ?></span>
+							</li>
+						<?php endforeach; ?>
+					</ul>
+				<?php else : ?>
+					<p class="dak-labs-muted"><?php esc_html_e( 'No reviews yet. Patients who book here can rate the lab after their sample is collected.', 'doctor-ak-portal' ); ?></p>
+				<?php endif; ?>
+			</section>
 
 			<section class="dak-labs-card dak-labs-side-card" aria-labelledby="dak-labs-how-title">
 				<h2 id="dak-labs-how-title"><?php esc_html_e( 'How it works', 'doctor-ak-portal' ); ?></h2>

@@ -13,6 +13,7 @@ use DoctorAKPortal\Includes\Lab_Demo_Data;
 use DoctorAKPortal\Includes\Lab_Orders;
 use DoctorAKPortal\Includes\Lab_Packages;
 use DoctorAKPortal\Includes\Lab_Price_Csv;
+use DoctorAKPortal\Includes\Lab_Reviews;
 use DoctorAKPortal\Includes\Lab_Test_Categories;
 use DoctorAKPortal\Includes\Lab_Tests;
 use DoctorAKPortal\Includes\Labs;
@@ -57,6 +58,8 @@ class Admin_Labs {
 	const CSV_UPLOAD_ACTION = 'doctor_ak_lab_prices_upload';
 	const CSV_APPLY_ACTION  = 'doctor_ak_lab_prices_apply';
 	const DEMO_ACTION       = 'doctor_ak_lab_demo';
+	const LAB_DELETE_ACTION = 'doctor_ak_lab_delete';
+	const REVIEW_ACTION     = 'doctor_ak_lab_review_status';
 	const PER_PAGE          = 20;
 
 	/**
@@ -113,9 +116,10 @@ class Admin_Labs {
 		$search = isset( $_GET['search'] ) ? sanitize_text_field( wp_unslash( $_GET['search'] ) ) : '';
 		$page   = isset( $_GET['lpage'] ) ? max( 1, absint( $_GET['lpage'] ) ) : 1;
 		$import = isset( $_GET['import'] ) ? sanitize_key( wp_unslash( $_GET['import'] ) ) : '';
+		$lab_id = isset( $_GET['lab'] ) ? absint( $_GET['lab'] ) : 0; // One lab's orders (from Dashboard → Labs).
 		// phpcs:enable
 
-		$view = in_array( $view, array( 'orders', 'labs', 'tests', 'lab', 'test', 'packages', 'package', 'prices' ), true ) ? $view : 'orders';
+		$view = in_array( $view, array( 'orders', 'labs', 'tests', 'lab', 'test', 'packages', 'package', 'prices', 'reviews' ), true ) ? $view : 'orders';
 		$data = array(
 			'view'         => $view,
 			'notice'       => $notice,
@@ -129,6 +133,7 @@ class Admin_Labs {
 				'tests'    => self::section_url( array( 'view' => 'tests' ) ),
 				'packages' => self::section_url( array( 'view' => 'packages' ) ),
 				'prices'   => self::section_url( array( 'view' => 'prices' ) ),
+				'reviews'  => self::section_url( array( 'view' => 'reviews' ) ),
 			),
 			'actions'      => array(
 				'order'      => self::ORDER_ACTION,
@@ -141,6 +146,8 @@ class Admin_Labs {
 				'csv_upload' => self::CSV_UPLOAD_ACTION,
 				'csv_apply'  => self::CSV_APPLY_ACTION,
 				'demo'       => self::DEMO_ACTION,
+				'lab_delete' => self::LAB_DELETE_ACTION,
+				'review'     => self::REVIEW_ACTION,
 			),
 			'counts'       => Lab_Orders::status_counts(),
 			'demo'         => Lab_Demo_Data::installed(),
@@ -152,10 +159,17 @@ class Admin_Labs {
 				array(
 					'status'   => 'all' === $status ? '' : $status,
 					'search'   => $search,
+					'lab_id'   => $lab_id,
 					'page'     => $page,
 					'per_page' => self::PER_PAGE,
 				)
 			);
+
+			$filter_lab = $lab_id > 0 ? Labs::find( $lab_id ) : null;
+
+			$data['lab_filter']     = $filter_lab ? $filter_lab['name'] : '';
+			$data['lab_filter_id']  = $filter_lab ? $filter_lab['id'] : 0;
+			$data['counts']         = $filter_lab ? Lab_Orders::status_counts( $filter_lab['id'] ) : $data['counts'];
 
 			$labs = array();
 
@@ -187,6 +201,7 @@ class Admin_Labs {
 			$data['labs']      = Labs::all();
 			$data['offered']   = Labs::offered_counts();
 			$data['discounts'] = Labs::max_discounts();
+			$data['ratings']   = Lab_Reviews::summaries();
 		} elseif ( 'tests' === $view ) {
 			$data['tests']           = Lab_Tests::all();
 			$data['categories']      = Lab_Test_Categories::all();
@@ -197,7 +212,7 @@ class Admin_Labs {
 			$data['centres']      = $data['lab'] ? Labs::centres_for_lab( $id ) : array();
 			$data['tests']        = Lab_Tests::all();
 			$data['days']         = Labs::days();
-			$data['time_windows'] = Lab_Orders::time_windows();
+			$data['city_options'] = self::city_options();
 		} elseif ( 'test' === $view ) {
 			$data['test']         = $id > 0 ? Lab_Tests::find( $id ) : null;
 			$data['sample_types'] = Lab_Tests::sample_types();
@@ -217,6 +232,38 @@ class Admin_Labs {
 			$data['package'] = $id > 0 ? Lab_Packages::find( $id ) : null;
 			$data['labs']    = Labs::all();
 			$data['tests']   = Lab_Tests::all();
+		} elseif ( 'reviews' === $view ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only filter.
+			$rstatus = isset( $_GET['rstatus'] ) ? sanitize_key( wp_unslash( $_GET['rstatus'] ) ) : '';
+			$rstatus = array_key_exists( $rstatus, Lab_Reviews::statuses() ) ? $rstatus : '';
+			$result  = Lab_Reviews::admin_query(
+				array(
+					'status'   => $rstatus,
+					'page'     => $page,
+					'per_page' => 50,
+				)
+			);
+			$labs    = array();
+
+			foreach ( Labs::all() as $lab ) {
+				$labs[ $lab['id'] ] = $lab['name'];
+			}
+
+			$data['review_status']   = $rstatus;
+			$data['review_statuses'] = Lab_Reviews::statuses();
+			$data['reviews']         = array_map(
+				function ( $review ) use ( $labs ) {
+					$patient = get_userdata( $review['patient_id'] );
+					$order   = Lab_Orders::find( $review['order_id'] );
+
+					$review['lab_name']     = isset( $labs[ $review['lab_id'] ] ) ? $labs[ $review['lab_id'] ] : '';
+					$review['patient_name'] = $patient ? ( trim( $patient->first_name . ' ' . $patient->last_name ) ?: $patient->display_name ) : '—';
+					$review['booking']      = $order && '' !== $order['booking_ref'] ? $order['booking_ref'] : sprintf( 'LAB-%04d', $review['order_id'] );
+
+					return $review;
+				},
+				$result['rows']
+			);
 		} elseif ( 'prices' === $view ) {
 			$data['labs']   = Labs::all();
 			$data['import'] = '' !== $import ? Lab_Price_Csv::stored( $import ) : null;
@@ -224,6 +271,34 @@ class Admin_Labs {
 		}
 
 		return $loader->get_template( 'dashboard/partials/admin-lab-tests.php', $data );
+	}
+
+	/**
+	 * City names for the lab form: the admin's Settings → Locations cities and
+	 * the cities labs already use.
+	 *
+	 * @return string[]
+	 */
+	private static function city_options() {
+		$names = array();
+
+		foreach ( \DoctorAKPortal\Includes\Locations::get_all() as $country ) {
+			foreach ( isset( $country['cities'] ) ? (array) $country['cities'] : array() as $city ) {
+				if ( ! empty( $city['name'] ) ) {
+					$names[ mb_strtolower( $city['name'] ) ] = $city['name'];
+				}
+			}
+		}
+
+		foreach ( Labs::all() as $lab ) {
+			if ( '' !== $lab['city'] ) {
+				$names[ mb_strtolower( $lab['city'] ) ] = $lab['city'];
+			}
+		}
+
+		natcasesort( $names );
+
+		return array_values( $names );
 	}
 
 	/**
@@ -371,6 +446,10 @@ class Admin_Labs {
 			self::back( array( 'view' => 'lab', 'id' => $id ), '', $fields );
 		}
 
+		if ( is_wp_error( $centres ) ) {
+			self::back( array( 'view' => 'lab', 'id' => $id ), '', $centres );
+		}
+
 		// Logo: a new upload replaces the old one; "remove" clears it.
 		if ( ! empty( $_FILES['logo']['name'] ) ) {
 			$logo_id = ( new Profile_Picture_Uploader() )->upload( $_FILES['logo'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- validated by the uploader.
@@ -394,6 +473,44 @@ class Admin_Labs {
 		Labs::set_prices( $id, $prices );
 
 		self::back( array( 'view' => 'labs' ), 'lab_saved' );
+	}
+
+	/**
+	 * POST: deletes a lab that was never booked.
+	 *
+	 * @return void
+	 */
+	public static function handle_delete_lab() {
+		self::guard();
+
+		$id     = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$result = Labs::delete( $id );
+
+		if ( is_wp_error( $result ) ) {
+			self::back( array( 'view' => 'lab', 'id' => $id ), '', $result );
+		}
+
+		\DoctorAKPortal\Includes\Lab_Catalog::changed();
+		self::back( array( 'view' => 'labs' ), 'lab_deleted' );
+	}
+
+	/**
+	 * POST: hides or shows a lab review.
+	 *
+	 * @return void
+	 */
+	public static function handle_review_status() {
+		self::guard();
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$id      = isset( $_POST['review_id'] ) ? absint( $_POST['review_id'] ) : 0;
+		$status  = isset( $_POST['status'] ) ? sanitize_key( wp_unslash( $_POST['status'] ) ) : '';
+		$rstatus = isset( $_POST['return_rstatus'] ) ? sanitize_key( wp_unslash( $_POST['return_rstatus'] ) ) : '';
+		// phpcs:enable
+
+		Lab_Reviews::set_status( $id, $status );
+
+		self::back( array_filter( array( 'view' => 'reviews', 'rstatus' => $rstatus ) ), 'review_updated' );
 	}
 
 	/**

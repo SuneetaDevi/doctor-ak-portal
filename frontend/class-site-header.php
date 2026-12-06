@@ -146,7 +146,7 @@ class Site_Header {
 			return false;
 		}
 
-		foreach ( array( 'admin_dashboard', 'doctor_dashboard', 'patient_dashboard' ) as $tag ) {
+		foreach ( array( 'admin_dashboard', 'doctor_dashboard', 'patient_dashboard', 'lab_portal' ) as $tag ) {
 			if ( has_shortcode( $post->post_content, $tag ) ) {
 				return true;
 			}
@@ -231,7 +231,7 @@ class Site_Header {
 			'clinics_url'        => Page_Finder::url_for_shortcode( 'clinics_directory' ),
 			// "Book a lab test" — always linked, like Services.
 			'lab_tests_url'      => Lab_Tests_Page::public_url(),
-			'lab_cart_url'       => Lab_Checkout::checkout_url(),
+			'lab_cart_url'       => Lab_Checkout::compare_url(),
 			'blogs_url'          => Page_Finder::url_for_shortcode( 'blogs_directory' ),
 			'doctor_specialties' => Home_Page::specialties_in_use( $directory_url ),
 			'doctor_index'       => self::doctors_for_menu(),
@@ -416,6 +416,10 @@ class Site_Header {
 	private static function dashboard_shortcode_for( \WP_User $user, $is_doctor ) {
 		if ( user_can( $user, 'manage_options' ) ) {
 			return 'admin_dashboard';
+		}
+
+		if ( in_array( Roles::LAB_ROLE, (array) $user->roles, true ) ) {
+			return 'lab_portal';
 		}
 
 		return $is_doctor ? 'doctor_dashboard' : 'patient_dashboard';

@@ -35,7 +35,7 @@ class Lab_Browse {
 	/**
 	 * Which browse view this request asks for, or null for the landing page.
 	 *
-	 * @return array|null { type: test|lab|category|labs|checkout|booking, key }
+	 * @return array|null { type: test|lab|category|labs|compare|checkout|booking, key }
 	 */
 	public static function request() {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only public lookups.
@@ -54,7 +54,7 @@ class Lab_Browse {
 
 		$view = get_query_var( self::VIEW_QUERY_VAR );
 
-		if ( 'labs' === $view || 'checkout' === $view ) {
+		if ( in_array( $view, array( 'labs', 'compare', 'checkout' ), true ) ) {
 			return array( 'type' => $view, 'key' => '' );
 		}
 
@@ -151,7 +151,7 @@ class Lab_Browse {
 			return null;
 		}
 
-		if ( 'checkout' === $request['type'] || 'booking' === $request['type'] ) {
+		if ( in_array( $request['type'], array( 'compare', 'checkout', 'booking' ), true ) ) {
 			return Lab_Checkout::meta( $request['type'] );
 		}
 
@@ -227,6 +227,8 @@ class Lab_Browse {
 				return self::render_lab( $loader, (int) $request['key'] );
 			case 'category':
 				return self::render_category( $loader, (string) $request['key'] );
+			case 'compare':
+				return Lab_Checkout::render_compare( $loader );
 			case 'checkout':
 				return Lab_Checkout::render_checkout( $loader );
 			case 'booking':
@@ -500,8 +502,10 @@ class Lab_Browse {
 					'lab'          => $lab,
 					'rows'         => $rows,
 					'categories'   => $categories,
-					'days'         => Labs::days(),
-					'windows'      => Lab_Orders::time_windows(),
+					'visit_hours'  => \DoctorAKPortal\Includes\Lab_Hours::summary_lines( \DoctorAKPortal\Includes\Lab_Hours::for_method( $lab, \DoctorAKPortal\Includes\Lab_Hours::VISIT ) ),
+					'home_hours'   => \DoctorAKPortal\Includes\Lab_Hours::summary_lines( \DoctorAKPortal\Includes\Lab_Hours::for_method( $lab, \DoctorAKPortal\Includes\Lab_Hours::HOME ) ),
+					'rating'       => self::rating_for( $lab['id'] ),
+					'reviews'      => \DoctorAKPortal\Includes\Lab_Reviews::for_lab( $lab['id'], 5 ),
 					'packages'     => self::packages_for_view( array( 'lab_id' => $lab['id'] ) ),
 					'crumbs_html'  => self::crumbs_html( $crumbs ),
 					'schema_html'  => self::schema_html( $schema ),
@@ -772,6 +776,36 @@ class Lab_Browse {
 	}
 
 	/**
+	 * A lab's published rating, or null without reviews.
+	 *
+	 * @param int $lab_id Lab ID.
+	 * @return array|null { average, count }
+	 */
+	public static function rating_for( $lab_id ) {
+		$all = \DoctorAKPortal\Includes\Lab_Reviews::summaries( array( (int) $lab_id ) );
+
+		return isset( $all[ (int) $lab_id ] ) ? $all[ (int) $lab_id ] : null;
+	}
+
+	/**
+	 * Five stars as text-free markup (screen readers get the label).
+	 *
+	 * @param float  $average 0–5.
+	 * @param string $label   Accessible label, e.g. "4.5 out of 5 stars".
+	 * @return string HTML.
+	 */
+	public static function stars_html( $average, $label ) {
+		$filled = (int) round( (float) $average );
+		$html   = '<span class="dak-labs-stars" role="img" aria-label="' . esc_attr( $label ) . '">';
+
+		for ( $i = 1; $i <= 5; $i++ ) {
+			$html .= '<span class="' . ( $i <= $filled ? 'is-on' : '' ) . '" aria-hidden="true">★</span>';
+		}
+
+		return $html . '</span>';
+	}
+
+	/**
 	 * Up to two initials for a lab without a logo ("Demo Lab — Clifton" → "DC").
 	 *
 	 * @param string $name Name.
@@ -817,6 +851,9 @@ class Lab_Browse {
 			'wallet' => '<rect x="2.5" y="5" width="15" height="11" rx="1.8"/><path d="M2.5 8.5h15"/><circle cx="14.2" cy="12" r="1"/>',
 			'user'   => '<circle cx="10" cy="7" r="3.2"/><path d="M3.8 17c.8-3.2 3.2-5 6.2-5s5.4 1.8 6.2 5"/>',
 			'lock'   => '<rect x="4" y="8.5" width="12" height="8.5" rx="1.8"/><path d="M7 8.5V6a3 3 0 0 1 6 0v2.5"/>',
+			'route'  => '<circle cx="5" cy="15" r="2"/><circle cx="15" cy="5" r="2"/><path d="M7 15h5.5a2.5 2.5 0 0 0 0-5h-5a2.5 2.5 0 0 1 0-5H13"/>',
+			'star'   => '<path d="M10 2.8l2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 8l5-.7z"/>',
+			'gps'    => '<circle cx="10" cy="10" r="3"/><path d="M10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18"/><circle cx="10" cy="10" r="6.2"/>',
 		);
 
 		return array_map(

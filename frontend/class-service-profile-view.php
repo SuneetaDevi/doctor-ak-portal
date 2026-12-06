@@ -136,11 +136,23 @@ class Service_Profile_View {
 		$group      = null;
 
 		if ( $service ) {
-			$rows                     = Services::active_rows_by_name( $service['name'] );
-			$group                    = $this->build_group( $service['name'], $rows );
-			$group['requires_doctor'] = $service['requires_doctor'];
+			$rows  = Services::active_rows_by_name( $service['name'] );
+			$group = $this->build_group( $service['name'], $rows );
+
+			// Booked with a doctor if any doctor's row says so — not just the
+			// row in the link (rows could disagree after an older admin edit).
+			// Then the doctors listed are those whose rows are booked that way.
+			$group['requires_doctor'] = Services::rows_require_doctor( $rows );
+			$doctor_rows              = array_values(
+				array_filter(
+					$rows,
+					function ( $row ) {
+						return ! empty( $row['requires_doctor'] );
+					}
+				)
+			);
 			$group['service_id']      = $service['id'];
-			$group['clinic_groups']   = $this->build_clinic_groups( $rows );
+			$group['clinic_groups']   = $this->build_clinic_groups( $doctor_rows );
 			$group['category']        = $service['category'];
 			$group['category_label']  = $service['category_label'];
 			$group['related']         = $this->related_services( $service );

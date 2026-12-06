@@ -49,7 +49,7 @@ class Page_Installer {
 	 *
 	 * @var string
 	 */
-	const VERSION = '1.5.0'; // 1.5.0: Lab Tests page.
+	const VERSION = '1.6.0'; // 1.5.0: Lab Tests page. 1.6.0: Lab Portal.
 
 	/**
 	 * Self-healing install, safe to run on every request: does nothing once
@@ -99,6 +99,7 @@ class Page_Installer {
 		'doctor_dashboard'        => 'Doctor Dashboard',
 		'patient_dashboard'       => 'Patient Dashboard',
 		'admin_dashboard'         => 'Admin Dashboard',
+		'lab_portal'              => 'Lab Portal',
 	);
 
 	/**

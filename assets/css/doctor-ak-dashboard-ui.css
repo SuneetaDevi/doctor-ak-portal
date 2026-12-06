@@ -7676,3 +7676,466 @@ body.dak-app-page .dak-portal .dak-lab-csv-errors ul {
 		justify-content: flex-start !important;
 	}
 }
+
+
+/* ---- Lab Tests admin: hours, map points, share; patient lab reviews ------- */
+body.dak-app-page .dak-portal .dak-lab-centre {
+	grid-template-columns: 1.2fr 1fr 2fr 1fr 1.2fr !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-hours {
+	max-width: 760px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-hours th[scope="row"] {
+	width: 70px !important;
+	font-weight: 700 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-hours-cell {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 6px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-hours-cell input[type="time"] {
+	width: 118px !important;
+	min-height: 36px !important;
+	padding: 4px 8px !important;
+}
+
+/* A closed day greys its times out. */
+body.dak-app-page .dak-portal .dak-lab-hours-cell:has( input[type="checkbox"]:not( :checked ) ) input[type="time"] {
+	opacity: 0.4 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-price-share input {
+	width: 72px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-delete {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 10px !important;
+	margin-top: 16px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-admin-warn {
+	color: var( --dak-tint-amber-text, #b45309 ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-admin-stars {
+	color: #f5a524 !important;
+	letter-spacing: 1px !important;
+	white-space: nowrap !important;
+}
+
+/* Patient: rate the lab. Stars are laid out 5→1 and shown reversed, so
+   hovering or picking one lights it and the ones before it. */
+body.dak-app-page .dak-portal .dak-lab-review {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 10px !important;
+	margin-top: 14px !important;
+	padding-top: 14px !important;
+	border-top: 1px solid var( --dak-border ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-review fieldset {
+	margin: 0 !important;
+	padding: 0 !important;
+	border: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-review legend {
+	margin-bottom: 6px !important;
+	font-weight: 700 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-stars {
+	display: inline-flex !important;
+	flex-direction: row-reverse !important;
+	gap: 2px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-stars input {
+	position: absolute !important;
+	opacity: 0 !important;
+	pointer-events: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-stars label {
+	font-size: 28px !important;
+	line-height: 1 !important;
+	color: var( --dak-border ) !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-stars input:checked ~ label,
+body.dak-app-page .dak-portal .dak-lab-stars label:hover,
+body.dak-app-page .dak-portal .dak-lab-stars label:hover ~ label {
+	color: #f5a524 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-stars input:focus-visible + label {
+	outline: 2px solid var( --dak-primary ) !important;
+	outline-offset: 2px !important;
+	border-radius: 4px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-review textarea {
+	width: 100% !important;
+	max-width: 560px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-review .dak-button {
+	align-self: flex-start !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-review-done {
+	margin: 12px 0 0 !important;
+	font-size: 14px !important;
+	color: var( --dak-muted ) !important;
+}
+
+@media ( max-width: 1100px ) {
+	body.dak-app-page .dak-portal .dak-lab-centre {
+		grid-template-columns: 1.2fr 1fr 2fr !important;
+	}
+}
+
+@media ( max-width: 760px ) {
+	body.dak-app-page .dak-portal .dak-lab-centre {
+		grid-template-columns: minmax( 0, 1fr ) minmax( 0, 1fr ) !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-lab-hours-cell input[type="time"] {
+		width: 100px !important;
+	}
+}
+
+/* Who added an appointment (notifications and appointment lists). */
+.dak-portal .dak-notification-added-by,
+.dak-portal .dak-added-by {
+	display: inline-flex !important;
+	align-self: flex-start !important;
+	width: fit-content !important;
+	margin-top: 4px !important;
+	padding: 1px 8px !important;
+	border-radius: 999px !important;
+	background: var( --dak-bg-subtle, #f1f5f4 ) !important;
+	color: var( --dak-muted, #64748b ) !important;
+	font-size: 12px !important;
+	font-weight: 600 !important;
+	line-height: 1.6 !important;
+	white-space: nowrap !important;
+}
+
+.dak-portal .dak-notification-added-by.is-admin,
+.dak-portal .dak-added-by.is-admin {
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+	color: var( --dak-primary, #10614a ) !important;
+}
+
+.dak-portal .dak-notification-added-by.is-receptionist,
+.dak-portal .dak-added-by.is-receptionist {
+	background: var( --dak-tint-amber, #fef3c7 ) !important;
+	color: var( --dak-tint-amber-text, #92400e ) !important;
+}
+
+/* Receptionist clinic assignment: Select all / Clear / Copy / Paste. */
+.dak-portal .dak-clinic-tools {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 6px !important;
+	margin-top: 8px !important;
+}
+
+.dak-portal .dak-clinic-tools-status {
+	font-size: 12.5px !important;
+	font-weight: 600 !important;
+	color: var( --dak-primary, #10614a ) !important;
+}
+
+/* ---- Dashboard → Labs (directory) and the lab portal --------------------- */
+body.dak-app-page .dak-portal .dak-lab-dir-grid {
+	display: grid !important;
+	grid-template-columns: repeat( auto-fill, minmax( 360px, 1fr ) ) !important;
+	gap: 16px !important;
+	margin-top: 16px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-card {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 12px !important;
+	padding: 18px !important;
+	scroll-margin-top: 90px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-card.is-off {
+	opacity: 0.75 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-head {
+	display: flex !important;
+	align-items: center !important;
+	gap: 12px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-head > div {
+	flex: 1 1 auto !important;
+	min-width: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-head h2 {
+	margin: 0 !important;
+	font-size: 17px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-logo {
+	display: inline-flex !important;
+	flex: 0 0 44px !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 44px !important;
+	height: 44px !important;
+	overflow: hidden !important;
+	border-radius: 12px !important;
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+	color: var( --dak-primary, #10614a ) !important;
+	font-weight: 800 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-logo img {
+	width: 100% !important;
+	height: 100% !important;
+	object-fit: cover !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-pills {
+	display: flex !important;
+	flex-direction: column !important;
+	align-items: flex-end !important;
+	gap: 4px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-facts {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 6px !important;
+	margin: 0 !important;
+	font-size: 13.5px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-facts > div {
+	display: grid !important;
+	grid-template-columns: 112px minmax( 0, 1fr ) !important;
+	gap: 8px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-facts dt {
+	color: var( --dak-muted ) !important;
+	font-weight: 600 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-facts dd {
+	margin: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-facts dd a {
+	margin-left: 6px !important;
+	color: var( --dak-primary ) !important;
+	font-weight: 600 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-facts dd a:first-child {
+	margin-left: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-line {
+	display: block !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-actions {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 8px !important;
+	margin-top: auto !important;
+	padding-top: 10px !important;
+	border-top: 1px solid var( --dak-border ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-staff {
+	padding-top: 12px !important;
+	border-top: 1px dashed var( --dak-border ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-staff h3 {
+	margin: 0 0 6px !important;
+	font-size: 15px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-staff-list {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 8px !important;
+	margin: 10px 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-staff-list li {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 8px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-staff-list li > span:first-child {
+	display: flex !important;
+	flex: 1 1 180px !important;
+	flex-direction: column !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-add {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 8px !important;
+	margin-top: 10px !important;
+	padding: 12px !important;
+	border-radius: 12px !important;
+	background: var( --dak-bg-subtle, #f6f9f8 ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-add .dak-button {
+	align-self: flex-start !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-requests {
+	margin-bottom: 16px !important;
+	border-color: var( --dak-tint-amber-text, #b45309 ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-requests h2 {
+	margin: 0 0 10px !important;
+	font-size: 17px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-request {
+	padding: 12px 0 !important;
+	border-top: 1px solid var( --dak-border ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-request header {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: baseline !important;
+	gap: 8px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-request ul,
+body.dak-app-page .dak-portal .dak-lab-portal-pending ul {
+	margin: 8px 0 !important;
+	padding-left: 18px !important;
+	font-size: 13.5px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-request-actions,
+body.dak-app-page .dak-portal .dak-lab-dir-reject {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 8px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-dir-reject input[type="text"] {
+	width: 260px !important;
+	max-width: 100% !important;
+	min-height: 34px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-portal-pending {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 4px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-portal-totals {
+	display: grid !important;
+	grid-template-columns: repeat( 4, minmax( 0, 1fr ) ) !important;
+	gap: 10px !important;
+	margin: 14px 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-portal-totals > div {
+	padding: 12px 14px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: 12px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-portal-totals > div.is-main {
+	border-color: var( --dak-primary ) !important;
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-portal-totals dt {
+	font-size: 12px !important;
+	font-weight: 600 !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-portal-totals dd {
+	margin: 4px 0 0 !important;
+	font-size: 20px !important;
+	font-weight: 800 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-portal-rating {
+	display: flex !important;
+	align-items: baseline !important;
+	gap: 8px !important;
+	margin: 0 0 14px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-portal-rating strong {
+	font-size: 28px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-portal-review-list {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 12px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-portal-review-list li {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 4px !important;
+	padding-bottom: 12px !important;
+	border-bottom: 1px solid var( --dak-border ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-portal-review-list p {
+	margin: 0 !important;
+}
+
+@media ( max-width: 760px ) {
+	body.dak-app-page .dak-portal .dak-lab-dir-grid {
+		grid-template-columns: minmax( 0, 1fr ) !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-lab-portal-totals {
+		grid-template-columns: repeat( 2, minmax( 0, 1fr ) ) !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-lab-dir-facts > div {
+		grid-template-columns: 96px minmax( 0, 1fr ) !important;
+	}
+}

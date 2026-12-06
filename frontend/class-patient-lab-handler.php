@@ -8,7 +8,10 @@
 
 namespace DoctorAKPortal\Frontend;
 
+use DoctorAKPortal\Includes\Lab_Geo;
+use DoctorAKPortal\Includes\Lab_Hours;
 use DoctorAKPortal\Includes\Lab_Orders;
+use DoctorAKPortal\Includes\Lab_Reviews;
 use DoctorAKPortal\Includes\Lab_Tests;
 use DoctorAKPortal\Includes\Labs;
 use DoctorAKPortal\Includes\Notification_Center;
@@ -23,10 +26,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Class Patient_Lab_Handler
  *
  * Builds the tab's view model (Patient_Dashboard renders it) and handles
- * the two things a patient does there: book suggested tests (one request,
- * with sensible choices already made) and cancel a booking before the
- * sample is collected. A patient only ever sees and changes their own
- * orders.
+ * what a patient does there: book suggested tests (a lab, lab visit or home
+ * collection, and a time slot from that lab's hours — sensible choices
+ * already made), cancel a booking before the sample is collected, and rate
+ * the lab once it has been. A patient only ever sees and changes their own
+ * orders. Labs in the patient's chosen city (Lab_Geo) are listed first.
  */
 class Patient_Lab_Handler {
 
@@ -36,11 +40,14 @@ class Patient_Lab_Handler {
 	 * Everything the tab shows for a patient.
 	 *
 	 * @param int $patient_id Patient user ID.
-	 * @return array { orders: [...], days: [ { value, label } ], windows: slug => label, hour: int, saved_address: string }
+	 * @return array { orders: [...], saved_address: string }
 	 */
 	public static function view_model( $patient_id ) {
 		$orders   = Lab_Orders::for_patient( $patient_id );
 		$test_ids = array();
+		$reviews  = Lab_Reviews::for_orders( wp_list_pluck( $orders, 'id' ) );
+		$ratings  = Lab_Reviews::summaries();
+		$location = Lab_Geo::current();
 
 		foreach ( $orders as $order ) {
 			foreach ( $order['items'] as $item ) {
@@ -76,18 +83,47 @@ class Patient_Lab_Handler {
 						}
 					}
 
+					$lab       = $quote['lab'];
+					$home_days = $quote['covers_all'] ? Lab_Hours::days( $lab, Lab_Hours::HOME ) : array();
+
 					$order['quotes'][] = array(
-						'lab_id'     => $quote['lab']['id'],
-						'name'       => $quote['lab']['name'],
-						'place'      => implode( ', ', array_filter( array( $quote['lab']['address'], $quote['lab']['city'] ) ) ),
+						'lab_id'     => $lab['id'],
+						'name'       => $lab['name'],
+						'place'      => implode( ', ', array_filter( array( $lab['address'], $lab['city'] ) ) ),
 						'covers_all' => $quote['covers_all'],
 						'missing'    => $missing,
 						'subtotal'   => $quote['subtotal'],
-						'home'       => $quote['lab']['home_collection'],
-						'home_fee'   => $quote['lab']['home_collection_fee'],
+						'home'       => ! empty( $home_days ),
+						'home_fee'   => $lab['home_collection_fee'],
+						'in_city'    => $location ? Lab_Geo::in_city( $lab, $location['city'] ) : true,
+						'rating'     => isset( $ratings[ $lab['id'] ] ) ? $ratings[ $lab['id'] ] : null,
+						// Bookable days and slots for each way of giving the sample.
+						'methods'    => $quote['covers_all'] ? array(
+							Lab_Hours::VISIT => Lab_Hours::days( $lab, Lab_Hours::VISIT ),
+							Lab_Hours::HOME  => $home_days,
+						) : array(),
 					);
 				}
+
+				// Labs in the patient's city first, then cheapest.
+				usort(
+					$order['quotes'],
+					function ( $a, $b ) {
+						if ( $a['covers_all'] !== $b['covers_all'] ) {
+							return $a['covers_all'] ? -1 : 1;
+						}
+
+						if ( $a['in_city'] !== $b['in_city'] ) {
+							return $a['in_city'] ? -1 : 1;
+						}
+
+						return $a['subtotal'] <=> $b['subtotal'];
+					}
+				);
 			}
+
+			$order['review']     = isset( $reviews[ $order['id'] ] ) ? $reviews[ $order['id'] ] : null;
+			$order['can_review'] = Lab_Reviews::can_review( $order, $patient_id );
 
 			$lab                  = $order['lab_id'] > 0 ? Labs::find( $order['lab_id'] ) : null;
 			$order['lab_name']    = $lab ? $lab['name'] : '';
@@ -98,43 +134,8 @@ class Patient_Lab_Handler {
 
 		return array(
 			'orders'        => $orders,
-			'days'          => self::booking_days(),
-			'windows'       => Lab_Orders::time_windows(),
-			'hour'          => (int) current_time( 'G' ),
 			'saved_address' => (string) get_user_meta( $patient_id, Lab_Orders::ADDRESS_META_KEY, true ),
 		);
-	}
-
-	/**
-	 * The next 7 bookable days; today only while a window is still open
-	 * (before 8 pm). Shared with the public "Book a lab test" page.
-	 *
-	 * @return array List of { value 'Y-m-d', label, isToday }.
-	 */
-	public static function booking_days() {
-		$today = current_time( 'Y-m-d' );
-		$hour  = (int) current_time( 'G' );
-		$days  = array();
-
-		for ( $offset = $hour >= 20 ? 1 : 0; count( $days ) < 7; $offset++ ) {
-			$date = gmdate( 'Y-m-d', strtotime( $today . ' +' . $offset . ' days' ) );
-
-			if ( 0 === $offset ) {
-				$label = __( 'Today', 'doctor-ak-portal' );
-			} elseif ( 1 === $offset ) {
-				$label = __( 'Tomorrow', 'doctor-ak-portal' );
-			} else {
-				$label = date_i18n( 'D j M', strtotime( $date ) );
-			}
-
-			$days[] = array(
-				'value'   => $date,
-				'label'   => $label,
-				'isToday' => 0 === $offset,
-			);
-		}
-
-		return $days;
 	}
 
 	/**
@@ -173,7 +174,7 @@ class Patient_Lab_Handler {
 				'lab_id'      => isset( $_POST['lab_id'] ) ? absint( wp_unslash( $_POST['lab_id'] ) ) : 0,
 				'collection'  => isset( $_POST['collection'] ) ? sanitize_key( wp_unslash( $_POST['collection'] ) ) : 'lab',
 				'date'        => isset( $_POST['date'] ) ? sanitize_text_field( wp_unslash( $_POST['date'] ) ) : '',
-				'time_window' => isset( $_POST['time_window'] ) ? sanitize_key( wp_unslash( $_POST['time_window'] ) ) : '',
+				'slot'        => isset( $_POST['slot'] ) ? sanitize_text_field( wp_unslash( $_POST['slot'] ) ) : '',
 				'address'     => isset( $_POST['address'] ) ? sanitize_textarea_field( wp_unslash( $_POST['address'] ) ) : '',
 				'notes'       => isset( $_POST['notes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['notes'] ) ) : '',
 			)
@@ -187,6 +188,32 @@ class Patient_Lab_Handler {
 		Notification_Center::notify_lab_event( Lab_Orders::find( $order_id ), 'booked' );
 
 		wp_send_json_success( array( 'message' => __( 'Booked! We’ll see you then — pay at collection.', 'doctor-ak-portal' ) ) );
+	}
+
+	/**
+	 * AJAX: the patient rates the lab of one of their bookings.
+	 *
+	 * @return void
+	 */
+	public function handle_review() {
+		$user = self::patient_from_request();
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in patient_from_request().
+		$result = Lab_Reviews::add(
+			isset( $_POST['order_id'] ) ? absint( wp_unslash( $_POST['order_id'] ) ) : 0,
+			$user->ID,
+			isset( $_POST['rating'] ) ? absint( wp_unslash( $_POST['rating'] ) ) : 0,
+			isset( $_POST['comment'] ) ? sanitize_textarea_field( wp_unslash( $_POST['comment'] ) ) : ''
+		);
+		// phpcs:enable
+
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+		}
+
+		\DoctorAKPortal\Includes\Lab_Catalog::changed();
+
+		wp_send_json_success( array( 'message' => __( 'Thank you — your review helps other patients choose.', 'doctor-ak-portal' ) ) );
 	}
 
 	/**

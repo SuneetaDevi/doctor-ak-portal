@@ -102,6 +102,7 @@ class Admin_Dashboard {
 			'services'           => 'Services',
 			'service-requests'   => 'Service Requests',
 			'lab-tests'          => 'Lab Tests',
+			'labs'               => 'Labs',
 			'video-consultation' => 'Video Consultation',
 			'doctor-sessions'    => 'Doctor Sessions',
 		),
@@ -132,7 +133,7 @@ class Admin_Dashboard {
 	 *
 	 * @var array
 	 */
-	const RECEPTIONIST_ALLOWED_SECTIONS = array( 'dashboard', 'appointments', 'patients', 'crm', 'doctors', 'clinic', 'services', 'service-requests', 'lab-tests', 'doctor-sessions', 'settings', 'encounter', 'encounters', 'notifications', 'videos' );
+	const RECEPTIONIST_ALLOWED_SECTIONS = array( 'dashboard', 'appointments', 'patients', 'crm', 'doctors', 'clinic', 'services','service-requests', 'lab-tests', 'labs', 'doctor-sessions', 'settings', 'encounter', 'encounters', 'notifications', 'videos' );
 
 	/**
 	 * Section slugs that exist and are reachable, but deliberately have no
@@ -1949,6 +1950,9 @@ class Admin_Dashboard {
 				} elseif ( Admin_Labs::SECTION === $slug ) {
 					// Booked lab tests waiting for their sample.
 					$badge = Admin_Labs::badge_count();
+				} elseif ( Admin_Lab_Directory::SECTION === $slug ) {
+					// Labs' own changes waiting for approval.
+					$badge = Admin_Lab_Directory::badge_count();
 				}
 
 				$group_items[] = array(
@@ -2162,15 +2166,12 @@ class Admin_Dashboard {
 
 		if ( 'notifications' === $section ) {
 			$dashboard_url = Page_Finder::url_for_shortcode( self::SHORTCODE_TAG );
-			$selected_date = isset( $_GET['date'] ) ? sanitize_text_field( wp_unslash( $_GET['date'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
 			$unread_count  = Notification_Center::unread_count( get_current_user_id() );
 
 			return $this->template_loader->get_template(
 				'dashboard/partials/notifications-list.php',
-				array(
-					'notification_groups' => Notification_Center::group_by_recency( Notification_Center::for_user( get_current_user_id(), 100, $selected_date ) ),
+				Notification_Center::list_view_data( get_current_user_id(), true ) + array(
 					'appointments_url'    => $dashboard_url ? add_query_arg( 'section', 'appointments', $dashboard_url ) : '',
-					'selected_date'       => $selected_date,
 					'filter_field_name'   => 'section',
 					'filter_field_value'  => 'notifications',
 					'page_title'          => __( 'Notifications', 'doctor-ak-portal' ),
@@ -2743,6 +2744,10 @@ class Admin_Dashboard {
 
 		if ( Admin_Labs::SECTION === $section && Admin_Labs::can_manage() ) {
 			return Admin_Labs::section_html( $this->template_loader );
+		}
+
+		if ( Admin_Lab_Directory::SECTION === $section && Admin_Lab_Directory::can_view() ) {
+			return Admin_Lab_Directory::section_html( $this->template_loader );
 		}
 
 		if ( Admin_Reviews::SECTION === $section && Admin_Reviews::can_manage() ) {

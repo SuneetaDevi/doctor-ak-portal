@@ -69,7 +69,7 @@ class Lab_Tests_Page {
 	public function register() {
 		add_shortcode( self::SHORTCODE_TAG, array( $this, 'render' ) );
 
-		// /lab-tests/labs/, /lab-tests/checkout/ and
+		// /lab-tests/labs/, /lab-tests/compare/, /lab-tests/checkout/ and
 		// /lab-tests/booking/LT-2026-000123/ — shown by the same page.
 		foreach ( self::rewrite_rules() as $regex => $query ) {
 			add_rewrite_rule( $regex, $query, 'top' );
@@ -93,6 +93,7 @@ class Lab_Tests_Page {
 
 		return array(
 			$base . '/labs/?$'                          => $page . 'labs',
+			$base . '/compare/?$'                       => $page . 'compare',
 			$base . '/checkout/?$'                      => $page . 'checkout',
 			$base . '/booking/(LT-[0-9]{4}-[0-9]{6,10})/?$' => $page . 'booking&' . Lab_Checkout::REF_QUERY_VAR . '=$matches[1]',
 		);
@@ -231,6 +232,7 @@ class Lab_Tests_Page {
 				'place'   => implode( ', ', array_filter( array( $lab['address'], $lab['city'] ) ) ),
 				'home'    => $lab['home_collection'],
 				'homeFee' => $lab['home_collection_fee'],
+				'city'    => \DoctorAKPortal\Includes\Lab_Geo::key( $lab['city'] ),
 			);
 		}
 
@@ -384,7 +386,36 @@ class Lab_Tests_Page {
 			'dakLabsPage',
 			array(
 				'checkoutUrl' => Lab_Checkout::checkout_url(),
+				'compareUrl'  => Lab_Checkout::compare_url(),
+				'locCookie'   => \DoctorAKPortal\Includes\Lab_Geo::COOKIE,
+				'secure'      => is_ssl(),
 				'labels'      => array(
+					/* translators: %s: city, e.g. "Karachi". */
+					'testsIn'      => __( 'Tests available in %s', 'doctor-ak-portal' ),
+					'chooseTests'  => __( 'Choose your tests', 'doctor-ak-portal' ),
+					/* translators: %d: number of labs. */
+					'compareN'     => __( 'Compare %d labs', 'doctor-ak-portal' ),
+					'compareOne'   => __( 'See the lab', 'doctor-ak-portal' ),
+					/* translators: %d: number of labs. */
+					'labsCan'      => __( '%d labs nearby can do all of these.', 'doctor-ak-portal' ),
+					'labCan'       => __( '1 lab nearby can do all of these.', 'doctor-ak-portal' ),
+					/* translators: %s: comma-separated test names. */
+					'notHere'      => __( 'Not available in your city: %s', 'doctor-ak-portal' ),
+					'locating'     => __( 'Finding you…', 'doctor-ak-portal' ),
+					/* translators: %s: e.g. "Clifton, Karachi". */
+					'located'      => __( 'Nearest area with our labs: %s. Change it if that’s not right.', 'doctor-ak-portal' ),
+					'locateFailed' => __( 'We couldn’t get your location. Please choose your city and area instead.', 'doctor-ak-portal' ),
+					'locateFar'    => __( 'You seem to be outside the cities we cover. Please choose the nearest city.', 'doctor-ak-portal' ),
+					'distancesOn'  => __( 'Distances are now from where you are.', 'doctor-ak-portal' ),
+					/* translators: %s: km. */
+					'kmAway'       => __( '%s km away', 'doctor-ak-portal' ),
+					/* translators: 1: km, 2: area. */
+					'kmFrom'       => __( '%1$s km from %2$s', 'doctor-ak-portal' ),
+					'cityPick'     => __( 'Please choose your city.', 'doctor-ak-portal' ),
+					'notAvailable' => __( 'Not available here', 'doctor-ak-portal' ),
+					'oneLab'       => __( '1 lab', 'doctor-ak-portal' ),
+					/* translators: %d: number of labs. */
+					'nLabs'        => __( '%d labs', 'doctor-ak-portal' ),
 					'add'          => __( 'Add', 'doctor-ak-portal' ),
 					'added'        => __( 'Added', 'doctor-ak-portal' ),
 					/* translators: %d: number of tests. */
@@ -449,8 +480,9 @@ class Lab_Tests_Page {
 		$labs = array();
 
 		foreach ( Lab_Catalog::labs() as $lab ) {
-			$lab['url'] = Lab_Pages::url( $lab['id'] );
-			$labs[]     = $lab;
+			$lab['url']      = Lab_Pages::url( $lab['id'] );
+			$lab['city_key'] = \DoctorAKPortal\Includes\Lab_Geo::key( $lab['city'] );
+			$labs[]          = $lab;
 		}
 
 		usort(
@@ -480,16 +512,17 @@ class Lab_Tests_Page {
 				'catalog'       => self::catalog(),
 				'promo'         => self::promo(),
 				'picked'        => array_values( array_filter( $picked ) ),
-				'checkout_url'  => Lab_Checkout::checkout_url(),
+				'compare_url'   => Lab_Checkout::compare_url(),
+				'cities'        => \DoctorAKPortal\Includes\Lab_Geo::cities(),
 				'package_data'  => $package_data,
 				'phone'         => \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone'],
 				'picked_lab'    => $lab_pre,
 				'categories'    => $categories,
 				'test_urls'     => $test_urls,
-				'labs'          => array_slice( $labs, 0, 6 ),
+				'labs'          => $labs, // The page script shows the chosen city's.
 				'labs_total'    => count( $labs ),
 				'labs_url'      => Lab_Browse::labs_url(),
-				'packages'      => array_slice( Lab_Browse::packages_for_view(), 0, 6 ),
+				'packages'      => array_slice( Lab_Browse::packages_for_view(), 0, 24 ), // The page script shows up to six in the chosen city.
 				'icons'         => Lab_Browse::icons(),
 			)
 		);
