@@ -75,6 +75,250 @@ class Admin_Labs {
 		return Admin_Dashboard::staff_can( self::SECTION );
 	}
 
+	/** Script handle of the shared "Choose a lab" dialog. */
+	const PICKER_SCRIPT = 'doctor-ak-portal-lab-picker';
+
+	/** AJAX action and nonce of staff's "Book lab test" dialog. */
+	const BOOK_AJAX_ACTION = 'doctor_ak_admin_lab_book';
+
+	/**
+	 * Enqueues the "Book lab test" dialog (Lab Tests → Orders) with the
+	 * shared lab picker.
+	 *
+	 * @return void
+	 */
+	public static function enqueue_booking() {
+		self::enqueue_lab_picker();
+
+		wp_enqueue_script( 'doctor-ak-portal-admin-lab-booking', DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-admin-lab-booking.js', array( self::PICKER_SCRIPT ), \DoctorAKPortal\Includes\Assets::version( 'assets/js/doctor-ak-admin-lab-booking.js' ), true );
+
+		wp_localize_script(
+			'doctor-ak-portal-admin-lab-booking',
+			'dakAdminLabBooking',
+			array(
+				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
+				'action'  => self::BOOK_AJAX_ACTION,
+				'nonce'   => wp_create_nonce( self::BOOK_AJAX_ACTION ),
+				'suggestLabel' => __( 'Send to the patient', 'doctor-ak-portal' ),
+				'labels'  => array(
+					'chooseLab'    => __( 'Choose lab', 'doctor-ak-portal' ),
+					'changeLab'    => __( 'Change lab', 'doctor-ak-portal' ),
+					/* translators: %s: test name. */
+					'chooseFor'    => __( 'Choose a lab for %s', 'doctor-ak-portal' ),
+					'noLab'        => __( 'No lab chosen', 'doctor-ak-portal' ),
+					'patientPicks' => __( 'The patient chooses', 'doctor-ak-portal' ),
+					'skip'         => __( 'No lab — let the patient choose', 'doctor-ak-portal' ),
+					'notOnline'    => __( 'No partner lab offers this online', 'doctor-ak-portal' ),
+					'package'      => __( 'Package', 'doctor-ak-portal' ),
+					'remove'       => __( 'Remove', 'doctor-ak-portal' ),
+					'visit'        => __( 'Visit the lab', 'doctor-ak-portal' ),
+					'home'         => __( 'Home collection', 'doctor-ak-portal' ),
+					'homeFree'     => __( 'Free home collection', 'doctor-ak-portal' ),
+					'noHome'       => __( 'No home collection', 'doctor-ak-portal' ),
+					'noDays'       => __( 'No free times in the next two weeks for this option.', 'doctor-ak-portal' ),
+					'noMatch'      => __( 'No tests or packages match.', 'doctor-ak-portal' ),
+					'onePackage'   => __( 'One health package per booking — remove the other one first.', 'doctor-ak-portal' ),
+					'pickPatient'  => __( 'Please choose the patient first.', 'doctor-ak-portal' ),
+					'pickTests'    => __( 'Please add at least one test or package.', 'doctor-ak-portal' ),
+					'pickLabs'     => __( 'Please choose a lab for every test (or choose “Suggest only”).', 'doctor-ak-portal' ),
+					'saving'       => __( 'Saving…', 'doctor-ak-portal' ),
+					'generic'      => __( 'Something went wrong. Please try again.', 'doctor-ak-portal' ),
+					/* translators: %d: number of labs. */
+					'nLabs'        => __( '%d labs', 'doctor-ak-portal' ),
+					'oneLab'       => __( '1 lab', 'doctor-ak-portal' ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * What the "Book lab test" dialog needs: every bookable test and health
+	 * package, and the partner labs with their prices, areas and free times.
+	 *
+	 * @return array { patients, tests, packages, labs }
+	 */
+	public static function booking_data() {
+		$tests    = Lab_Tests::all( true );
+		$packages = array();
+		$pkg_labs = array();
+
+		foreach ( Lab_Packages::all( array( 'active_only' => true ) ) as $package ) {
+			$packages[] = array(
+				'id'      => $package['id'],
+				'name'    => $package['name'],
+				'lab_id'  => $package['lab_id'],
+				'price'   => $package['price'],
+				'home'    => $package['home_sampling'],
+				'testIds' => $package['test_ids'],
+				'search'  => mb_strtolower( $package['name'] . ' ' . $package['description'] ),
+			);
+			$pkg_labs[] = $package['lab_id'];
+		}
+
+		$labs   = \DoctorAKPortal\Includes\Lab_Group_Bookings::lab_options( wp_list_pluck( $tests, 'id' ), true, $pkg_labs );
+		$priced = array();
+
+		foreach ( $labs as $lab ) {
+			foreach ( (array) $lab['prices'] as $test_id => $price ) {
+				$priced[ $test_id ] = isset( $priced[ $test_id ] ) ? min( $priced[ $test_id ], (float) $price ) : (float) $price;
+			}
+		}
+
+		return array(
+			'patients' => \DoctorAKPortal\Includes\Appointments::patient_picker_options(),
+			'tests'    => array_values(
+				array_map(
+					function ( $test ) use ( $priced ) {
+						return array(
+							'id'     => $test['id'],
+							'name'   => $test['name'],
+							'prep'   => $test['preparation'],
+							'from'   => isset( $priced[ $test['id'] ] ) ? $priced[ $test['id'] ] : null,
+							'search' => mb_strtolower( $test['name'] . ' ' . $test['keywords'] ),
+						);
+					},
+					$tests
+				)
+			),
+			'packages' => $packages,
+			'labs'     => $labs,
+		);
+	}
+
+	/**
+	 * AJAX: staff book lab tests for a patient (or suggest them, for the
+	 * patient to book) — Lab Tests → Orders → "Book lab test", and the
+	 * Patients list's "Book lab". The order belongs to the patient: it's in
+	 * their portal's Lab tests tab and they're told about it.
+	 *
+	 * @return void
+	 */
+	public static function handle_book_ajax() {
+		if ( ! check_ajax_referer( self::BOOK_AJAX_ACTION, 'nonce', false ) ) {
+			wp_send_json_error( array( 'message' => __( 'Your session has expired. Please refresh the page and try again.', 'doctor-ak-portal' ) ), 403 );
+		}
+
+		if ( ! self::can_manage() ) {
+			wp_send_json_error( array( 'message' => __( 'You do not have permission to do this.', 'doctor-ak-portal' ) ), 403 );
+		}
+
+		// phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- every value is cast below.
+		$patient_id = isset( $_POST['patient_id'] ) ? absint( wp_unslash( $_POST['patient_id'] ) ) : 0;
+		$mode       = isset( $_POST['mode'] ) && 'suggest' === sanitize_key( wp_unslash( $_POST['mode'] ) ) ? 'suggest' : 'book';
+		$labs       = isset( $_POST['labs'] ) && is_array( $_POST['labs'] ) ? wp_unslash( $_POST['labs'] ) : array();
+		$schedule   = array();
+
+		foreach ( isset( $_POST['schedule'] ) && is_array( $_POST['schedule'] ) ? wp_unslash( $_POST['schedule'] ) : array() as $lab_id => $when ) {
+			$when = (array) $when;
+
+			$schedule[ absint( $lab_id ) ] = array(
+				'collection' => isset( $when['collection'] ) ? sanitize_key( $when['collection'] ) : 'lab',
+				'date'       => isset( $when['date'] ) ? sanitize_text_field( $when['date'] ) : '',
+				'slot'       => isset( $when['slot'] ) ? sanitize_text_field( $when['slot'] ) : '',
+			);
+		}
+
+		$by_test = array();
+
+		foreach ( $labs as $test_id => $lab_id ) {
+			$by_test[ absint( $test_id ) ] = absint( $lab_id );
+		}
+
+		unset( $by_test[0] );
+		// phpcs:enable
+
+		if ( 'suggest' === $mode ) {
+			$result = \DoctorAKPortal\Includes\Lab_Group_Bookings::suggest_for_patient(
+				$patient_id,
+				$by_test,
+				get_current_user_id(),
+				isset( $_POST['notes'] ) ? sanitize_text_field( wp_unslash( $_POST['notes'] ) ) : ''
+			);
+
+			if ( is_wp_error( $result ) ) {
+				wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+			}
+
+			\DoctorAKPortal\Includes\Lab_Group_Bookings::notify_suggested( $result, 'staff' );
+
+			wp_send_json_success(
+				array(
+					'message'  => __( 'Tests sent to the patient to book. They’ve been notified.', 'doctor-ak-portal' ),
+					'redirect' => self::section_url( array( 'status' => Lab_Orders::STATUS_SUGGESTED, 'search' => \DoctorAKPortal\Includes\Appointments::patient_number( $patient_id ), 'labs_notice' => 'lab_suggested' ) ),
+				)
+			);
+		}
+
+		$lines = array();
+
+		foreach ( $by_test as $test_id => $lab_id ) {
+			$lines[] = array(
+				'test_id' => $test_id,
+				'lab_id'  => $lab_id,
+			);
+		}
+
+		$result = \DoctorAKPortal\Includes\Lab_Group_Bookings::book(
+			array(
+				'patient_id' => $patient_id,
+				'lines'      => $lines,
+				'package_id' => isset( $_POST['package_id'] ) ? absint( wp_unslash( $_POST['package_id'] ) ) : 0,
+				'schedule'   => $schedule,
+				'address'    => isset( $_POST['address'] ) ? sanitize_textarea_field( wp_unslash( $_POST['address'] ) ) : '',
+				'phone'      => isset( $_POST['phone'] ) ? sanitize_text_field( wp_unslash( $_POST['phone'] ) ) : '',
+				'notes'      => isset( $_POST['notes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['notes'] ) ) : '',
+				'paid'       => ! empty( $_POST['paid'] ),
+				'booked_by'  => get_current_user_id(),
+				'source'     => \DoctorAKPortal\Includes\Lab_Group_Bookings::SOURCE_STAFF,
+			)
+		);
+
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+		}
+
+		\DoctorAKPortal\Includes\Lab_Group_Bookings::notify_booked( $result );
+
+		wp_send_json_success(
+			array(
+				'message'  => __( 'Booked. The patient has been notified.', 'doctor-ak-portal' ),
+				'redirect' => self::section_url( array( 'status' => 'all', 'search' => '' !== $result[0]['group_ref'] ? $result[0]['group_ref'] : $result[0]['booking_ref'], 'labs_notice' => 'lab_booked' ) ),
+			)
+		);
+	}
+
+	/**
+	 * Enqueues the "Choose a lab" dialog's script (doctor-ak-lab-picker.js);
+	 * pages using it also print templates/modal/lab-picker-modal.php.
+	 *
+	 * @return void
+	 */
+	public static function enqueue_lab_picker() {
+		if ( wp_script_is( self::PICKER_SCRIPT, 'enqueued' ) ) {
+			return;
+		}
+
+		wp_enqueue_script( self::PICKER_SCRIPT, DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-lab-picker.js', array(), \DoctorAKPortal\Includes\Assets::version( 'assets/js/doctor-ak-lab-picker.js' ), true );
+
+		wp_localize_script(
+			self::PICKER_SCRIPT,
+			'dakLabPicker',
+			array(
+				'labels' => array(
+					'title'      => __( 'Choose a lab', 'doctor-ak-portal' ),
+					'allCities'  => __( 'All cities', 'doctor-ak-portal' ),
+					'otherAreas' => __( 'Other areas', 'doctor-ak-portal' ),
+					'lowest'     => __( 'Lowest price', 'doctor-ak-portal' ),
+					'chosen'     => __( 'Chosen', 'doctor-ak-portal' ),
+					/* translators: %s: home collection fee. */
+					'homeFee'    => __( 'Home collection +%s', 'doctor-ak-portal' ),
+					'homeFree'   => __( 'Free home collection', 'doctor-ak-portal' ),
+					'labOnly'    => __( 'Lab visit only', 'doctor-ak-portal' ),
+				),
+			)
+		);
+	}
+
 	/**
 	 * The section's URL with extra query args.
 	 *
@@ -177,16 +421,34 @@ class Admin_Labs {
 				$labs[ $lab['id'] ] = $lab;
 			}
 
+			// The "Book lab test" dialog (and ?book_patient=ID from the Patients list).
+			$data['booking']      = self::booking_data();
+			$data['book_patient'] = isset( $_GET['book_patient'] ) ? absint( $_GET['book_patient'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only preselection.
+
 			$data['status'] = $status;
 			$data['search'] = $search;
 			$data['page']   = $page;
 			$data['pages']  = max( 1, (int) ceil( $result['total'] / self::PER_PAGE ) );
 			$data['total']  = $result['total'];
+			$group_sizes = Lab_Orders::group_sizes( array_filter( wp_list_pluck( $result['rows'], 'group_ref' ) ) );
+
 			$data['orders'] = array_map(
-				function ( $order ) use ( $labs ) {
+				function ( $order ) use ( $labs, $group_sizes ) {
 					$patient = get_userdata( $order['patient_id'] );
 					$doctor  = get_userdata( $order['doctor_id'] );
+					$staff   = $order['booked_by'] > 0 ? get_userdata( $order['booked_by'] ) : null;
+					$chosen  = array();
 
+					foreach ( $order['items'] as $item ) {
+						if ( $item['lab_id'] > 0 && isset( $labs[ $item['lab_id'] ] ) ) {
+							$chosen[ $item['lab_id'] ] = $labs[ $item['lab_id'] ]['name'];
+						}
+					}
+
+					$order['patient_number'] = \DoctorAKPortal\Includes\Appointments::patient_number( $order['patient_id'] );
+					$order['booked_by_name'] = $staff ? ( trim( $staff->first_name . ' ' . $staff->last_name ) ?: $staff->display_name ) : '';
+					$order['group_size']     = '' !== $order['group_ref'] && isset( $group_sizes[ $order['group_ref'] ] ) ? $group_sizes[ $order['group_ref'] ] : 0;
+					$order['chosen_labs']    = array_values( $chosen );
 					$order['patient_name']  = $patient ? ( trim( $patient->first_name . ' ' . $patient->last_name ) ?: $patient->display_name ) : __( 'Unknown patient', 'doctor-ak-portal' );
 					$order['patient_phone'] = $patient ? (string) get_user_meta( $patient->ID, 'doctor_ak_phone_number', true ) : '';
 					$order['doctor_name']   = $doctor ? ( trim( $doctor->first_name . ' ' . $doctor->last_name ) ?: $doctor->display_name ) : '';
@@ -213,6 +475,7 @@ class Admin_Labs {
 			$data['tests']        = Lab_Tests::all();
 			$data['days']         = Labs::days();
 			$data['city_options'] = self::city_options();
+			$data['area_options'] = self::area_options();
 		} elseif ( 'test' === $view ) {
 			$data['test']         = $id > 0 ? Lab_Tests::find( $id ) : null;
 			$data['sample_types'] = Lab_Tests::sample_types();
@@ -293,6 +556,48 @@ class Admin_Labs {
 		foreach ( Labs::all() as $lab ) {
 			if ( '' !== $lab['city'] ) {
 				$names[ mb_strtolower( $lab['city'] ) ] = $lab['city'];
+			}
+		}
+
+		natcasesort( $names );
+
+		return array_values( $names );
+	}
+
+	/**
+	 * Area names for the lab form's "Area of the main address": the areas in
+	 * Settings → Locations and every area labs and their centres already use.
+	 *
+	 * @return string[]
+	 */
+	private static function area_options() {
+		$names = array();
+
+		foreach ( \DoctorAKPortal\Includes\Locations::get_all() as $country ) {
+			foreach ( isset( $country['cities'] ) ? (array) $country['cities'] : array() as $city ) {
+				foreach ( isset( $city['areas'] ) ? (array) $city['areas'] : array() as $area ) {
+					$name = is_array( $area ) ? ( isset( $area['name'] ) ? (string) $area['name'] : '' ) : (string) $area;
+
+					if ( '' !== trim( $name ) ) {
+						$names[ mb_strtolower( trim( $name ) ) ] = trim( $name );
+					}
+				}
+			}
+		}
+
+		foreach ( Labs::all() as $lab ) {
+			foreach ( array_merge( array( $lab['area'] ), $lab['areas'] ) as $name ) {
+				if ( '' !== trim( $name ) ) {
+					$names[ mb_strtolower( trim( $name ) ) ] = trim( $name );
+				}
+			}
+		}
+
+		foreach ( Labs::all_centres() as $centres ) {
+			foreach ( $centres as $centre ) {
+				if ( '' !== trim( $centre['area'] ) ) {
+					$names[ mb_strtolower( trim( $centre['area'] ) ) ] = trim( $centre['area'] );
+				}
 			}
 		}
 

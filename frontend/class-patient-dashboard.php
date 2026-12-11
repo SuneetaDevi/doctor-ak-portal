@@ -265,6 +265,20 @@ class Patient_Dashboard {
 					'sending'       => __( 'Sending…', 'doctor-ak-portal' ),
 					'pickRating'    => __( 'Please choose 1 to 5 stars.', 'doctor-ak-portal' ),
 					'noTimes'       => __( 'No free times in the next two weeks for this option.', 'doctor-ak-portal' ),
+					// Tests split across several labs.
+					'split'         => array(
+						'noLab'    => __( 'Not available online', 'doctor-ak-portal' ),
+						'visit'    => __( 'Visit the lab', 'doctor-ak-portal' ),
+						'home'     => __( 'Home collection', 'doctor-ak-portal' ),
+						'homeFree' => __( 'Free home collection', 'doctor-ak-portal' ),
+						'noHome'   => __( 'No home collection', 'doctor-ak-portal' ),
+						'day'      => __( 'Day', 'doctor-ak-portal' ),
+						'time'     => __( 'Time', 'doctor-ak-portal' ),
+						'noDays'   => __( 'No free times in the next two weeks for this option.', 'doctor-ak-portal' ),
+						'payOne'   => __( 'Pay at collection', 'doctor-ak-portal' ),
+						'payEach'  => __( 'Pay each lab at collection', 'doctor-ak-portal' ),
+						'labs'     => __( 'labs', 'doctor-ak-portal' ),
+					),
 				)
 			);
 		}

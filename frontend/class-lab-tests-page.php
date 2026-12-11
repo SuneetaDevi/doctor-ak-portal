@@ -221,15 +221,33 @@ class Lab_Tests_Page {
 		$labs    = array();
 		$tests   = array();
 
+		$centres = Labs::all_centres();
+
 		foreach ( Labs::all( true ) as $lab ) {
 			if ( empty( $matrix[ $lab['id'] ] ) ) {
 				continue;
 			}
 
+			// Every area the lab has a branch in — its main address, then its
+			// collection centres — for "type a city or area" and grouping.
+			$branch_areas = array_filter( array( $lab['area'] ) );
+			$search       = array( $lab['name'], $lab['city'], $lab['address'], $lab['area'] );
+
+			foreach ( isset( $centres[ $lab['id'] ] ) ? $centres[ $lab['id'] ] : array() as $centre ) {
+				$branch_areas[] = $centre['area'];
+				$search[]       = $centre['name'] . ' ' . $centre['area'] . ' ' . $centre['address'];
+			}
+
+			$branch_areas = array_values( array_unique( array_filter( array_map( 'trim', $branch_areas ) ) ) );
+
 			$labs[] = array(
 				'id'      => $lab['id'],
 				'name'    => $lab['name'],
-				'place'   => implode( ', ', array_filter( array( $lab['address'], $lab['city'] ) ) ),
+				'place'   => Labs::place_label( $lab ),
+				'area'    => '' !== $lab['area'] ? $lab['area'] : ( $branch_areas ? $branch_areas[0] : '' ),
+				'areas'   => $branch_areas,
+				'cityName' => $lab['city'],
+				'search'  => mb_strtolower( implode( ' ', array_merge( $search, $lab['areas'] ) ) ),
 				'home'    => $lab['home_collection'],
 				'homeFee' => $lab['home_collection_fee'],
 				'city'    => \DoctorAKPortal\Includes\Lab_Geo::key( $lab['city'] ),
@@ -440,6 +458,10 @@ class Lab_Tests_Page {
 					'remove'       => __( 'Remove %s', 'doctor-ak-portal' ),
 					'package'      => __( 'Package', 'doctor-ak-portal' ),
 					'noMatch'      => __( 'No tests match your search.', 'doctor-ak-portal' ),
+					'otherAreas'   => __( 'Other areas', 'doctor-ak-portal' ),
+					'packOne'      => __( '1 health package matches — see it below.', 'doctor-ak-portal' ),
+					/* translators: %d: number of health packages. */
+					'packN'        => __( '%d health packages match — see them below.', 'doctor-ak-portal' ),
 				),
 			)
 		);

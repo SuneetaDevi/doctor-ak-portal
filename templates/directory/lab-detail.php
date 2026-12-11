@@ -172,7 +172,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<?php if ( '' !== $lab['address'] && ! $lab['centres'] ) : ?>
 				<section class="dak-labs-card dak-labs-side-card" aria-labelledby="dak-labs-address-title">
 					<h2 id="dak-labs-address-title"><?php esc_html_e( 'Address', 'doctor-ak-portal' ); ?></h2>
-					<p><?php echo esc_html( implode( ', ', array_filter( array( $lab['address'], $lab['city'] ) ) ) ); ?></p>
+					<p><?php echo esc_html( \DoctorAKPortal\Includes\Labs::place_label( $lab ) ); ?></p>
 				</section>
 			<?php endif; ?>
 

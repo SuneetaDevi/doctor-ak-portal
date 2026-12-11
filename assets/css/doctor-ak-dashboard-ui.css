@@ -8139,3 +8139,468 @@ body.dak-app-page .dak-portal .dak-lab-portal-review-list p {
 		grid-template-columns: 96px minmax( 0, 1fr ) !important;
 	}
 }
+
+/* ---- Lab tests: a lab per test (portal, staff booking) ---------------------- */
+body.dak-app-page .dak-portal .dak-lab-test-chosen {
+	font-size: 13px !important;
+	font-weight: 600 !important;
+	color: var( --dak-primary-dark ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-split-note {
+	margin: 0 !important;
+	padding: 10px 12px !important;
+	border-radius: 10px !important;
+	background: var( --dak-primary-tint ) !important;
+	color: var( --dak-primary-dark ) !important;
+	font-size: 14px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-split-tests {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 8px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-split-test {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	justify-content: space-between !important;
+	gap: 8px 14px !important;
+	margin: 0 !important;
+	padding: 10px 12px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: 10px !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-split-test-name {
+	font-weight: 700 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-split-test select {
+	flex: 1 1 260px !important;
+	max-width: 420px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-split-labs {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 12px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-split-lab {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 10px !important;
+	padding: 12px 14px !important;
+	border: 1.5px solid var( --dak-border ) !important;
+	border-radius: 12px !important;
+	background: var( --dak-bg-card ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-split-lab-head {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: baseline !important;
+	gap: 4px 10px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-split-lab-head span {
+	flex: 1 1 200px !important;
+	font-size: 13px !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-split-lab-head em {
+	font-style: normal !important;
+	font-weight: 800 !important;
+	white-space: nowrap !important;
+}
+
+/* One booking made with several labs, in the patient's tab. */
+body.dak-app-page .dak-portal .dak-lab-group {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 12px !important;
+	padding: 14px !important;
+	border: 1.5px dashed var( --dak-primary ) !important;
+	border-radius: 16px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-group-head {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	justify-content: space-between !important;
+	gap: 8px 16px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-group-head h2 {
+	margin: 0 !important;
+	font-size: 16px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-group-head p {
+	margin: 2px 0 0 !important;
+	font-size: 13px !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-group-total {
+	display: flex !important;
+	align-items: baseline !important;
+	gap: 8px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-group-total strong {
+	font-size: 20px !important;
+	font-weight: 800 !important;
+}
+
+/* Staff's order list: part of a multi-lab booking. */
+body.dak-app-page .dak-portal .dak-lab-tag-group {
+	align-self: flex-start !important;
+	padding: 2px 8px !important;
+	border-radius: 999px !important;
+	background: var( --dak-primary-tint ) !important;
+	color: var( --dak-primary-dark ) !important;
+	font-size: 12px !important;
+	font-weight: 600 !important;
+}
+
+/* ---- "Choose a lab" dialog ------------------------------------------------ */
+body.dak-app-page .dak-portal.dak-lab-picker-modal {
+	z-index: 100010 !important;
+}
+
+body.dak-app-page .dak-portal.dak-lab-picker-modal .dak-modal-dialog {
+	width: min( 620px, calc( 100vw - 24px ) ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-filters {
+	display: grid !important;
+	grid-template-columns: minmax( 140px, 0.8fr ) minmax( 180px, 1.2fr ) !important;
+	gap: 10px !important;
+	margin-bottom: 12px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-filters .dak-field[hidden] {
+	display: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-filters:has( .dak-field[hidden] ) {
+	grid-template-columns: 1fr !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-list {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 14px !important;
+	max-height: min( 52vh, 460px ) !important;
+	overflow-y: auto !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-group-title {
+	margin: 0 0 6px !important;
+	font-size: 12px !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.04em !important;
+	text-transform: uppercase !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-options {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 8px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-options li {
+	margin: 0 !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-option {
+	display: flex !important;
+	align-items: flex-start !important;
+	justify-content: space-between !important;
+	gap: 12px !important;
+	width: 100% !important;
+	padding: 10px 12px !important;
+	border: 1.5px solid var( --dak-border ) !important;
+	border-radius: 12px !important;
+	background: var( --dak-bg-card ) !important;
+	color: var( --dak-text ) !important;
+	font: inherit !important;
+	text-align: left !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-option:hover,
+body.dak-app-page .dak-portal .dak-lab-picker-option.is-selected {
+	border-color: var( --dak-primary ) !important;
+	background: var( --dak-primary-tint ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-option:focus-visible {
+	outline: 2px solid var( --dak-primary ) !important;
+	outline-offset: 2px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-option-main {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 3px !important;
+	min-width: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-option-place {
+	font-size: 13px !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-option-tags {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 4px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-tag {
+	padding: 1px 8px !important;
+	border-radius: 999px !important;
+	background: var( --dak-bg-subtle ) !important;
+	font-size: 12px !important;
+	font-weight: 600 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-tag.is-best {
+	background: var( --dak-primary ) !important;
+	color: #fff !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-tag.is-chosen {
+	background: var( --dak-tint-blue, #e0ecff ) !important;
+	color: var( --dak-tint-blue-text, #1d4ed8 ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-tag.is-muted {
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-option-price {
+	font-size: 16px !important;
+	font-weight: 800 !important;
+	white-space: nowrap !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-footer {
+	display: flex !important;
+	justify-content: flex-end !important;
+}
+
+/* ---- Staff: "Book lab tests for a patient" ---------------------------------- */
+body.dak-app-page .dak-portal.dak-lab-book-modal .dak-modal-dialog {
+	width: min( 760px, calc( 100vw - 24px ) ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-form .dak-form-section {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 10px !important;
+	margin: 0 0 18px !important;
+	padding: 0 !important;
+	border: 0 !important;
+	min-width: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-form .dak-form-section legend {
+	display: flex !important;
+	align-items: center !important;
+	gap: 8px !important;
+	margin: 0 0 4px !important;
+	padding: 0 !important;
+	font-size: 15px !important;
+	font-weight: 700 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-finder {
+	position: relative !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-results {
+	position: absolute !important;
+	z-index: 5 !important;
+	top: 100% !important;
+	left: 0 !important;
+	right: 0 !important;
+	max-height: 280px !important;
+	overflow-y: auto !important;
+	margin: 4px 0 0 !important;
+	padding: 4px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: 10px !important;
+	background: var( --dak-bg-card ) !important;
+	box-shadow: 0 12px 28px rgba( 15, 23, 42, 0.14 ) !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-results[hidden] {
+	display: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-results li {
+	margin: 0 !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-result {
+	display: flex !important;
+	align-items: baseline !important;
+	justify-content: space-between !important;
+	gap: 12px !important;
+	width: 100% !important;
+	padding: 8px 10px !important;
+	border: 0 !important;
+	border-radius: 8px !important;
+	background: transparent !important;
+	color: var( --dak-text ) !important;
+	font: inherit !important;
+	text-align: left !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-result:hover:not( :disabled ),
+body.dak-app-page .dak-portal .dak-lab-book-result:focus-visible {
+	background: var( --dak-primary-tint ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-result:disabled {
+	opacity: 0.5 !important;
+	cursor: default !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-result span,
+body.dak-app-page .dak-portal .dak-lab-book-noresult {
+	font-size: 13px !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-noresult {
+	padding: 8px 10px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-items {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 8px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-item {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 8px 12px !important;
+	margin: 0 !important;
+	padding: 10px 12px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: 10px !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-item-main {
+	display: flex !important;
+	flex-direction: column !important;
+	flex: 1 1 220px !important;
+	min-width: 0 !important;
+	gap: 2px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-item-lab {
+	font-size: 13px !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-item-price {
+	font-weight: 800 !important;
+	white-space: nowrap !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-footer {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	justify-content: flex-end !important;
+	gap: 10px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-book-footer .dak-lab-total {
+	margin-right: auto !important;
+}
+
+/* ---- Encounter: the lab chosen for a suggested test ---------------------- */
+body.dak-app-page .dak-portal .dak-encounter-lab-choice {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 8px !important;
+	min-height: 40px !important;
+}
+
+body.dak-app-page .dak-portal .dak-encounter-lab-choice-text {
+	font-size: 14px !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-encounter-lab-choice-text.is-chosen {
+	font-weight: 600 !important;
+	color: var( --dak-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-encounter-lab-pick {
+	display: block !important;
+	font-size: 13px !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-encounter-lab-pick.is-chosen {
+	font-weight: 600 !important;
+	color: var( --dak-primary-dark ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-encounter-lab-status.is-split ul {
+	margin: 6px 0 0 !important;
+	padding-left: 18px !important;
+}
+
+body.dak-app-page .dak-portal .dak-encounter-lab-status.is-split li {
+	margin: 2px 0 !important;
+	font-size: 13px !important;
+}
+
+@media ( max-width: 560px ) {
+	body.dak-app-page .dak-portal .dak-lab-picker-filters {
+		grid-template-columns: 1fr !important;
+	}
+}
+/* The booking dialogs hide parts with [hidden] (buttons included). */
+body.dak-app-page .dak-portal.dak-lab-picker-modal [hidden],
+body.dak-app-page .dak-portal.dak-lab-book-modal [hidden],
+body.dak-app-page .dak-portal .dak-lab-book-split [hidden],
+body.dak-app-page .dak-portal .dak-encounter-lab-choice-field [hidden] {
+	display: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-picker-footer:not( :has( button:not( [hidden] ) ) ) {
+	display: none !important;
+}

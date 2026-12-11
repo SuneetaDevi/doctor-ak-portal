@@ -55,7 +55,31 @@ $dak_phone = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone
 		</div>
 	<?php endif; ?>
 
-	<?php foreach ( $orders as $order ) : ?>
+	<?php
+	// A booking made with several labs shows as one group: a heading with
+	// the booking number, the labs and the total, then each lab's part.
+	$dak_groups = isset( $groups ) ? (array) $groups : array_map(
+		function ( $order ) {
+			return array( 'ref' => '', 'orders' => array( $order ), 'total' => $order['total'], 'labs' => 1 );
+		},
+		$orders
+	);
+	?>
+	<?php foreach ( $dak_groups as $dak_group ) : ?>
+		<?php if ( $dak_group['labs'] > 1 ) : ?>
+			<section class="dak-lab-group" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: booking number. */ __( 'Booking %s', 'doctor-ak-portal' ), $dak_group['ref'] ) ); ?>">
+				<header class="dak-lab-group-head">
+					<div>
+						<h2><?php echo esc_html( sprintf( /* translators: %d: number of labs. */ _n( 'One booking with %d lab', 'One booking with %d labs', $dak_group['labs'], 'doctor-ak-portal' ), $dak_group['labs'] ) ); ?></h2>
+						<p><?php echo esc_html( $dak_group['ref'] ); ?> · <?php echo esc_html( implode( ' · ', array_filter( wp_list_pluck( $dak_group['orders'], 'lab_name' ) ) ) ); ?></p>
+					</div>
+					<div class="dak-lab-group-total">
+						<span><?php esc_html_e( 'Total', 'doctor-ak-portal' ); ?></span>
+						<strong><?php echo esc_html( $dak_money( $dak_group['total'] ) ); ?></strong>
+					</div>
+				</header>
+		<?php endif; ?>
+	<?php foreach ( $dak_group['orders'] as $order ) : ?>
 		<?php
 		$dak_is_open  = 'suggested' === $order['status'];
 		$dak_covering = array_values( array_filter( $order['quotes'], function ( $quote ) {
@@ -77,7 +101,9 @@ $dak_phone = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone
 							'' !== $order['doctor_name']
 								/* translators: %s: doctor's name. */
 								? sprintf( __( 'Suggested by Dr. %s', 'doctor-ak-portal' ), $order['doctor_name'] )
-								: __( 'Booked by you', 'doctor-ak-portal' )
+								: ( ! empty( $order['booked_by_clinic'] )
+									? ( 'suggested' === $order['status'] ? __( 'Suggested by the clinic', 'doctor-ak-portal' ) : __( 'Booked for you by the clinic', 'doctor-ak-portal' ) )
+									: __( 'Booked by you', 'doctor-ak-portal' ) )
 						);
 						?>
 					</h2>
@@ -115,6 +141,19 @@ $dak_phone = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone
 							<?php if ( '' !== $item['note'] ) : ?>
 								<span class="dak-lab-test-note"><?php echo esc_html( sprintf( /* translators: %s: doctor's note. */ __( 'Doctor’s note: %s', 'doctor-ak-portal' ), $item['note'] ) ); ?></span>
 							<?php endif; ?>
+							<?php if ( ! empty( $item['chosen_lab'] ) ) : ?>
+								<span class="dak-lab-test-chosen">
+									<?php
+									echo esc_html(
+										null !== $item['chosen_price']
+											/* translators: 1: "your doctor" or "the clinic", 2: lab name, 3: price. */
+											? sprintf( __( 'Lab chosen by %1$s: %2$s — %3$s', 'doctor-ak-portal' ), '' !== $order['doctor_name'] ? __( 'your doctor', 'doctor-ak-portal' ) : __( 'the clinic', 'doctor-ak-portal' ), $item['chosen_lab'], $dak_money( $item['chosen_price'] ) )
+											/* translators: 1: "your doctor" or "the clinic", 2: lab name. */
+											: sprintf( __( 'Lab chosen by %1$s: %2$s', 'doctor-ak-portal' ), '' !== $order['doctor_name'] ? __( 'your doctor', 'doctor-ak-portal' ) : __( 'the clinic', 'doctor-ak-portal' ), $item['chosen_lab'] )
+									);
+									?>
+								</span>
+							<?php endif; ?>
 						</div>
 						<?php if ( '' !== $item['preparation'] && in_array( $order['status'], array( 'suggested', 'booked' ), true ) ) : ?>
 							<span class="dak-lab-prep">
@@ -131,7 +170,61 @@ $dak_phone = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone
 
 			<?php if ( $dak_is_open ) : ?>
 
-				<?php if ( ! $dak_first ) : ?>
+				<?php if ( ! empty( $order['split'] ) ) : ?>
+					<?php // Each test at its own lab (no one lab offers them all, or the doctor chose different labs) — doctor-ak-patient-labs.js renders it. ?>
+					<form class="dak-lab-book dak-lab-book-split" data-lab-book-split novalidate>
+						<input type="hidden" name="order_id" value="<?php echo esc_attr( $order['id'] ); ?>">
+						<script type="application/json" data-lab-split>
+						<?php
+						echo wp_json_encode(
+							array(
+								'plan'  => (object) $order['split_plan'],
+								'labs'  => $order['split_labs'],
+								'tests' => array_map(
+									function ( $item ) {
+										return array(
+											'id'   => $item['test_id'],
+											'name' => $item['test_name'],
+										);
+									},
+									$order['items']
+								),
+							),
+							JSON_HEX_TAG | JSON_HEX_AMP
+						);
+						?>
+						</script>
+
+						<p class="dak-lab-split-note">
+							<?php esc_html_e( 'No single partner lab offers all of these tests online, so they’re split across labs — the cheapest combination is chosen for you. You can change the lab for any test.', 'doctor-ak-portal' ); ?>
+						</p>
+
+						<fieldset class="dak-lab-step">
+							<legend><span class="dak-lab-step-num">1</span><?php esc_html_e( 'A lab for each test', 'doctor-ak-portal' ); ?></legend>
+							<ul class="dak-lab-split-tests" data-lab-split-tests></ul>
+						</fieldset>
+
+						<fieldset class="dak-lab-step">
+							<legend><span class="dak-lab-step-num">2</span><?php esc_html_e( 'Where and when, at each lab', 'doctor-ak-portal' ); ?></legend>
+							<div class="dak-lab-split-labs" data-lab-split-labs></div>
+							<div class="dak-field dak-lab-address dak-hidden" data-lab-address>
+								<label for="<?php echo esc_attr( $dak_order_id ); ?>-split-address"><?php esc_html_e( 'Address for home sample collection', 'doctor-ak-portal' ); ?></label>
+								<textarea id="<?php echo esc_attr( $dak_order_id ); ?>-split-address" name="address" rows="2" autocomplete="street-address" placeholder="<?php esc_attr_e( 'House, street, area, city', 'doctor-ak-portal' ); ?>"><?php echo esc_textarea( $saved_address ); ?></textarea>
+							</div>
+						</fieldset>
+
+						<div class="dak-alert dak-alert-error dak-hidden" data-lab-error role="alert"></div>
+
+						<div class="dak-lab-book-footer">
+							<div class="dak-lab-total">
+								<span><?php esc_html_e( 'Total', 'doctor-ak-portal' ); ?></span>
+								<strong data-lab-total>—</strong>
+								<span class="dak-lab-total-note" data-lab-split-summary><?php esc_html_e( 'Pay each lab at collection', 'doctor-ak-portal' ); ?></span>
+							</div>
+							<button type="submit" class="dak-button dak-button-primary" data-lab-submit><?php esc_html_e( 'Book tests', 'doctor-ak-portal' ); ?></button>
+						</div>
+					</form>
+				<?php elseif ( ! $dak_first ) : ?>
 					<p class="dak-lab-unavailable">
 						<?php esc_html_e( 'None of our partner labs offers all of these tests online yet.', 'doctor-ak-portal' ); ?>
 						<?php if ( '' !== $dak_phone ) : ?>
@@ -159,7 +252,9 @@ $dak_phone = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone
 												<span class="dak-lab-choice-place"><?php echo $dak_lab_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php echo esc_html( $quote['place'] ); ?></span>
 											<?php endif; ?>
 											<span class="dak-lab-choice-tags">
-												<?php if ( 0 === $dak_index && count( $dak_covering ) > 1 ) : ?>
+												<?php if ( ! empty( $quote['doctor_choice'] ) ) : ?>
+														<span class="dak-lab-tag is-best"><?php echo esc_html( '' !== $order['doctor_name'] ? __( 'Your doctor’s choice', 'doctor-ak-portal' ) : __( 'Chosen by the clinic', 'doctor-ak-portal' ) ); ?></span>
+													<?php elseif ( 0 === $dak_index && count( $dak_covering ) > 1 ) : ?>
 														<span class="dak-lab-tag is-best"><?php esc_html_e( 'Suggested', 'doctor-ak-portal' ); ?></span>
 													<?php endif; ?>
 													<?php if ( $quote['rating'] ) : ?>
@@ -340,5 +435,9 @@ $dak_phone = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone
 			<p class="dak-lab-hint"><?php esc_html_e( 'This order was cancelled.', 'doctor-ak-portal' ); ?></p>
 		<?php endif; ?>
 		</article>
+	<?php endforeach; ?>
+		<?php if ( $dak_group['labs'] > 1 ) : ?>
+			</section>
+		<?php endif; ?>
 	<?php endforeach; ?>
 </div>

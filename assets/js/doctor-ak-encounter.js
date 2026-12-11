@@ -42,14 +42,19 @@
 		wireEditCancelButtons();
 
 		// Lab tests: typed (picked from the suggestions) or one tap on a
-		// common-test chip.
+		// common-test chip — then, optionally, the lab (with its price).
 		wireAddForm( 'dak-encounter-add-lab-form', 'doctor_ak_add_encounter_lab_test', function ( formData ) {
 			formData.append( 'test_name', document.getElementById( 'dak-encounter-lab-test' ).value );
 			formData.append( 'note', document.getElementById( 'dak-encounter-lab-note' ).value );
+			formData.append( 'lab_id', document.getElementById( 'dak-encounter-lab-id' ).value || '0' );
 		}, function () {
 			document.getElementById( 'dak-encounter-lab-test' ).value = '';
 			document.getElementById( 'dak-encounter-lab-note' ).value = '';
+			setFormLab( null, null );
+			showTestPrice();
 		} );
+
+		wireLabChoice();
 
 		var labChips = document.getElementById( 'dak-encounter-lab-chips' );
 
@@ -61,14 +66,20 @@
 					return;
 				}
 
-				var formData = new FormData();
-				formData.append( 'action', 'doctor_ak_add_encounter_lab_test' );
-				formData.append( 'nonce', window.dakEncounter.nonce );
-				formData.append( 'encounter_id', encounterId );
-				formData.append( 'test_id', chip.getAttribute( 'data-lab-test-id' ) );
-				formData.append( 'note', document.getElementById( 'dak-encounter-lab-note' ).value );
-				post( formData, function () {
-					document.getElementById( 'dak-encounter-lab-note' ).value = '';
+				var test = labState.byId[ chip.getAttribute( 'data-lab-test-id' ) ];
+
+				// One tap: choose its lab (or skip), then it's added.
+				pickLab( test, 0, function ( lab ) {
+					var formData = new FormData();
+					formData.append( 'action', 'doctor_ak_add_encounter_lab_test' );
+					formData.append( 'nonce', window.dakEncounter.nonce );
+					formData.append( 'encounter_id', encounterId );
+					formData.append( 'test_id', test.id );
+					formData.append( 'lab_id', lab ? lab.id : 0 );
+					formData.append( 'note', document.getElementById( 'dak-encounter-lab-note' ).value );
+					post( formData, function () {
+						document.getElementById( 'dak-encounter-lab-note' ).value = '';
+					} );
 				} );
 			} );
 		}
@@ -731,17 +742,208 @@
 		} );
 	}
 
+	/* ---------------------------------------------------------------------
+	 * Lab tests: choosing the lab (optional) for a test
+	 * ------------------------------------------------------------------- */
+
+	// The catalog and partner labs from the last refresh.
+	var labState = { catalog: [], labs: [], byId: {}, byName: {} };
+
+	function rupees( amount ) {
+		return 'PKR ' + Math.round( amount ).toLocaleString( 'en-US' );
+	}
+
+	// The test typed in the form, if it's one from the catalog.
+	function formTest() {
+		var input = document.getElementById( 'dak-encounter-lab-test' );
+
+		return input ? labState.byName[ String( input.value || '' ).trim().toLowerCase() ] || null : null;
+	}
+
+	// "from Rs. 250 at 3 labs" under the Test field.
+	function showTestPrice() {
+		var hint = document.getElementById( 'dak-encounter-lab-test-price' );
+		var test = formTest();
+
+		if ( ! hint ) {
+			return;
+		}
+
+		if ( ! test ) {
+			hint.textContent = '';
+			return;
+		}
+
+		hint.textContent = null === test.from || undefined === test.from
+			? 'No partner lab offers this online yet — the patient can call to book it.'
+			: 'From ' + rupees( test.from ) + ' · ' + test.labs + ( 1 === test.labs ? ' lab' : ' labs' );
+	}
+
+	function setFormLab( lab, price ) {
+		var id = document.getElementById( 'dak-encounter-lab-id' );
+		var text = document.getElementById( 'dak-encounter-lab-choice-text' );
+		var clear = document.getElementById( 'dak-encounter-lab-clear' );
+		var choose = document.getElementById( 'dak-encounter-lab-choose' );
+
+		if ( id ) {
+			id.value = lab ? lab.id : 0;
+		}
+
+		if ( text ) {
+			text.textContent = lab ? lab.name + ( lab.area ? ' (' + lab.area + ')' : '' ) + ( null !== price && undefined !== price ? ' — ' + rupees( price ) : '' ) : 'The patient chooses';
+			text.classList.toggle( 'is-chosen', !! lab );
+		}
+
+		if ( clear ) {
+			clear.classList.toggle( 'dak-hidden', ! lab );
+		}
+
+		if ( choose ) {
+			choose.textContent = lab ? 'Change lab' : 'Choose lab';
+		}
+	}
+
+	/**
+	 * Opens the "Choose a lab" dialog for a test.
+	 *
+	 * @param {Object}   test     Catalog test.
+	 * @param {number}   selected Lab chosen now (0 = none).
+	 * @param {Function} done     Called with the lab (or null: the patient chooses) and its price.
+	 */
+	function pickLab( test, selected, done ) {
+		if ( ! test ) {
+			return;
+		}
+
+		// Nobody offers it online: nothing to choose.
+		if ( ! window.DakLabPicker || ! test.labs ) {
+			done( null, null );
+			return;
+		}
+
+		window.DakLabPicker.open( {
+			title: 'Choose a lab for ' + test.name,
+			labs: labState.labs,
+			testIds: [ test.id ],
+			selected: selected,
+			skip: 'No lab — let the patient choose',
+			onPick: done,
+		} );
+	}
+
+	function wireLabChoice() {
+		var input = document.getElementById( 'dak-encounter-lab-test' );
+		var choose = document.getElementById( 'dak-encounter-lab-choose' );
+		var clear = document.getElementById( 'dak-encounter-lab-clear' );
+		var lastAsked = '';
+
+		if ( input ) {
+			// Picking a test from the list opens the lab choice once.
+			input.addEventListener( 'change', function () {
+				var test = formTest();
+
+				showTestPrice();
+				setFormLab( null, null );
+
+				if ( test && lastAsked !== test.name ) {
+					lastAsked = test.name;
+					pickLab( test, 0, function ( lab, price ) {
+						setFormLab( lab, price );
+						document.getElementById( 'dak-encounter-lab-note' ).focus();
+					} );
+				}
+			} );
+
+			input.addEventListener( 'input', function () {
+				if ( ! formTest() ) {
+					lastAsked = '';
+					setFormLab( null, null );
+				}
+
+				showTestPrice();
+			} );
+		}
+
+		if ( choose ) {
+			choose.addEventListener( 'click', function () {
+				var test = formTest();
+
+				if ( ! test ) {
+					showError( 'Pick a test first, then its lab.' );
+
+					if ( input ) {
+						input.focus();
+					}
+
+					return;
+				}
+
+				pickLab( test, parseInt( document.getElementById( 'dak-encounter-lab-id' ).value, 10 ) || 0, function ( lab, price ) {
+					setFormLab( lab, price );
+				} );
+			} );
+		}
+
+		if ( clear ) {
+			clear.addEventListener( 'click', function () {
+				setFormLab( null, null );
+			} );
+		}
+
+		// "Choose lab" / "Change lab" on a test already suggested.
+		document.addEventListener( 'click', function ( event ) {
+			var trigger = event.target.closest( '[data-lab-item-choose]' );
+
+			if ( ! trigger ) {
+				return;
+			}
+
+			var test = labState.byId[ trigger.getAttribute( 'data-test-id' ) ];
+
+			pickLab( test, parseInt( trigger.getAttribute( 'data-lab-id' ), 10 ) || 0, function ( lab ) {
+				var formData = new FormData();
+				formData.append( 'action', 'doctor_ak_set_encounter_lab_test_lab' );
+				formData.append( 'nonce', window.dakEncounter.nonce );
+				formData.append( 'encounter_id', encounterId );
+				formData.append( 'lab_item_id', trigger.getAttribute( 'data-lab-item-choose' ) );
+				formData.append( 'lab_id', lab ? lab.id : 0 );
+				post( formData );
+			} );
+		} );
+	}
+
 	/**
 	 * Lab tests: the suggested tests (removable until the patient books),
-	 * where the booking stands, and the picker — suggestions from the Lab
-	 * Tests catalog plus one-tap chips for the most suggested ones.
+	 * each with its price and the lab chosen for it, where the booking
+	 * stands (each lab's part, when booked with several), and the picker —
+	 * suggestions from the Lab Tests catalog plus one-tap chips.
 	 *
-	 * @param {Object} labs { order: Object|null, catalog: Array, popular: Array }.
+	 * @param {Object} labs { order: Object|null, parts: Array, catalog: Array, labs: Array, popular: Array }.
 	 */
 	function renderLabs( labs ) {
 		var order = labs.order;
-		var items = order ? order.items : [];
+		var parts = labs.parts || [];
+		var items = [];
 		var editable = ! order || 'suggested' === order.status;
+
+		labState.catalog = labs.catalog || [];
+		labState.labs = labs.labs || [];
+		labState.byId = {};
+		labState.byName = {};
+
+		labState.catalog.forEach( function ( test ) {
+			labState.byId[ test.id ] = test;
+			labState.byName[ test.name.toLowerCase() ] = test;
+		} );
+
+		// Booked with several labs: every lab's tests.
+		( parts.length ? parts : ( order ? [ order ] : [] ) ).forEach( function ( part ) {
+			part.items.forEach( function ( item ) {
+				items.push( item );
+			} );
+		} );
+
+		showTestPrice();
 		var container = document.getElementById( 'dak-encounter-labs-list' );
 		var status = document.getElementById( 'dak-encounter-lab-status' );
 		var form = document.getElementById( 'dak-encounter-add-lab-form' );
@@ -771,16 +973,41 @@
 
 					var info = document.createElement( 'span' );
 					info.className = 'dak-admin-record-row-info';
-					info.innerHTML = '<strong></strong><span class="dak-admin-record-row-id"></span>';
+					info.innerHTML = '<strong></strong><span class="dak-admin-record-row-id"></span><span class="dak-encounter-lab-pick"></span>';
 					info.querySelector( 'strong' ).textContent = item.test_name;
 					info.querySelector( '.dak-admin-record-row-id' ).textContent = item.note;
+
+					// The lab chosen for it (and its price), or "from" the cheapest.
+					var pickLine = info.querySelector( '.dak-encounter-lab-pick' );
+
+					if ( item.lab_name ) {
+						pickLine.textContent = item.lab_name + ( item.lab_area ? ' (' + item.lab_area + ')' : '' );
+						pickLine.classList.add( 'is-chosen' );
+					} else if ( editable ) {
+						pickLine.textContent = null !== item.from_price && undefined !== item.from_price ? 'The patient chooses a lab · from ' + rupees( item.from_price ) : 'No partner lab offers this online yet';
+					}
+
 					main.appendChild( info );
 
-					if ( item.price > 0 ) {
+					var shownPrice = item.price > 0 ? item.price : ( null !== item.lab_price && undefined !== item.lab_price ? item.lab_price : 0 );
+
+					if ( shownPrice > 0 ) {
 						var amount = document.createElement( 'span' );
 						amount.className = 'dak-admin-record-row-amount';
-						amount.textContent = 'PKR ' + Math.round( item.price ).toLocaleString( 'en-US' );
+						amount.textContent = 'PKR ' + Math.round( shownPrice ).toLocaleString( 'en-US' );
 						main.appendChild( amount );
+					}
+
+					if ( editable && labState.byId[ item.test_id ] && labState.byId[ item.test_id ].labs ) {
+						var choose = document.createElement( 'button' );
+						choose.type = 'button';
+						choose.className = 'dak-button dak-button-secondary dak-button-sm dak-encounter-lab-item-choose';
+						choose.setAttribute( 'data-lab-item-choose', item.id );
+						choose.setAttribute( 'data-test-id', item.test_id );
+						choose.setAttribute( 'data-lab-id', item.lab_id || 0 );
+						choose.textContent = item.lab_id ? 'Change lab' : 'Choose lab';
+						choose.setAttribute( 'aria-label', ( item.lab_id ? 'Change the lab for ' : 'Choose a lab for ' ) + item.test_name );
+						main.appendChild( choose );
 					}
 
 					if ( editable ) {
@@ -795,7 +1022,45 @@
 
 		// Where the patient's booking stands, once they've booked.
 		if ( status ) {
-			if ( order && 'suggested' !== order.status ) {
+			if ( parts.length > 1 ) {
+				// Booked with several labs: one line per lab.
+				status.innerHTML = '';
+				status.className = 'dak-encounter-lab-status is-split';
+
+				var heading = document.createElement( 'strong' );
+				heading.textContent = 'Booked with ' + parts.length + ' labs';
+				status.appendChild( heading );
+
+				var list = document.createElement( 'ul' );
+
+				parts.forEach( function ( part ) {
+					var li = document.createElement( 'li' );
+					var bits = [ part.lab_name || '—', part.status_label ];
+
+					if ( part.date_label ) {
+						bits.push( part.date_label + ( 'home' === part.collection ? ' · home collection' : ' · lab visit' ) );
+					}
+
+					li.textContent = bits.join( ' · ' ) + ' — ' + part.items.map( function ( item ) {
+						return item.test_name;
+					} ).join( ', ' );
+
+					if ( part.report_url ) {
+						var partLink = document.createElement( 'a' );
+						partLink.href = part.report_url;
+						partLink.target = '_blank';
+						partLink.rel = 'noopener';
+						partLink.className = 'dak-encounter-lab-result-link';
+						partLink.textContent = 'View results';
+						li.appendChild( document.createTextNode( ' ' ) );
+						li.appendChild( partLink );
+					}
+
+					list.appendChild( li );
+				} );
+
+				status.appendChild( list );
+			} else if ( order && 'suggested' !== order.status ) {
 				var parts = [ order.status_label ];
 
 				if ( order.lab_name ) {
@@ -838,10 +1103,24 @@
 
 			labs.catalog.forEach( function ( test ) {
 				var option = document.createElement( 'option' );
+				var bits = [];
+
 				option.value = test.name;
 
+				if ( null !== test.from && undefined !== test.from ) {
+					bits.push( 'from ' + rupees( test.from ) );
+				}
+
+				if ( test.sample ) {
+					bits.push( test.sample );
+				}
+
 				if ( test.preparation ) {
-					option.label = test.sample + ' · ' + test.preparation;
+					bits.push( test.preparation );
+				}
+
+				if ( bits.length ) {
+					option.label = bits.join( ' · ' );
 				}
 
 				datalist.appendChild( option );
@@ -882,7 +1161,7 @@
 				chip.type = 'button';
 				chip.className = 'dak-encounter-suggestion-chip';
 				chip.setAttribute( 'data-lab-test-id', id );
-				chip.textContent = '+ ' + byId[ id ].name;
+				chip.textContent = '+ ' + byId[ id ].name + ( null !== byId[ id ].from && undefined !== byId[ id ].from ? ' · ' + rupees( byId[ id ].from ) : '' );
 				chips.appendChild( chip );
 			} );
 

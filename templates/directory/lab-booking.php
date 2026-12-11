@@ -87,7 +87,7 @@ $dak_tel = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 							<div>
 								<dt><?php echo $icons['pin']; ?><?php esc_html_e( 'Lab visit', 'doctor-ak-portal' ); ?></dt>
 								<dd>
-									<?php echo esc_html( $lab ? implode( ', ', array_filter( array( $lab['address'], $lab['city'] ) ) ) : '' ); ?>
+									<?php echo esc_html( $lab ? \DoctorAKPortal\Includes\Labs::place_label( $lab ) : '' ); ?>
 									<?php if ( $centres ) : ?>
 										<span><?php echo esc_html( sprintf( /* translators: %s: centre names. */ __( 'Or any of its centres: %s', 'doctor-ak-portal' ), implode( ', ', wp_list_pluck( $centres, 'name' ) ) ) ); ?></span>
 									<?php endif; ?>

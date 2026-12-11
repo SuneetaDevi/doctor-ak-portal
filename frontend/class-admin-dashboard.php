@@ -1040,6 +1040,11 @@ class Admin_Dashboard {
 			);
 		}
 
+		// Lab Tests → Orders: staff's "Book lab test" dialog.
+		if ( Admin_Labs::SECTION === self::requested_section() && Admin_Labs::can_manage() ) {
+			Admin_Labs::enqueue_booking();
+		}
+
 		if ( 'encounter' === self::requested_section() ) {
 			wp_enqueue_style(
 				'doctor-ak-portal-encounter',
@@ -1051,10 +1056,13 @@ class Admin_Dashboard {
 			// Reports the patient shared before the visit (Encounter screen).
 			Appointment_Reports_Handler::enqueue();
 
+			// The Lab tests card's "Choose a lab" dialog.
+			Admin_Labs::enqueue_lab_picker();
+
 			wp_enqueue_script(
 				'doctor-ak-portal-encounter',
 				DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-encounter.js',
-				array(),
+				array( Admin_Labs::PICKER_SCRIPT ),
 				Assets::version( 'assets/js/doctor-ak-encounter.js' ),
 				true
 			);

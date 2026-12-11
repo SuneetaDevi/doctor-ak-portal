@@ -551,11 +551,13 @@
 
 		/* Cart step ------------------------------------------------------ */
 
-		// Labs in the city (or the package's lab) that can do the whole cart.
-		function quotes() {
+		// Labs in the city (or the package's lab) that can do the whole cart —
+		// or, given a pool, those labs (the "type a city or area" search
+		// looks beyond the chosen city).
+		function quotes( fromPool ) {
 			var pack = currentPackage();
 			var list = picked();
-			var pool = pack ? [ pack.lab ] : cityLabs;
+			var pool = pack ? [ pack.lab ] : ( fromPool || cityLabs );
 
 			return pool.filter( function ( id ) {
 				return labs[ id ];
@@ -603,8 +605,196 @@
 			pickedList.appendChild( li );
 		}
 
+		/* Choose a lab: the labs that can do the whole cart, by area ------- */
+
+		var labPick = root.querySelector( '[data-dak-labs-labpick]' );
+		var labSearch = root.querySelector( '[data-dak-labs-labsearch]' );
+		var labGroups = root.querySelector( '[data-dak-labs-labgroups]' );
+		var labNone = root.querySelector( '[data-dak-labs-labnone]' );
+
+		function searchWords( value ) {
+			return String( value || '' ).toLowerCase().trim().split( /\s+/ ).filter( Boolean );
+		}
+
+		// The patient's chosen area, by name ('' when only a city is set).
+		function myAreaName() {
+			var name = '';
+
+			cities.forEach( function ( city ) {
+				if ( location && city.key === location.city ) {
+					city.areas.forEach( function ( area ) {
+						if ( area.key === location.area ) {
+							name = area.name;
+						}
+					} );
+				}
+			} );
+
+			return name;
+		}
+
+		// Which of a lab's branch areas to list it under: the one being
+		// searched for, else the patient's own, else its main branch's.
+		function groupArea( lab, words ) {
+			var areas = lab.areas && lab.areas.length ? lab.areas : ( lab.area ? [ lab.area ] : [] );
+			var mine = myAreaName().toLowerCase();
+			var hit = '';
+
+			areas.forEach( function ( area ) {
+				var lower = area.toLowerCase();
+
+				if ( ! hit && words.length && words.some( function ( word ) {
+					return -1 !== lower.indexOf( word );
+				} ) ) {
+					hit = area;
+				}
+			} );
+
+			if ( ! hit && mine ) {
+				areas.forEach( function ( area ) {
+					if ( ! hit && area.toLowerCase() === mine ) {
+						hit = area;
+					}
+				} );
+			}
+
+			return hit || lab.area || '';
+		}
+
+		function labCard( quote, lowest ) {
+			var lab = quote.lab;
+			var li = document.createElement( 'li' );
+			var link = document.createElement( 'a' );
+			var main = document.createElement( 'span' );
+			var name = document.createElement( 'strong' );
+			var side = document.createElement( 'span' );
+			var price = document.createElement( 'strong' );
+			var tags = document.createElement( 'span' );
+			var base = settings.checkoutUrl || '';
+
+			li.className = 'dak-labs-labchoice';
+			link.className = 'dak-labs-labchoice-link';
+			link.href = base + ( -1 === base.indexOf( '?' ) ? '?' : '&' ) + 'lab=' + lab.id;
+			main.className = 'dak-labs-labchoice-main';
+			side.className = 'dak-labs-labchoice-side';
+			tags.className = 'dak-labs-labchoice-tags';
+
+			name.textContent = lab.name;
+			main.appendChild( name );
+
+			if ( lab.place ) {
+				var place = document.createElement( 'em' );
+				place.textContent = lab.place;
+				main.appendChild( place );
+			}
+
+			price.textContent = money( quote.subtotal );
+			side.appendChild( price );
+
+			function tag( text, extra ) {
+				var span = document.createElement( 'span' );
+				span.className = 'dak-labs-tag' + ( extra ? ' ' + extra : '' );
+				span.textContent = text;
+				tags.appendChild( span );
+			}
+
+			if ( lowest ) {
+				tag( labels.lowest || 'Lowest price', 'is-best' );
+			}
+
+			if ( lab.home ) {
+				tag( lab.homeFee > 0 ? fill( labels.homeFee, money( lab.homeFee ) ) : ( labels.homeFree || 'Free home collection' ) );
+			} else {
+				tag( labels.labOnly || 'Lab visit only', 'is-muted' );
+			}
+
+			main.appendChild( tags );
+			link.appendChild( main );
+			link.appendChild( side );
+			link.setAttribute( 'aria-label', lab.name + ' — ' + money( quote.subtotal ) + ( lowest ? ' — ' + ( labels.lowest || '' ) : '' ) );
+			li.appendChild( link );
+
+			return li;
+		}
+
+		function renderLabPick() {
+			if ( ! labPick || ! labGroups ) {
+				return;
+			}
+
+			var items = picked().length + ( currentPackage() ? 1 : 0 );
+
+			if ( ! items || ! location ) {
+				labPick.hidden = true;
+				return;
+			}
+
+			var words = searchWords( labSearch ? labSearch.value : '' );
+			var pool = words.length ? Object.keys( labs ).map( Number ) : cityLabs;
+			var found = quotes( pool ).filter( function ( quote ) {
+				var text = quote.lab.search || quote.lab.name.toLowerCase();
+
+				return words.every( function ( word ) {
+					return -1 !== text.indexOf( word );
+				} );
+			} );
+			var groups = {};
+			var order = [];
+			var mine = myAreaName();
+
+			labPick.hidden = false;
+			labGroups.innerHTML = '';
+			labNone.hidden = found.length > 0;
+
+			found.forEach( function ( quote ) {
+				var area = groupArea( quote.lab, words ) || labels.otherAreas || 'Other areas';
+				var key = area + ( quote.lab.city !== location.city && quote.lab.cityName ? ', ' + quote.lab.cityName : '' );
+
+				if ( ! groups[ key ] ) {
+					groups[ key ] = [];
+					order.push( key );
+				}
+
+				groups[ key ].push( quote );
+			} );
+
+			// The patient's own area first, then by name.
+			order.sort( function ( a, b ) {
+				var aMine = mine && 0 === a.indexOf( mine );
+				var bMine = mine && 0 === b.indexOf( mine );
+
+				return aMine === bMine ? a.localeCompare( b ) : ( aMine ? -1 : 1 );
+			} );
+
+			order.forEach( function ( key ) {
+				var section = document.createElement( 'section' );
+				var heading = document.createElement( 'h4' );
+				var list = document.createElement( 'ul' );
+
+				section.className = 'dak-labs-labgroup';
+				heading.className = 'dak-labs-labgroup-title';
+				heading.textContent = key + ' · ' + ( 1 === groups[ key ].length ? ( labels.oneLab || '1 lab' ) : fill( labels.nLabs || '%d labs', groups[ key ].length ) );
+				list.className = 'dak-labs-labchoices';
+
+				// found is cheapest first, so the overall lowest is found[0].
+				groups[ key ].forEach( function ( quote ) {
+					list.appendChild( labCard( quote, found.length > 1 && quote.subtotal === found[0].subtotal ) );
+				} );
+
+				section.appendChild( heading );
+				section.appendChild( list );
+				labGroups.appendChild( section );
+			} );
+		}
+
+		if ( labSearch ) {
+			labSearch.addEventListener( 'input', renderLabPick );
+		}
+
 		// Everything that depends on what's in the cart.
 		function sync() {
+			renderLabPick();
+
 			var list = picked();
 			var pack = currentPackage();
 			var items = list.length + ( pack ? 1 : 0 );
@@ -714,14 +904,19 @@
 
 		document.addEventListener( 'dak-lab-cart-change', sync );
 
-		// Search (within the city's tests).
+		// Search (within the city's tests — and its health packages, by name,
+		// description or the tests inside, e.g. "fever" → Fever Panel).
 		var search = root.querySelector( '[data-dak-labs-search]' );
 		var noMatch = root.querySelector( '[data-dak-labs-nomatch]' );
+		var packMatch = root.querySelector( '[data-dak-labs-packmatch]' );
+		var packMatchText = root.querySelector( '[data-dak-labs-packmatch-text]' );
+		var packSection = root.querySelector( '[data-dak-labs-packages]' );
 
 		if ( search ) {
 			search.addEventListener( 'input', function () {
-				var words = search.value.toLowerCase().trim().split( /\s+/ ).filter( Boolean );
+				var words = searchWords( search.value );
 				var shown = 0;
+				var packShown = 0;
 
 				Array.prototype.forEach.call( root.querySelectorAll( '[data-dak-labs-test]' ), function ( row ) {
 					var text = row.getAttribute( 'data-search' ) || '';
@@ -734,7 +929,31 @@
 					shown += row.hidden ? 0 : 1;
 				} );
 
-				noMatch.hidden = shown > 0;
+				if ( packSection ) {
+					if ( words.length ) {
+						Array.prototype.forEach.call( packSection.querySelectorAll( '[data-dak-pack-lab]' ), function ( card ) {
+							var text = card.getAttribute( 'data-search' ) || '';
+							var inCity = -1 !== cityLabs.indexOf( parseInt( card.getAttribute( 'data-dak-pack-lab' ), 10 ) );
+							var on = inCity && words.every( function ( word ) {
+								return -1 !== text.indexOf( word );
+							} );
+
+							card.hidden = ! on;
+							packShown += on ? 1 : 0;
+						} );
+
+						packSection.hidden = 0 === packShown;
+					} else {
+						applyLocation(); // Back to the city's usual six packages.
+					}
+				}
+
+				noMatch.hidden = shown > 0 || packShown > 0;
+
+				if ( packMatch && packMatchText ) {
+					packMatch.hidden = ! words.length || ! packShown;
+					packMatchText.textContent = 1 === packShown ? ( labels.packOne || '' ) : fill( labels.packN || '', packShown );
+				}
 			} );
 		}
 
@@ -770,6 +989,7 @@
 		}
 
 		var dataEl = document.getElementById( 'dak-compare-data' );
+		// One list per area (lab-compare.php groups the labs by area).
 		var list = root.querySelector( '[data-dak-cmp-list]' );
 
 		if ( ! dataEl || ! list ) {
@@ -784,7 +1004,7 @@
 			return;
 		}
 
-		var cards = Array.prototype.slice.call( list.querySelectorAll( '[data-dak-cmp-lab]' ) );
+		var cards = Array.prototype.slice.call( root.querySelectorAll( '[data-dak-cmp-list] [data-dak-cmp-lab]' ) );
 		var sortBox = root.querySelector( '[data-dak-cmp-sort]' );
 		var gps = root.querySelector( '[data-dak-cmp-gps]' );
 		var status = root.querySelector( '[data-dak-cmp-status]' );
@@ -813,8 +1033,38 @@
 				return num( a, 'data-price', 0 ) - num( b, 'data-price', 0 );
 			} );
 
+			// Re-appended in order, each within its own area's list.
 			cards.forEach( function ( card ) {
-				list.appendChild( card );
+				card.parentNode.appendChild( card );
+			} );
+		}
+
+		// "Type a city or area": hides labs (and whole areas) that don't match.
+		var filter = root.querySelector( '[data-dak-cmp-filter]' );
+		var filterNone = root.querySelector( '[data-dak-cmp-filter-none]' );
+
+		if ( filter ) {
+			filter.addEventListener( 'input', function () {
+				var words = String( filter.value || '' ).toLowerCase().trim().split( /\s+/ ).filter( Boolean );
+				var shown = 0;
+
+				cards.forEach( function ( card ) {
+					var text = card.getAttribute( 'data-search' ) || '';
+					var on = words.every( function ( word ) {
+						return -1 !== text.indexOf( word );
+					} );
+
+					card.hidden = ! on;
+					shown += on ? 1 : 0;
+				} );
+
+				Array.prototype.forEach.call( root.querySelectorAll( '[data-dak-cmp-group]' ), function ( group ) {
+					group.hidden = ! group.querySelector( '[data-dak-cmp-lab]:not([hidden])' );
+				} );
+
+				if ( filterNone ) {
+					filterNone.hidden = shown > 0;
+				}
 			} );
 		}
 
@@ -948,6 +1198,18 @@
 
 		var form = root.querySelector( '[data-dak-checkout-form]' );
 		var dataEl = document.getElementById( 'dak-checkout-data' );
+
+		// Clinic staff booking for a patient: the patient's phone, not theirs.
+		var patientPick = form ? form.querySelector( '[data-dak-co-patient]' ) : null;
+		var phoneField = form ? form.querySelector( '#dak-co-phone' ) : null;
+
+		if ( patientPick && phoneField ) {
+			patientPick.addEventListener( 'change', function () {
+				var option = patientPick.options[ patientPick.selectedIndex ];
+
+				phoneField.value = option ? option.getAttribute( 'data-phone' ) || '' : '';
+			} );
+		}
 
 		if ( ! form || ! dataEl ) {
 			return;

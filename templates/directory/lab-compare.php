@@ -70,6 +70,27 @@ foreach ( $quote['tests'] as $dak_line ) {
 	$dak_items[] = $dak_line['name'];
 }
 
+// Labs that can take the cart, grouped by area: the patient's own area
+// first, then by name (each group keeps the cheapest-first order).
+$dak_groups  = array();
+$dak_my_area = $location ? (string) $location['area_name'] : '';
+
+foreach ( $dak_covering as $dak_row ) {
+	$dak_group = '' !== $dak_row['area_group'] ? $dak_row['area_group'] : __( 'Other areas', 'doctor-ak-portal' );
+
+	$dak_groups[ $dak_group ][] = $dak_row;
+}
+
+uksort(
+	$dak_groups,
+	function ( $a, $b ) use ( $dak_my_area ) {
+		$a_mine = '' !== $dak_my_area && 0 === strcasecmp( $a, $dak_my_area );
+		$b_mine = '' !== $dak_my_area && 0 === strcasecmp( $b, $dak_my_area );
+
+		return $a_mine === $b_mine ? strcasecmp( $a, $b ) : ( $a_mine ? -1 : 1 );
+	}
+);
+
 $dak_place = $location ? Lab_Geo::label( $location ) : '';
 $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 ?>
@@ -210,10 +231,25 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 				<p class="dak-labs-loc-status" data-dak-cmp-status role="status" aria-live="polite"></p>
 			</div>
 
+			<?php if ( count( $dak_covering ) > 1 ) : ?>
+				<label class="dak-labs-search dak-labs-cmp-filter">
+					<?php echo $icons['search']; ?>
+					<span class="dak-visually-hidden"><?php esc_html_e( 'Find a lab by area or name', 'doctor-ak-portal' ); ?></span>
+					<input type="search" data-dak-cmp-filter placeholder="<?php esc_attr_e( 'Type an area or lab — e.g. North Nazimabad', 'doctor-ak-portal' ); ?>" autocomplete="off">
+				</label>
+			<?php endif; ?>
+
+			<?php foreach ( $dak_groups as $dak_group_name => $dak_group_rows ) : ?>
+			<section class="dak-labs-cmp-group" data-dak-cmp-group>
+				<h2 class="dak-labs-cmp-group-title">
+					<?php echo $icons['pin']; ?>
+					<?php echo esc_html( $dak_group_name ); ?>
+					<span><?php echo esc_html( sprintf( /* translators: %d: number of labs. */ _n( '%d lab', '%d labs', count( $dak_group_rows ), 'doctor-ak-portal' ), count( $dak_group_rows ) ) ); ?></span>
+				</h2>
 			<ol class="dak-labs-cmp" data-dak-cmp-list>
-				<?php foreach ( $dak_covering as $dak_row ) : ?>
+				<?php foreach ( $dak_group_rows as $dak_row ) : ?>
 					<?php $dak_chosen = $compare['chosen'] === $dak_row['id']; ?>
-					<li class="dak-labs-cmp-card<?php echo $dak_chosen ? ' is-chosen' : ''; ?>" data-dak-cmp-lab="<?php echo esc_attr( $dak_row['id'] ); ?>" data-price="<?php echo esc_attr( $dak_row['subtotal'] ); ?>" data-distance="<?php echo esc_attr( null === $dak_row['distance'] ? '' : $dak_row['distance'] ); ?>" data-rating="<?php echo esc_attr( null === $dak_row['rating_average'] ? '' : $dak_row['rating_average'] ); ?>" data-reviews="<?php echo esc_attr( $dak_row['rating_count'] ); ?>">
+					<li class="dak-labs-cmp-card<?php echo $dak_chosen ? ' is-chosen' : ''; ?>" data-dak-cmp-lab="<?php echo esc_attr( $dak_row['id'] ); ?>" data-search="<?php echo esc_attr( $dak_row['search'] ); ?>" data-price="<?php echo esc_attr( $dak_row['subtotal'] ); ?>" data-distance="<?php echo esc_attr( null === $dak_row['distance'] ? '' : $dak_row['distance'] ); ?>" data-rating="<?php echo esc_attr( null === $dak_row['rating_average'] ? '' : $dak_row['rating_average'] ); ?>" data-reviews="<?php echo esc_attr( $dak_row['rating_count'] ); ?>">
 						<div class="dak-labs-cmp-badges">
 							<?php foreach ( $dak_row['badges'] as $dak_badge ) : ?>
 								<span class="dak-labs-tag is-best" data-dak-cmp-badge="<?php echo esc_attr( $dak_badge ); ?>"><?php echo esc_html( $dak_badges[ $dak_badge ] ); ?></span>
@@ -235,6 +271,9 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 								<strong><?php echo esc_html( $dak_row['name'] ); ?></strong>
 								<?php if ( '' !== $dak_row['place'] ) : ?>
 									<em><?php echo esc_html( $dak_row['place'] ); ?></em>
+								<?php endif; ?>
+								<?php if ( $dak_row['other_areas'] ) : ?>
+									<em class="dak-labs-cmp-also"><?php echo esc_html( sprintf( /* translators: %s: area names. */ __( 'Also in: %s', 'doctor-ak-portal' ), implode( ', ', $dak_row['other_areas'] ) ) ); ?></em>
 								<?php endif; ?>
 							</span>
 						</div>
@@ -326,6 +365,9 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 					</li>
 				<?php endforeach; ?>
 			</ol>
+			</section>
+			<?php endforeach; ?>
+			<p class="dak-labs-nomatch" data-dak-cmp-filter-none hidden><?php esc_html_e( 'No lab here matches that area or name.', 'doctor-ak-portal' ); ?></p>
 		<?php endif; ?>
 
 		<?php if ( $dak_partial ) : ?>

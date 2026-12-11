@@ -185,6 +185,7 @@ $dak_money       = function ( $amount ) {
 					<?php endforeach; ?>
 				</ul>
 				<p class="dak-labs-nomatch" data-dak-labs-nomatch hidden><?php esc_html_e( 'No tests match your search.', 'doctor-ak-portal' ); ?></p>
+				<p class="dak-labs-nomatch dak-labs-packmatch" data-dak-labs-packmatch hidden><a href="#dak-labs-packages-title" data-dak-labs-packmatch-text></a></p>
 				<p class="dak-labs-nomatch" data-dak-labs-nocity hidden><?php esc_html_e( 'None of our partner labs here offers online booking yet. Please try another city, or call us.', 'doctor-ak-portal' ); ?></p>
 			</section>
 
@@ -196,6 +197,18 @@ $dak_money       = function ( $amount ) {
 				<div class="dak-labs-cartform" data-dak-labs-form>
 					<p class="dak-labs-package-note" data-dak-labs-package-note hidden></p>
 					<p class="dak-labs-labs-note" data-dak-labs-choices></p>
+
+					<?php // Filled by doctor-ak-lab-tests-page.js: the labs that can take the whole cart, grouped by area. ?>
+					<div class="dak-labs-labpick" data-dak-labs-labpick hidden>
+						<h3 class="dak-labs-labpick-title"><?php esc_html_e( 'Choose a lab', 'doctor-ak-portal' ); ?></h3>
+						<label class="dak-labs-search dak-labs-labsearch">
+							<?php echo $dak_icons['search']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+							<span class="dak-visually-hidden"><?php esc_html_e( 'Find a lab by city or area', 'doctor-ak-portal' ); ?></span>
+							<input type="search" data-dak-labs-labsearch placeholder="<?php esc_attr_e( 'Type a city or area — e.g. Karachi, North Nazimabad', 'doctor-ak-portal' ); ?>" autocomplete="off">
+						</label>
+						<div class="dak-labs-labgroups" data-dak-labs-labgroups aria-live="polite"></div>
+						<p class="dak-labs-nomatch" data-dak-labs-labnone hidden><?php esc_html_e( 'No lab there can do all of these tests. Try another area or city.', 'doctor-ak-portal' ); ?></p>
+					</div>
 
 					<div class="dak-labs-footer">
 						<div class="dak-labs-total">

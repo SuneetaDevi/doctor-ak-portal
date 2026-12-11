@@ -22,7 +22,7 @@ $dak_show_lab = isset( $dak_show_lab ) ? (bool) $dak_show_lab : true;
 ?>
 <ul class="dak-labs-packages">
 	<?php foreach ( $dak_packages as $dak_package ) : ?>
-		<li class="dak-labs-package" data-dak-pack-lab="<?php echo esc_attr( $dak_package['lab_id'] ); ?>">
+		<li class="dak-labs-package" data-dak-pack-lab="<?php echo esc_attr( $dak_package['lab_id'] ); ?>" data-search="<?php echo esc_attr( mb_strtolower( $dak_package['name'] . ' ' . $dak_package['description'] . ' ' . implode( ' ', $dak_package['test_names'] ) ) ); ?>">
 			<div class="dak-labs-package-head">
 				<span class="dak-labs-package-icon"><?php echo $icons['box']; ?></span>
 				<div>

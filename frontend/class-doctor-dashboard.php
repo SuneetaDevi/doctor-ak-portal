@@ -207,10 +207,13 @@ class Doctor_Dashboard {
 				Assets::version( 'assets/css/doctor-ak-encounter.css' )
 			);
 
+			// The Lab tests card's "Choose a lab" dialog.
+			Admin_Labs::enqueue_lab_picker();
+
 			wp_enqueue_script(
 				'doctor-ak-portal-encounter',
 				DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-encounter.js',
-				array(),
+				array( Admin_Labs::PICKER_SCRIPT ),
 				Assets::version( 'assets/js/doctor-ak-encounter.js' ),
 				true
 			);

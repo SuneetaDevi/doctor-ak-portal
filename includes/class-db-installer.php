@@ -285,7 +285,7 @@ class Db_Installer {
 	 * @var string
 	 */
 	const LABS_DB_VERSION_OPTION = 'dak_labs_db_version';
-	const LABS_DB_VERSION        = '1.4.0';
+	const LABS_DB_VERSION        = '1.5.0'; // 1.5.0: labs.area, order items' chosen lab, orders' group_ref / booked_by.
 
 	/**
 	 * Doctor change requests: clinic/session/service/video-price edits a
@@ -925,6 +925,13 @@ class Db_Installer {
 		// which stay as the source for older rows) and a slot length; a price
 		// may override the lab's share. Orders keep the booked slot and the
 		// platform's share. New: lab reviews (one per booking).
+		// 1.5.0 (area-wise labs, staff bookings, multi-lab bookings): labs
+		// gain the area their main branch is in (backfilled from the address
+		// — Labs::backfill_area()); an order item keeps the lab the doctor
+		// chose for it (0 = the patient chooses); an order keeps the staff
+		// member who booked it for the patient, and group_ref ties together
+		// the per-lab orders of one booking (the first order's booking number).
+		// Only columns are added: existing rows keep 0 / ''.
 		dbDelta(
 			'CREATE TABLE ' . Labs::table_name() . " (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -934,6 +941,7 @@ class Db_Installer {
 			phone VARCHAR(30) NOT NULL DEFAULT '',
 			address VARCHAR(255) NOT NULL DEFAULT '',
 			city VARCHAR(100) NOT NULL DEFAULT '',
+			area VARCHAR(100) NOT NULL DEFAULT '',
 			areas TEXT NULL,
 			home_collection TINYINT(1) NOT NULL DEFAULT 0,
 			home_collection_fee DECIMAL(10,2) NOT NULL DEFAULT 0,
@@ -1070,13 +1078,16 @@ class Db_Installer {
 			package_price DECIMAL(10,2) NOT NULL DEFAULT 0,
 			slot_time VARCHAR(11) NOT NULL DEFAULT '',
 			share_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+			group_ref VARCHAR(20) NOT NULL DEFAULT '',
+			booked_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
 			KEY patient_id (patient_id),
 			KEY encounter_id (encounter_id),
 			KEY status (status),
-			KEY booking_ref (booking_ref)
+			KEY booking_ref (booking_ref),
+			KEY group_ref (group_ref)
 		) {$charset_collate};"
 		);
 
@@ -1089,6 +1100,7 @@ class Db_Installer {
 			price DECIMAL(10,2) NOT NULL DEFAULT 0,
 			share_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
 			note VARCHAR(255) NOT NULL DEFAULT '',
+			lab_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			PRIMARY KEY  (id),
 			KEY order_id (order_id)
 		) {$charset_collate};"
@@ -1138,6 +1150,9 @@ class Db_Installer {
 		// Labs made before 1.3.0 get walk-in / home-collection hours from their
 		// old open days and time windows.
 		Labs::backfill_hours();
+
+		// Labs made before 1.5.0 get their main branch's area from their address.
+		Labs::backfill_area();
 		Lab_Demo_Data::upgrade_installed();
 	}
 

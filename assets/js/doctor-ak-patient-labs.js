@@ -25,6 +25,10 @@
 			wireBookingForm( form );
 		} );
 
+		Array.prototype.forEach.call( root.querySelectorAll( '[data-lab-book-split]' ), function ( form ) {
+			wireSplitForm( form );
+		} );
+
 		Array.prototype.forEach.call( root.querySelectorAll( '[data-lab-review]' ), function ( form ) {
 			wireReviewForm( form );
 		} );
@@ -213,6 +217,280 @@
 				if ( submit ) {
 					submit.disabled = false;
 					submit.textContent = submit.getAttribute( 'data-label' );
+				}
+			} );
+		} );
+	}
+
+	/**
+	 * Tests at several labs: a lab for each test (the cheapest combination
+	 * already chosen; each one changeable to any lab offering it), then for
+	 * every lab in use its own lab visit / home collection, day and time.
+	 * Posts labs[test_id] = lab_id and schedule[lab_id][collection|date|slot].
+	 */
+	function wireSplitForm( form ) {
+		var dataEl = form.querySelector( '[data-lab-split]' );
+		var testsBox = form.querySelector( '[data-lab-split-tests]' );
+		var labsBox = form.querySelector( '[data-lab-split-labs]' );
+		var address = form.querySelector( '[data-lab-address]' );
+		var total = form.querySelector( '[data-lab-total]' );
+		var summary = form.querySelector( '[data-lab-split-summary]' );
+		var submitButton = form.querySelector( '[data-lab-submit]' );
+		var data;
+
+		try {
+			data = JSON.parse( dataEl.textContent );
+		} catch ( e ) {
+			return;
+		}
+
+		var labs = {};
+		var plan = {};
+		var when = {}; // lab_id => { collection, date, slot }.
+		var labels = settings.split || {};
+
+		data.labs.forEach( function ( lab ) {
+			labs[ lab.id ] = lab;
+		} );
+
+		data.tests.forEach( function ( test ) {
+			plan[ test.id ] = parseInt( data.plan[ test.id ], 10 ) || 0;
+		} );
+
+		function priceAt( labId, testId ) {
+			var lab = labs[ labId ];
+			var price = lab && lab.prices ? lab.prices[ testId ] : undefined;
+
+			return undefined === price || null === price ? null : parseFloat( price );
+		}
+
+		function renderTests() {
+			testsBox.innerHTML = '';
+
+			data.tests.forEach( function ( test ) {
+				var li = document.createElement( 'li' );
+				var name = document.createElement( 'span' );
+				var select = document.createElement( 'select' );
+				var id = 'dak-lab-order-' + form.querySelector( 'input[name="order_id"]' ).value + '-split-test-' + test.id;
+				var label = document.createElement( 'label' );
+
+				li.className = 'dak-lab-split-test';
+				label.className = 'dak-lab-split-test-name';
+				label.setAttribute( 'for', id );
+				label.textContent = test.name;
+				name.appendChild( label );
+
+				select.id = id;
+				select.setAttribute( 'data-split-test', test.id );
+
+				var offers = data.labs.filter( function ( lab ) {
+					return null !== priceAt( lab.id, test.id );
+				} ).sort( function ( a, b ) {
+					return priceAt( a.id, test.id ) - priceAt( b.id, test.id );
+				} );
+
+				if ( ! offers.length ) {
+					var none = document.createElement( 'option' );
+					none.value = '0';
+					none.textContent = labels.noLab || 'Not available online';
+					select.appendChild( none );
+					select.disabled = true;
+				}
+
+				offers.forEach( function ( lab ) {
+					var option = document.createElement( 'option' );
+					option.value = lab.id;
+					option.textContent = lab.name + ( lab.area ? ' (' + lab.area + ')' : '' ) + ' — ' + money( priceAt( lab.id, test.id ) );
+					option.selected = plan[ test.id ] === lab.id;
+					select.appendChild( option );
+				} );
+
+				li.appendChild( name );
+				li.appendChild( select );
+				testsBox.appendChild( li );
+			} );
+		}
+
+		// The labs in use, each with its tests, way of giving the sample, day and time.
+		function renderLabs() {
+			var used = [];
+
+			data.tests.forEach( function ( test ) {
+				if ( plan[ test.id ] && -1 === used.indexOf( plan[ test.id ] ) ) {
+					used.push( plan[ test.id ] );
+				}
+			} );
+
+			labsBox.innerHTML = '';
+
+			var sum = 0;
+			var anyHome = false;
+			var ready = used.length > 0;
+
+			used.forEach( function ( labId ) {
+				var lab = labs[ labId ];
+				var state = when[ labId ] || ( when[ labId ] = { collection: 'lab', date: '', slot: '' } );
+				var section = document.createElement( 'section' );
+				var head = document.createElement( 'div' );
+				var subtotal = 0;
+				var names = [];
+
+				data.tests.forEach( function ( test ) {
+					if ( plan[ test.id ] === labId ) {
+						subtotal += priceAt( labId, test.id ) || 0;
+						names.push( test.name );
+					}
+				} );
+
+				if ( ! lab.home && 'home' === state.collection ) {
+					state.collection = 'lab';
+				}
+
+				var methods = lab.methods || {};
+				var days = methods[ state.collection ] || [];
+				var fee = 'home' === state.collection ? parseFloat( lab.home_fee ) || 0 : 0;
+
+				if ( ! days.some( function ( day ) {
+					return day.value === state.date;
+				} ) ) {
+					state.date = days.length ? days[0].value : '';
+				}
+
+				var slots = [];
+
+				days.forEach( function ( day ) {
+					if ( day.value === state.date ) {
+						slots = day.slots;
+					}
+				} );
+
+				if ( ! slots.some( function ( slot ) {
+					return slot.value === state.slot;
+				} ) ) {
+					state.slot = slots.length ? slots[0].value : '';
+				}
+
+				sum += subtotal + fee;
+				anyHome = anyHome || 'home' === state.collection;
+				ready = ready && !! state.slot;
+
+				section.className = 'dak-lab-split-lab';
+				head.className = 'dak-lab-split-lab-head';
+				head.innerHTML = '<strong></strong><span></span><em></em>';
+				head.querySelector( 'strong' ).textContent = lab.name;
+				head.querySelector( 'span' ).textContent = ( lab.place || lab.area || '' ) + ( names.length ? ' · ' + names.join( ', ' ) : '' );
+				head.querySelector( 'em' ).textContent = money( subtotal + fee );
+				section.appendChild( head );
+
+				var methodsBox = document.createElement( 'div' );
+				methodsBox.className = 'dak-lab-pills';
+				methodsBox.appendChild( pill( 'dak-lab-pill', 'schedule[' + labId + '][collection]', 'lab', labels.visit || 'Visit the lab', 'lab' === state.collection ) );
+
+				var homePill = pill( 'dak-lab-pill', 'schedule[' + labId + '][collection]', 'home', lab.home ? ( lab.home_fee > 0 ? ( labels.home || 'Home collection' ) + ' +' + money( lab.home_fee ) : ( labels.homeFree || 'Free home collection' ) ) : ( labels.noHome || 'No home collection' ), 'home' === state.collection );
+				homePill.querySelector( 'input' ).disabled = ! lab.home;
+				methodsBox.appendChild( homePill );
+				section.appendChild( methodsBox );
+
+				var daysBox = document.createElement( 'div' );
+				daysBox.className = 'dak-lab-days';
+				daysBox.setAttribute( 'role', 'radiogroup' );
+				daysBox.setAttribute( 'aria-label', ( labels.day || 'Day' ) + ' — ' + lab.name );
+
+				days.forEach( function ( day ) {
+					daysBox.appendChild( pill( 'dak-lab-day', 'schedule[' + labId + '][date]', day.value, day.label, day.value === state.date ) );
+				} );
+
+				section.appendChild( daysBox );
+
+				if ( ! days.length ) {
+					var none = document.createElement( 'p' );
+					none.className = 'dak-lab-hint';
+					none.textContent = labels.noDays || 'No free times in the next two weeks for this option.';
+					section.appendChild( none );
+				}
+
+				var slotsBox = document.createElement( 'div' );
+				slotsBox.className = 'dak-lab-pills dak-lab-windows';
+				slotsBox.setAttribute( 'role', 'radiogroup' );
+				slotsBox.setAttribute( 'aria-label', ( labels.time || 'Time' ) + ' — ' + lab.name );
+
+				slots.forEach( function ( slot ) {
+					slotsBox.appendChild( pill( 'dak-lab-pill', 'schedule[' + labId + '][slot]', slot.value, slot.label, slot.value === state.slot ) );
+				} );
+
+				section.appendChild( slotsBox );
+				labsBox.appendChild( section );
+			} );
+
+			if ( address ) {
+				address.classList.toggle( 'dak-hidden', ! anyHome );
+			}
+
+			total.textContent = money( sum );
+
+			if ( summary ) {
+				summary.textContent = 1 === used.length ? ( labels.payOne || 'Pay at collection' ) : ( labels.payEach || 'Pay each lab at collection' ) + ' · ' + used.length + ' ' + ( labels.labs || 'labs' );
+			}
+
+			if ( submitButton ) {
+				submitButton.disabled = ! ready;
+			}
+		}
+
+		form.addEventListener( 'change', function ( event ) {
+			var target = event.target;
+			var match = /^schedule\[(\d+)\]\[(collection|date|slot)\]$/.exec( target.name || '' );
+
+			if ( target.hasAttribute( 'data-split-test' ) ) {
+				plan[ target.getAttribute( 'data-split-test' ) ] = parseInt( target.value, 10 ) || 0;
+				renderLabs();
+			} else if ( match ) {
+				when[ match[1] ][ match[2] ] = target.value;
+
+				if ( 'slot' !== match[2] ) {
+					renderLabs();
+				}
+			}
+		} );
+
+		renderTests();
+		renderLabs();
+
+		form.addEventListener( 'submit', function ( event ) {
+			event.preventDefault();
+
+			var fields = { order_id: form.querySelector( 'input[name="order_id"]' ).value };
+			var used = {};
+
+			data.tests.forEach( function ( test ) {
+				fields[ 'labs[' + test.id + ']' ] = plan[ test.id ];
+				used[ plan[ test.id ] ] = true;
+			} );
+
+			Object.keys( used ).forEach( function ( labId ) {
+				var state = when[ labId ] || {};
+
+				fields[ 'schedule[' + labId + '][collection]' ] = state.collection || 'lab';
+				fields[ 'schedule[' + labId + '][date]' ] = state.date || '';
+				fields[ 'schedule[' + labId + '][slot]' ] = state.slot || '';
+			} );
+
+			var addressField = form.querySelector( 'textarea[name="address"]' );
+
+			if ( addressField ) {
+				fields.address = addressField.value;
+			}
+
+			if ( submitButton ) {
+				submitButton.disabled = true;
+				submitButton.setAttribute( 'data-label', submitButton.textContent );
+				submitButton.textContent = settings.booking || 'Booking…';
+			}
+
+			send( 'doctor_ak_patient_lab_book', fields, form, function () {
+				if ( submitButton ) {
+					submitButton.disabled = false;
+					submitButton.textContent = submitButton.getAttribute( 'data-label' );
 				}
 			} );
 		} );

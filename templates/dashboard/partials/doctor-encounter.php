@@ -151,8 +151,18 @@ $dak_back_label = ! empty( $back_url ) && ! empty( $back_label ) ? $back_label :
 						<div class="dak-encounter-lab-chips dak-hidden" id="dak-encounter-lab-chips" aria-label="<?php esc_attr_e( 'Common tests', 'doctor-ak-portal' ); ?>"></div>
 						<div class="dak-field">
 							<label for="dak-encounter-lab-test"><?php esc_html_e( 'Test', 'doctor-ak-portal' ); ?></label>
-							<input type="text" id="dak-encounter-lab-test" list="dak-encounter-lab-suggestions" autocomplete="off" placeholder="<?php esc_attr_e( 'Start typing — e.g. CBC', 'doctor-ak-portal' ); ?>">
+							<input type="text" id="dak-encounter-lab-test" list="dak-encounter-lab-suggestions" autocomplete="off" placeholder="<?php esc_attr_e( 'Start typing — e.g. CBC', 'doctor-ak-portal' ); ?>" aria-describedby="dak-encounter-lab-test-price">
 							<datalist id="dak-encounter-lab-suggestions"></datalist>
+							<span class="dak-field-hint" id="dak-encounter-lab-test-price" aria-live="polite"></span>
+						</div>
+						<div class="dak-field dak-encounter-lab-choice-field">
+							<span class="dak-field-label" id="dak-encounter-lab-choice-label"><?php esc_html_e( 'Lab (optional)', 'doctor-ak-portal' ); ?></span>
+							<div class="dak-encounter-lab-choice" role="group" aria-labelledby="dak-encounter-lab-choice-label">
+								<span class="dak-encounter-lab-choice-text" id="dak-encounter-lab-choice-text"><?php esc_html_e( 'The patient chooses', 'doctor-ak-portal' ); ?></span>
+								<button type="button" class="dak-button dak-button-secondary dak-button-sm" id="dak-encounter-lab-choose"><?php esc_html_e( 'Choose lab', 'doctor-ak-portal' ); ?></button>
+								<button type="button" class="dak-text-action dak-hidden" id="dak-encounter-lab-clear"><?php esc_html_e( 'Clear', 'doctor-ak-portal' ); ?></button>
+							</div>
+							<input type="hidden" id="dak-encounter-lab-id" value="0">
 						</div>
 						<div class="dak-field">
 							<label for="dak-encounter-lab-note"><?php esc_html_e( 'Note for the patient (optional)', 'doctor-ak-portal' ); ?></label>
@@ -291,4 +301,5 @@ $dak_back_label = ! empty( $back_url ) && ! empty( $back_label ) ? $back_label :
 			</div>
 		</div>
 	</div>
+	<?php include DOCTOR_AK_PORTAL_PATH . 'templates/modal/lab-picker-modal.php'; // The Lab tests card's "Choose a lab" dialog. ?>
 <?php endif; ?>

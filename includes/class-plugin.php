@@ -379,6 +379,8 @@ class Plugin {
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::DEMO_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_demo' );
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::LAB_DELETE_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_delete_lab' );
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::REVIEW_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_review_status' );
+		// Staff book lab tests for a patient ("Book lab test", Patients → "Book lab").
+		$this->loader->add_action( 'wp_ajax_' . \DoctorAKPortal\Frontend\Admin_Labs::BOOK_AJAX_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_book_ajax' );
 
 		// Dashboard → Labs: lab-portal logins and labs' changes for approval.
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Lab_Directory::STAFF_ACTION, 'DoctorAKPortal\Frontend\Admin_Lab_Directory', 'handle_staff' );
@@ -527,6 +529,11 @@ class Plugin {
 		$this->loader->add_action( 'wp_ajax_doctor_ak_patient_lab_cancel', $patient_lab_handler, 'handle_cancel' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_patient_lab_review', $patient_lab_handler, 'handle_review' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_delete_encounter_lab_test', $encounter_handler, 'handle_delete_lab_test' );
+		$this->loader->add_action( 'wp_ajax_doctor_ak_set_encounter_lab_test_lab', $encounter_handler, 'handle_set_lab_test_lab' );
+
+		// Lab tests a doctor suggested: the patient is told once, with
+		// everything, when the visit is closed.
+		$this->loader->add_action( 'doctor_ak_encounter_closed', 'DoctorAKPortal\Includes\Lab_Group_Bookings', 'on_encounter_closed', 10, 1 );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_add_encounter_bill_item', $encounter_handler, 'handle_add_bill_item' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_delete_encounter_bill_item', $encounter_handler, 'handle_delete_bill_item' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_upload_encounter_report', $encounter_handler, 'handle_upload_report' );

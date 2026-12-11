@@ -109,6 +109,13 @@ $dak_dates  = $dak_val( 'blocked_dates', implode( ',', $lab['blocked_dates'] ) )
 			<input type="text" id="dak-lp-address" name="address" value="<?php echo esc_attr( $dak_val( 'address', $lab['address'] ) ); ?>">
 		</div>
 		<div class="dak-field">
+			<label for="dak-lp-area"><?php esc_html_e( 'Area of the main address', 'doctor-ak-portal' ); ?></label>
+			<input type="text" id="dak-lp-area" name="area" value="<?php echo esc_attr( $dak_val( 'area', $lab['area'] ) ); ?>" placeholder="<?php esc_attr_e( 'e.g. Gulshan-e-Iqbal', 'doctor-ak-portal' ); ?>">
+		</div>
+	</div>
+
+	<div class="dak-field-row">
+		<div class="dak-field">
 			<label for="dak-lp-coords"><?php esc_html_e( 'Map point (latitude, longitude)', 'doctor-ak-portal' ); ?></label>
 			<input type="text" id="dak-lp-coords" name="coordinates" value="<?php echo esc_attr( $dak_coords ); ?>" placeholder="24.8138, 67.0299" inputmode="decimal" aria-describedby="dak-lp-coords-help">
 			<small id="dak-lp-coords-help" class="dak-field-hint"><?php esc_html_e( 'In Google Maps, right-click your lab and click the numbers to copy them. Patients see how far you are.', 'doctor-ak-portal' ); ?></small>

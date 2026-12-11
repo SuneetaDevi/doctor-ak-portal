@@ -167,6 +167,26 @@ class Lab_Compare {
 
 		$home    = $home && ! empty( Lab_Hours::for_method( $lab, Lab_Hours::HOME ) );
 		$points  = Lab_Geo::lab_points( $lab, $lab['centres'] );
+
+		// The areas it has a branch in (main address, then centres): it's
+		// listed under the patient's own area when it has a branch there.
+		$branches = array_filter( array( $lab['area'] ) );
+		$search   = array( $lab['name'], $lab['city'], $lab['address'], $lab['area'] );
+
+		foreach ( $lab['centres'] as $centre ) {
+			$branches[] = $centre['area'];
+			$search[]   = $centre['name'] . ' ' . $centre['area'] . ' ' . $centre['address'];
+		}
+
+		$branches = array_values( array_unique( array_filter( array_map( 'trim', $branches ) ) ) );
+		$group    = '' !== $lab['area'] ? $lab['area'] : ( $branches ? $branches[0] : '' );
+
+		foreach ( $branches as $branch ) {
+			if ( '' !== $area && Lab_Geo::key( $branch ) === $area ) {
+				$group = $branch;
+				break;
+			}
+		}
 		$visit   = Lab_Hours::next_available( $lab, Lab_Hours::VISIT );
 		$at_home = $home ? Lab_Hours::next_available( $lab, Lab_Hours::HOME ) : null;
 
@@ -174,7 +194,10 @@ class Lab_Compare {
 			'id'             => $lab['id'],
 			'name'           => $lab['name'],
 			'logo_url'       => $lab['logo_url'],
-			'place'          => implode( ', ', array_filter( array( $lab['address'], $lab['city'] ) ) ),
+			'place'          => Labs::place_label( $lab ),
+			'area_group'     => $group,
+			'other_areas'    => array_values( array_diff( $branches, array( $group ) ) ),
+			'search'         => mb_strtolower( implode( ' ', array_merge( $search, $lab['areas'] ) ) ),
 			'centres'        => count( $lab['centres'] ),
 			'url'            => Lab_Pages::url( $lab['id'] ),
 			'covers'         => empty( $missing ),

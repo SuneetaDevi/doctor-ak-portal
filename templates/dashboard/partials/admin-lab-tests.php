@@ -45,6 +45,8 @@ $dak_notices = array(
 	'demo_removed'     => __( 'Demo data removed.', 'doctor-ak-portal' ),
 	'lab_deleted'      => __( 'Lab deleted.', 'doctor-ak-portal' ),
 	'review_updated'   => __( 'Review updated.', 'doctor-ak-portal' ),
+	'lab_booked'       => __( 'Lab tests booked. The patient has been notified and can see them in their portal.', 'doctor-ak-portal' ),
+	'lab_suggested'    => __( 'Tests sent to the patient to book. They’ve been notified.', 'doctor-ak-portal' ),
 );
 $detail = isset( $detail ) ? (string) $detail : '';
 
@@ -88,6 +90,8 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 			<a class="dak-button dak-button-primary" href="<?php echo esc_url( add_query_arg( 'view', 'test', $urls['tests'] ) ); ?>"><?php esc_html_e( '+ Add test', 'doctor-ak-portal' ); ?></a>
 		<?php elseif ( 'packages' === $view ) : ?>
 			<a class="dak-button dak-button-primary" href="<?php echo esc_url( add_query_arg( 'view', 'package', $urls['packages'] ) ); ?>"><?php esc_html_e( '+ Add package', 'doctor-ak-portal' ); ?></a>
+		<?php elseif ( 'orders' === $view && ! empty( $booking ) ) : ?>
+			<button type="button" class="dak-button dak-button-primary" data-lab-book-open><?php esc_html_e( '+ Book lab test', 'doctor-ak-portal' ); ?></button>
 		<?php endif; ?>
 	</div>
 
@@ -136,7 +140,7 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 		<nav class="dak-lab-status-tabs" aria-label="<?php esc_attr_e( 'Order status', 'doctor-ak-portal' ); ?>">
 			<?php foreach ( $dak_status_tabs as $dak_slug => $dak_label ) : ?>
 				<?php $dak_count = 'all' === $dak_slug ? array_sum( $counts ) : $counts[ $dak_slug ]; ?>
-				<a class="dak-lab-status-tab<?php echo $dak_slug === $status ? ' is-active' : ''; ?><?php echo 'booked' === $dak_slug && $dak_count > 0 ? ' has-work' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'status', $dak_slug, $urls['orders'] ) ); ?>"<?php echo $dak_slug === $status ? ' aria-current="page"' : ''; ?>>
+				<a class="dak-lab-status-tab<?php echo $dak_slug === $status ? ' is-active' : ''; ?><?php echo 'booked' === $dak_slug && $dak_count > 0 ? ' has-work' : ''; ?>" href="<?php echo esc_url( add_query_arg( array_filter( array( 'status' => $dak_slug, 'search' => $search ) ), $urls['orders'] ) ); ?>"<?php echo $dak_slug === $status ? ' aria-current="page"' : ''; ?>>
 					<?php echo esc_html( $dak_label ); ?>
 					<span><?php echo esc_html( number_format_i18n( $dak_count ) ); ?></span>
 				</a>
@@ -147,19 +151,28 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 			<?php foreach ( wp_parse_args( wp_parse_url( $urls['orders'], PHP_URL_QUERY ) ) as $dak_key => $dak_value ) : ?>
 				<input type="hidden" name="<?php echo esc_attr( $dak_key ); ?>" value="<?php echo esc_attr( $dak_value ); ?>">
 			<?php endforeach; ?>
-			<input type="hidden" name="status" value="<?php echo esc_attr( $status ); ?>">
-			<input type="search" name="search" value="<?php echo esc_attr( $search ); ?>" placeholder="<?php esc_attr_e( 'Search patient name or phone…', 'doctor-ak-portal' ); ?>" aria-label="<?php esc_attr_e( 'Search patient name or phone', 'doctor-ak-portal' ); ?>">
+			<?php // A new search looks through every status (the tabs then narrow it down). ?>
+			<input type="hidden" name="status" value="all">
+			<input type="search" name="search" value="<?php echo esc_attr( $search ); ?>" placeholder="<?php esc_attr_e( 'Search name, phone, P-number or booking no.…', 'doctor-ak-portal' ); ?>" aria-label="<?php esc_attr_e( 'Search lab orders by patient name, phone, P-number or booking number', 'doctor-ak-portal' ); ?>">
 			<button type="submit" class="dak-button dak-button-secondary dak-button-sm"><?php esc_html_e( 'Search', 'doctor-ak-portal' ); ?></button>
+			<?php if ( '' !== $search ) : ?>
+				<a class="dak-text-action" href="<?php echo esc_url( add_query_arg( 'status', $status, $urls['orders'] ) ); ?>"><?php esc_html_e( 'Clear', 'doctor-ak-portal' ); ?></a>
+			<?php endif; ?>
 		</form>
 
 		<?php if ( empty( $orders ) ) : ?>
 			<p class="dak-empty-state">
 				<?php
-				echo esc_html(
-					'booked' === $status && '' === $search
-						? __( 'No samples waiting to be collected.', 'doctor-ak-portal' )
-						: __( 'No lab orders here.', 'doctor-ak-portal' )
-				);
+				if ( '' !== $search ) {
+					/* translators: %s: what was searched for. */
+					echo esc_html( sprintf( __( 'No lab orders match “%s”.', 'doctor-ak-portal' ), $search ) );
+				} else {
+					echo esc_html(
+						'booked' === $status
+							? __( 'No samples waiting to be collected.', 'doctor-ak-portal' )
+							: __( 'No lab orders here.', 'doctor-ak-portal' )
+					);
+				}
 				?>
 			</p>
 		<?php endif; ?>
@@ -181,10 +194,19 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 						<?php if ( '' !== $dak_order_phone ) : ?>
 							<a href="tel:<?php echo esc_attr( preg_replace( '/[^0-9+]/', '', $dak_order_phone ) ); ?>"><?php echo esc_html( $dak_order_phone ); ?></a>
 						<?php endif; ?>
+						<?php if ( ! empty( $order['patient_number'] ) ) : ?>
+							<span class="dak-lab-admin-sub"><?php echo esc_html( $order['patient_number'] ); ?></span>
+						<?php endif; ?>
 						<span class="dak-lab-admin-sub">
 							<?php
 							echo esc_html(
-								'' !== $order['booking_ref']
+								'' !== $order['booking_ref'] && ! empty( $order['booked_by_name'] )
+									/* translators: 1: booking number, 2: staff member's name. */
+									? sprintf( __( '%1$s · Booked by %2$s', 'doctor-ak-portal' ), $order['booking_ref'], $order['booked_by_name'] )
+									: ( '' !== $order['booking_ref'] && '' !== $order['doctor_name']
+									/* translators: 1: booking number, 2: doctor name. */
+									? sprintf( __( '%1$s · Suggested by Dr. %2$s', 'doctor-ak-portal' ), $order['booking_ref'], $order['doctor_name'] )
+									: ( '' !== $order['booking_ref']
 									/* translators: %s: booking number. */
 									? sprintf( __( '%s · Booked online', 'doctor-ak-portal' ), $order['booking_ref'] )
 									: ( '' !== $order['doctor_name']
@@ -198,10 +220,16 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 										/* translators: %d: order number. */
 										__( 'LAB-%04d · Booked online by the patient', 'doctor-ak-portal' ),
 										$order['id']
-									) )
+									) ) ) )
 							);
 							?>
 						</span>
+						<?php if ( ! empty( $order['group_size'] ) && $order['group_size'] > 1 ) : ?>
+							<span class="dak-lab-tag-group"><?php echo esc_html( sprintf( /* translators: 1: booking number, 2: number of labs. */ __( 'Part of %1$s · %2$d labs', 'doctor-ak-portal' ), $order['group_ref'], $order['group_size'] ) ); ?></span>
+						<?php endif; ?>
+						<?php if ( Lab_Orders::STATUS_SUGGESTED === $order['status'] && ! empty( $order['chosen_labs'] ) ) : ?>
+							<span class="dak-lab-admin-sub"><?php echo esc_html( sprintf( /* translators: %s: lab names. */ __( 'Lab chosen: %s', 'doctor-ak-portal' ), implode( ', ', $order['chosen_labs'] ) ) ); ?></span>
+						<?php endif; ?>
 					</div>
 
 					<div class="dak-lab-admin-col dak-lab-admin-tests">
@@ -294,6 +322,15 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 					<a class="<?php echo $dak_n === $page ? 'is-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( array_filter( array( 'status' => $status, 'search' => $search, 'lpage' => $dak_n > 1 ? $dak_n : '' ) ), $urls['orders'] ) ); ?>"<?php echo $dak_n === $page ? ' aria-current="page"' : ''; ?>><?php echo esc_html( $dak_n ); ?></a>
 				<?php endfor; ?>
 			</nav>
+		<?php endif; ?>
+
+		<?php if ( ! empty( $booking ) ) : ?>
+			<?php
+			// Staff book lab tests for a patient (also opened from Patients → "Book lab").
+			$dak_booking = $booking;
+			include DOCTOR_AK_PORTAL_PATH . 'templates/modal/admin-lab-booking-modal.php';
+			include DOCTOR_AK_PORTAL_PATH . 'templates/modal/lab-picker-modal.php';
+			?>
 		<?php endif; ?>
 
 	<?php elseif ( 'labs' === $view ) : ?>
@@ -422,9 +459,21 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 				</div>
 			</div>
 
-			<div class="dak-field">
-				<label for="dak-lab-address"><?php esc_html_e( 'Main address', 'doctor-ak-portal' ); ?></label>
-				<input type="text" id="dak-lab-address" name="address" value="<?php echo esc_attr( $lab ? $lab['address'] : '' ); ?>">
+			<div class="dak-field-row">
+				<div class="dak-field">
+					<label for="dak-lab-address"><?php esc_html_e( 'Main address', 'doctor-ak-portal' ); ?></label>
+					<input type="text" id="dak-lab-address" name="address" value="<?php echo esc_attr( $lab ? $lab['address'] : '' ); ?>" placeholder="<?php esc_attr_e( 'e.g. Block 13-D, Gulshan-e-Iqbal', 'doctor-ak-portal' ); ?>">
+				</div>
+				<div class="dak-field">
+					<label for="dak-lab-area"><?php esc_html_e( 'Area of the main address', 'doctor-ak-portal' ); ?></label>
+					<input type="text" id="dak-lab-area" name="area" list="dak-lab-area-list" value="<?php echo esc_attr( $lab ? $lab['area'] : '' ); ?>" placeholder="<?php esc_attr_e( 'e.g. Gulshan-e-Iqbal', 'doctor-ak-portal' ); ?>" aria-describedby="dak-lab-area-help">
+					<datalist id="dak-lab-area-list">
+						<?php foreach ( isset( $area_options ) ? (array) $area_options : array() as $dak_area_option ) : ?>
+							<option value="<?php echo esc_attr( $dak_area_option ); ?>"></option>
+						<?php endforeach; ?>
+					</datalist>
+					<small id="dak-lab-area-help" class="dak-field-hint"><?php esc_html_e( 'Patients filter labs by city and area. Collection centres keep their own area below.', 'doctor-ak-portal' ); ?></small>
+				</div>
 			</div>
 
 			<div class="dak-field-row">

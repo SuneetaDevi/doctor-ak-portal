@@ -19,6 +19,7 @@ use DoctorAKPortal\Includes\Lab_Orders;
 use DoctorAKPortal\Includes\Lab_Tests;
 use DoctorAKPortal\Includes\Labs;
 use DoctorAKPortal\Includes\Page_Finder;
+use DoctorAKPortal\Includes\Roles;
 use DoctorAKPortal\Includes\Template_Loader;
 
 // Prevent direct file access.
@@ -347,6 +348,20 @@ class Lab_Checkout {
 	}
 
 	/**
+	 * Whether the signed-in user is clinic staff booking for a patient (Lab
+	 * Tests access, and not a patient account themselves) — their checkout
+	 * asks which patient the booking is for, and the order is that
+	 * patient's, never their own.
+	 *
+	 * @return bool
+	 */
+	public static function staff_booking() {
+		$user = wp_get_current_user();
+
+		return $user->ID > 0 && ! in_array( Roles::PATIENT_ROLE, (array) $user->roles, true ) && Admin_Labs::can_manage();
+	}
+
+	/**
 	 * Handles a submitted checkout. Redirects on success; otherwise leaves
 	 * the problem in self::$state for the form.
 	 *
@@ -377,9 +392,25 @@ class Lab_Checkout {
 			'notes'             => isset( $_POST['notes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['notes'] ) ) : '',
 			'expected_subtotal' => isset( $_POST['expected_subtotal'] ) ? sanitize_text_field( wp_unslash( $_POST['expected_subtotal'] ) ) : '',
 			'token'             => isset( $_POST['token'] ) ? sanitize_key( wp_unslash( $_POST['token'] ) ) : '',
+			'patient_id'        => isset( $_POST['patient_id'] ) ? absint( $_POST['patient_id'] ) : 0,
 		);
 
 		self::$state['posted'] = $posted;
+
+		// Clinic staff book for the patient they chose.
+		$staff_id   = self::staff_booking() ? $user_id : 0;
+		$patient_id = $user_id;
+
+		if ( $staff_id ) {
+			$patient = $posted['patient_id'] > 0 ? get_userdata( $posted['patient_id'] ) : null;
+
+			if ( ! $patient || ! in_array( Roles::PATIENT_ROLE, (array) $patient->roles, true ) ) {
+				self::$state['error'] = __( 'Please choose the patient this booking is for.', 'doctor-ak-portal' );
+				return;
+			}
+
+			$patient_id = (int) $patient->ID;
+		}
 
 		// The same form sent twice (double click, Back then resubmit).
 		$done = get_transient( 'dak_lab_done_' . $user_id );
@@ -396,11 +427,18 @@ class Lab_Checkout {
 
 		Lab_Bookings::count_attempt( $user_id );
 
-		$order = Lab_Bookings::place( $user_id, Lab_Cart::current(), $posted );
+		$order = Lab_Bookings::place( $patient_id, Lab_Cart::current(), $posted );
 
 		if ( is_wp_error( $order ) ) {
 			self::$state['error'] = $order->get_error_message();
 			return;
+		}
+
+		if ( $staff_id ) {
+			global $wpdb;
+
+			$wpdb->update( Lab_Orders::table_name(), array( 'booked_by' => $staff_id, 'source' => \DoctorAKPortal\Includes\Lab_Group_Bookings::SOURCE_STAFF ), array( 'id' => $order['id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$order = Lab_Orders::find( $order['id'] );
 		}
 
 		set_transient(
@@ -413,7 +451,13 @@ class Lab_Checkout {
 		);
 
 		Lab_Cart::clear( $user_id );
-		Lab_Bookings::notify( $order );
+
+		if ( $staff_id ) {
+			// The patient is told it was booked for them; the lab gets its booking.
+			\DoctorAKPortal\Includes\Lab_Group_Bookings::notify_booked( array( $order ) );
+		} else {
+			Lab_Bookings::notify( $order );
+		}
 
 		wp_safe_redirect( self::booking_url( $order['booking_ref'] ) );
 		exit;
@@ -593,8 +637,16 @@ class Lab_Checkout {
 		$checkout_url = self::checkout_url();
 		$login_url    = Page_Finder::url_for_shortcode( 'doctor_login' );
 		$register_url = Page_Finder::url_for_shortcode( 'doctor_register' );
-		$saved_phone  = $user->ID ? (string) get_user_meta( $user->ID, 'doctor_ak_phone_number', true ) : '';
-		$saved_addr   = $user->ID ? (string) get_user_meta( $user->ID, Lab_Orders::ADDRESS_META_KEY, true ) : '';
+		$staff        = self::staff_booking();
+		// Staff: the patient's details, filled in when they pick the patient — never their own.
+		$saved_phone  = $user->ID && ! $staff ? (string) get_user_meta( $user->ID, 'doctor_ak_phone_number', true ) : '';
+		$saved_addr   = $user->ID && ! $staff ? (string) get_user_meta( $user->ID, Lab_Orders::ADDRESS_META_KEY, true ) : '';
+
+		if ( $staff ) {
+			// The searchable patient picker (as on the dashboard).
+			wp_enqueue_style( 'doctor-ak-portal-searchable-select', DOCTOR_AK_PORTAL_URL . 'assets/css/doctor-ak-searchable-select.css', array(), \DoctorAKPortal\Includes\Assets::version( 'assets/css/doctor-ak-searchable-select.css' ) );
+			wp_enqueue_script( 'doctor-ak-portal-searchable-select', DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-searchable-select.js', array(), \DoctorAKPortal\Includes\Assets::version( 'assets/js/doctor-ak-searchable-select.js' ), true );
+		}
 
 		return $loader->get_template(
 			'directory/lab-checkout.php',
@@ -619,7 +671,10 @@ class Lab_Checkout {
 					'slot'       => isset( $posted['slot'] ) ? $posted['slot'] : '',
 					'phone'      => isset( $posted['phone'] ) ? $posted['phone'] : $saved_phone,
 					'notes'      => isset( $posted['notes'] ) ? $posted['notes'] : '',
+					'patient_id' => isset( $posted['patient_id'] ) ? (int) $posted['patient_id'] : 0,
 				),
+				'staff_booking' => $staff,
+				'patients'      => $staff ? \DoctorAKPortal\Includes\Appointments::patient_picker_options() : array(),
 				'error'        => self::$state['error'],
 				'token'        => wp_generate_password( 20, false ),
 				'phone'        => \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone'],

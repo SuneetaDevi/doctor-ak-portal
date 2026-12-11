@@ -156,6 +156,11 @@ $dak_noun        = $dak_is_patients ? __( 'Patients', 'doctor-ak-portal' ) : __(
 								$dak_menu[] = array( __( 'Book appointment', 'doctor-ak-portal' ), add_query_arg( 'patient_id', $row['id'], $booking_url ) );
 							}
 
+							// Opens Lab Tests' "Book lab test" dialog with this patient chosen.
+							if ( \DoctorAKPortal\Frontend\Admin_Labs::can_manage() ) {
+								$dak_menu[] = array( __( 'Book lab', 'doctor-ak-portal' ), \DoctorAKPortal\Frontend\Admin_Labs::section_url( array( 'book_patient' => $row['id'] ) ) );
+							}
+
 							if ( ! $dak_read_only ) {
 								$dak_menu[] = array( __( 'Edit patient', 'doctor-ak-portal' ), $dak_edit_url );
 							}

@@ -9,6 +9,7 @@
 namespace DoctorAKPortal\Frontend;
 
 use DoctorAKPortal\Includes\Lab_Geo;
+use DoctorAKPortal\Includes\Lab_Group_Bookings;
 use DoctorAKPortal\Includes\Lab_Hours;
 use DoctorAKPortal\Includes\Lab_Orders;
 use DoctorAKPortal\Includes\Lab_Reviews;
@@ -55,7 +56,8 @@ class Patient_Lab_Handler {
 			}
 		}
 
-		$tests = Lab_Tests::find_many( $test_ids );
+		$tests     = Lab_Tests::find_many( $test_ids );
+		$lab_names = array();
 
 		foreach ( $orders as &$order ) {
 			$doctor              = get_userdata( $order['doctor_id'] );
@@ -68,6 +70,20 @@ class Patient_Lab_Handler {
 				$item['sample']      = $test ? $test['sample_type_label'] : '';
 				$item['preparation'] = $test ? $test['preparation'] : '';
 				$item['report_time'] = $test ? $test['report_time'] : '';
+
+				// The lab the doctor (or clinic) chose for it, with its price now.
+				$item['chosen_lab']   = '';
+				$item['chosen_price'] = null;
+
+				if ( Lab_Orders::STATUS_SUGGESTED === $order['status'] && $item['lab_id'] > 0 ) {
+					if ( ! isset( $lab_names[ $item['lab_id'] ] ) ) {
+						$chosen_lab                  = Labs::find( $item['lab_id'] );
+						$lab_names[ $item['lab_id'] ] = $chosen_lab && $chosen_lab['active'] ? $chosen_lab['name'] : '';
+					}
+
+					$item['chosen_lab']   = $lab_names[ $item['lab_id'] ];
+					$item['chosen_price'] = '' !== $item['chosen_lab'] ? Lab_Group_Bookings::price_at( $item['lab_id'], $item['test_id'] ) : null;
+				}
 			}
 			unset( $item );
 
@@ -89,7 +105,7 @@ class Patient_Lab_Handler {
 					$order['quotes'][] = array(
 						'lab_id'     => $lab['id'],
 						'name'       => $lab['name'],
-						'place'      => implode( ', ', array_filter( array( $lab['address'], $lab['city'] ) ) ),
+						'place'      => Labs::place_label( $lab ),
 						'covers_all' => $quote['covers_all'],
 						'missing'    => $missing,
 						'subtotal'   => $quote['subtotal'],
@@ -105,12 +121,32 @@ class Patient_Lab_Handler {
 					);
 				}
 
-				// Labs in the patient's city first, then cheapest.
+				// The lab the doctor (or staff) chose for every test, if one.
+				$chosen = array();
+
+				foreach ( $order['items'] as $item ) {
+					$chosen[ $item['test_id'] ] = $item['lab_id'];
+				}
+
+				$chosen_labs = array_values( array_unique( array_filter( $chosen ) ) );
+				$one_choice  = 1 === count( $chosen_labs ) && count( array_filter( $chosen ) ) === count( $chosen ) ? $chosen_labs[0] : 0;
+
+				foreach ( $order['quotes'] as &$quote ) {
+					$quote['doctor_choice'] = $one_choice > 0 && $quote['lab_id'] === $one_choice;
+				}
+				unset( $quote );
+
+				// Labs in the patient's city first, then cheapest — the doctor's
+				// choice of lab ahead of them all.
 				usort(
 					$order['quotes'],
 					function ( $a, $b ) {
 						if ( $a['covers_all'] !== $b['covers_all'] ) {
 							return $a['covers_all'] ? -1 : 1;
+						}
+
+						if ( $a['doctor_choice'] !== $b['doctor_choice'] ) {
+							return $a['doctor_choice'] ? -1 : 1;
 						}
 
 						if ( $a['in_city'] !== $b['in_city'] ) {
@@ -120,6 +156,30 @@ class Patient_Lab_Handler {
 						return $a['subtotal'] <=> $b['subtotal'];
 					}
 				);
+
+				// Several labs: the doctor chose different labs for different
+				// tests, or no one lab offers them all. The patient books each
+				// test at a lab (sensible ones already chosen), one time per lab.
+				$covers = in_array( true, wp_list_pluck( $order['quotes'], 'covers_all' ), true );
+				$valid  = array_filter(
+					$chosen_labs,
+					function ( $lab_id ) use ( $order ) {
+						foreach ( $order['quotes'] as $quote ) {
+							if ( $quote['lab_id'] === $lab_id ) {
+								return true;
+							}
+						}
+
+						return false;
+					}
+				);
+
+				$order['split'] = ( ! $covers || count( $valid ) > 1 ) && ! empty( $order['quotes'] );
+
+				if ( $order['split'] ) {
+					$order['split_plan'] = Lab_Group_Bookings::suggest_labs( wp_list_pluck( $order['items'], 'test_id' ), $chosen, $location ? $location['city'] : '' );
+					$order['split_labs'] = Lab_Group_Bookings::lab_options( wp_list_pluck( $order['items'], 'test_id' ), true );
+				}
 			}
 
 			$order['review']     = isset( $reviews[ $order['id'] ] ) ? $reviews[ $order['id'] ] : null;
@@ -127,13 +187,19 @@ class Patient_Lab_Handler {
 
 			$lab                  = $order['lab_id'] > 0 ? Labs::find( $order['lab_id'] ) : null;
 			$order['lab_name']    = $lab ? $lab['name'] : '';
-			$order['lab_place']   = $lab ? implode( ', ', array_filter( array( $lab['address'], $lab['city'] ) ) ) : '';
+			$order['lab_place']   = $lab ? Labs::place_label( $lab ) : '';
 			$order['visit_label'] = $order['preferred_date'] ? date_i18n( 'l, j M', strtotime( $order['preferred_date'] ) ) : '';
+			$order['split']       = ! empty( $order['split'] );
+
+			// Booked by the clinic's staff for the patient.
+			$order['booked_by_clinic'] = $order['booked_by'] > 0 && get_userdata( $order['booked_by'] );
 		}
 		unset( $order );
 
 		return array(
 			'orders'        => $orders,
+			// The parts of a booking made with several labs, shown together.
+			'groups'        => Lab_Group_Bookings::group( $orders ),
 			'saved_address' => (string) get_user_meta( $patient_id, Lab_Orders::ADDRESS_META_KEY, true ),
 		);
 	}
@@ -158,25 +224,58 @@ class Patient_Lab_Handler {
 	}
 
 	/**
-	 * AJAX: books suggested tests.
+	 * AJAX: books suggested tests — at one lab (lab_id, collection, date,
+	 * slot), or each test at its own lab (labs[test_id] = lab_id, and
+	 * schedule[lab_id][collection|date|slot] for every lab).
 	 *
 	 * @return void
 	 */
 	public function handle_book() {
 		$user     = self::patient_from_request();
 		$order_id = isset( $_POST['order_id'] ) ? absint( wp_unslash( $_POST['order_id'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in patient_from_request().
+		$order    = Lab_Orders::find( $order_id );
 
-		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in patient_from_request().
-		$result = Lab_Orders::book(
-			$order_id,
-			$user->ID,
+		if ( ! $order || $order['patient_id'] !== (int) $user->ID ) {
+			wp_send_json_error( array( 'message' => __( 'These lab tests could not be found.', 'doctor-ak-portal' ) ) );
+		}
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- verified in patient_from_request(); every value is cast below.
+		$lines    = array();
+		$schedule = array();
+
+		if ( isset( $_POST['labs'] ) && is_array( $_POST['labs'] ) ) {
+			foreach ( wp_unslash( $_POST['labs'] ) as $test_id => $lab_id ) {
+				$lines[] = array(
+					'test_id' => absint( $test_id ),
+					'lab_id'  => absint( $lab_id ),
+				);
+			}
+
+			foreach ( isset( $_POST['schedule'] ) && is_array( $_POST['schedule'] ) ? wp_unslash( $_POST['schedule'] ) : array() as $lab_id => $when ) {
+				$schedule[ absint( $lab_id ) ] = self::clean_when( (array) $when );
+			}
+		} else {
+			$lab_id = isset( $_POST['lab_id'] ) ? absint( wp_unslash( $_POST['lab_id'] ) ) : 0;
+
+			foreach ( $order['items'] as $item ) {
+				$lines[] = array(
+					'test_id' => $item['test_id'],
+					'lab_id'  => $lab_id,
+				);
+			}
+
+			$schedule[ $lab_id ] = self::clean_when( wp_unslash( $_POST ) );
+		}
+
+		$result = Lab_Group_Bookings::book(
 			array(
-				'lab_id'      => isset( $_POST['lab_id'] ) ? absint( wp_unslash( $_POST['lab_id'] ) ) : 0,
-				'collection'  => isset( $_POST['collection'] ) ? sanitize_key( wp_unslash( $_POST['collection'] ) ) : 'lab',
-				'date'        => isset( $_POST['date'] ) ? sanitize_text_field( wp_unslash( $_POST['date'] ) ) : '',
-				'slot'        => isset( $_POST['slot'] ) ? sanitize_text_field( wp_unslash( $_POST['slot'] ) ) : '',
-				'address'     => isset( $_POST['address'] ) ? sanitize_textarea_field( wp_unslash( $_POST['address'] ) ) : '',
-				'notes'       => isset( $_POST['notes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['notes'] ) ) : '',
+				'patient_id' => $user->ID,
+				'order_id'   => $order_id,
+				'lines'      => $lines,
+				'schedule'   => $schedule,
+				'address'    => isset( $_POST['address'] ) ? sanitize_textarea_field( wp_unslash( $_POST['address'] ) ) : '',
+				'notes'      => isset( $_POST['notes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['notes'] ) ) : '',
+				'source'     => Lab_Group_Bookings::SOURCE_PORTAL,
 			)
 		);
 		// phpcs:enable
@@ -185,9 +284,23 @@ class Patient_Lab_Handler {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
 		}
 
-		Notification_Center::notify_lab_event( Lab_Orders::find( $order_id ), 'booked' );
+		Lab_Group_Bookings::notify_booked( $result );
 
 		wp_send_json_success( array( 'message' => __( 'Booked! We’ll see you then — pay at collection.', 'doctor-ak-portal' ) ) );
+	}
+
+	/**
+	 * One lab's { collection, date, slot } from posted values.
+	 *
+	 * @param array $raw Raw values (already unslashed).
+	 * @return array
+	 */
+	private static function clean_when( array $raw ) {
+		return array(
+			'collection' => isset( $raw['collection'] ) ? sanitize_key( $raw['collection'] ) : Lab_Hours::VISIT,
+			'date'       => isset( $raw['date'] ) ? sanitize_text_field( $raw['date'] ) : '',
+			'slot'       => isset( $raw['slot'] ) ? sanitize_text_field( $raw['slot'] ) : '',
+		);
 	}
 
 	/**

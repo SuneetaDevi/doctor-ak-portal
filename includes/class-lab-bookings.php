@@ -370,7 +370,7 @@ class Lab_Bookings {
 				array( __( 'Booking number', 'doctor-ak-portal' ), $order['booking_ref'] ),
 				array( __( 'Lab', 'doctor-ak-portal' ), $lab_name ),
 				array( __( 'When', 'doctor-ak-portal' ), $when ),
-				array( __( 'Where', 'doctor-ak-portal' ), 'home' === $order['collection'] ? $where . ' — ' . $order['address'] : $where . ( $lab && '' !== $lab['address'] ? ' — ' . $lab['address'] : '' ) ),
+				array( __( 'Where', 'doctor-ak-portal' ), 'home' === $order['collection'] ? $where . ' — ' . $order['address'] : $where . ( $lab && '' !== Labs::place_label( $lab ) ? ' — ' . Labs::place_label( $lab ) : '' ) ),
 			);
 
 			if ( '' !== $order['package_name'] ) {

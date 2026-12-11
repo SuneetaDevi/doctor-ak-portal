@@ -163,6 +163,7 @@ class Labs {
 			'phone'               => isset( $posted['phone'] ) ? mb_substr( sanitize_text_field( wp_unslash( $posted['phone'] ) ), 0, 30 ) : '',
 			'address'             => isset( $posted['address'] ) ? mb_substr( sanitize_text_field( wp_unslash( $posted['address'] ) ), 0, 255 ) : '',
 			'city'                => $city,
+			'area'                => isset( $posted['area'] ) ? mb_substr( sanitize_text_field( wp_unslash( $posted['area'] ) ), 0, 100 ) : '',
 			'areas'               => implode( ', ', self::split_list( isset( $posted['areas'] ) ? wp_unslash( $posted['areas'] ) : '' ) ),
 			'latitude'            => $coordinates ? $coordinates[0] : null,
 			'longitude'           => $coordinates ? $coordinates[1] : null,
@@ -342,6 +343,74 @@ class Labs {
 				array( 'id' => (int) $row['id'] )
 			);
 		}
+	}
+
+	/**
+	 * Gives every lab without an area (made before 1.5.0) the one its street
+	 * address mentions — the first of its service areas found there, else its
+	 * first centre's area. Labs where neither is found keep '' (an admin can
+	 * set it in Partner labs & prices).
+	 *
+	 * @return void
+	 */
+	public static function backfill_area() {
+		global $wpdb;
+
+		$rows = $wpdb->get_results( 'SELECT id, address, areas FROM ' . self::table_name() . " WHERE area = ''", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+
+		foreach ( (array) $rows as $row ) {
+			$area = '';
+
+			foreach ( self::split_list( (string) $row['areas'] ) as $candidate ) {
+				if ( '' !== (string) $row['address'] && false !== mb_stripos( (string) $row['address'], $candidate ) ) {
+					$area = $candidate;
+					break;
+				}
+			}
+
+			if ( '' === $area ) {
+				$area = (string) $wpdb->get_var( $wpdb->prepare( 'SELECT area FROM ' . self::centres_table_name() . " WHERE lab_id = %d AND area <> '' ORDER BY sort_order ASC, id ASC LIMIT 1", (int) $row['id'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+			}
+
+			if ( '' !== $area ) {
+				$wpdb->update( self::table_name(), array( 'area' => mb_substr( $area, 0, 100 ) ), array( 'id' => (int) $row['id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			}
+		}
+	}
+
+	/**
+	 * The one way a lab's location is written everywhere — the lab-tests
+	 * page, compare, checkout, the patient's portal and emails: its street
+	 * address, then its area and city when the address doesn't already say
+	 * them ("Block 13-D, Gulshan-e-Iqbal, Karachi"). Never the list of areas
+	 * it serves for home collection.
+	 *
+	 * @param array $lab Decoded lab (Labs::find()) or a Lab_Catalog lab entry with address/area/city.
+	 * @return string
+	 */
+	public static function place_label( array $lab ) {
+		$address = isset( $lab['address'] ) ? trim( (string) $lab['address'] ) : '';
+		$parts   = '' !== $address ? array( $address ) : array();
+
+		foreach ( array( 'area', 'city' ) as $key ) {
+			$value = isset( $lab[ $key ] ) ? trim( (string) $lab[ $key ] ) : '';
+
+			if ( '' !== $value && ( '' === $address || false === mb_stripos( $address, $value ) ) ) {
+				$parts[] = $value;
+			}
+		}
+
+		return implode( ', ', $parts );
+	}
+
+	/**
+	 * "Gulshan-e-Iqbal, Karachi" — area and city only (filters, grouping).
+	 *
+	 * @param array $lab Decoded lab.
+	 * @return string
+	 */
+	public static function area_label( array $lab ) {
+		return implode( ', ', array_filter( array( isset( $lab['area'] ) ? trim( (string) $lab['area'] ) : '', isset( $lab['city'] ) ? trim( (string) $lab['city'] ) : '' ) ) );
 	}
 
 	/**
@@ -887,6 +956,8 @@ class Labs {
 			'phone'               => isset( $row['phone'] ) ? (string) $row['phone'] : '',
 			'address'             => (string) $row['address'],
 			'city'                => (string) $row['city'],
+			// The area the lab's own (main) branch is in; '' on rows saved before 1.5.0 until backfill_area() runs.
+			'area'                => isset( $row['area'] ) ? (string) $row['area'] : '',
 			'areas'               => self::split_list( isset( $row['areas'] ) ? (string) $row['areas'] : '' ),
 			'home_collection'     => ! empty( $row['home_collection'] ),
 			'home_collection_fee' => (float) $row['home_collection_fee'],

@@ -243,6 +243,7 @@ class Lab_Demo_Data {
 					'phone'               => '',
 					'address'             => $lab[6][0][2],
 					'city'                => 'Karachi',
+					'area'                => $lab[6][0][1],
 					'areas'               => $lab[1],
 					'home_collection'     => null === $lab[2] ? 0 : 1,
 					'home_collection_fee' => null === $lab[2] ? 0 : $lab[2],

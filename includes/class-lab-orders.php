@@ -121,15 +121,60 @@ class Lab_Orders {
 	}
 
 	/**
+	 * Every order (not cancelled) from an encounter, oldest first — more
+	 * than one once the patient booked its tests with several labs.
+	 *
+	 * @param int $encounter_id Encounter ID.
+	 * @return array Decoded orders with items.
+	 */
+	public static function all_for_encounter( $encounter_id ) {
+		global $wpdb;
+
+		$ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare( 'SELECT id FROM ' . self::table_name() . ' WHERE encounter_id = %d AND status <> %s ORDER BY id ASC', (int) $encounter_id, self::STATUS_CANCELLED ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
+		);
+
+		return array_values( array_filter( array_map( array( __CLASS__, 'find' ), (array) $ids ) ) );
+	}
+
+	/**
+	 * Sets (or clears, with 0) the lab chosen for a suggested test.
+	 *
+	 * @param int $item_id      Item ID.
+	 * @param int $encounter_id The encounter it must belong to.
+	 * @param int $lab_id       Lab (0 = the patient chooses).
+	 * @return true|\WP_Error
+	 */
+	public static function set_item_lab( $item_id, $encounter_id, $lab_id ) {
+		global $wpdb;
+
+		$order = self::for_encounter( $encounter_id );
+
+		if ( ! $order || ! in_array( (int) $item_id, wp_list_pluck( $order['items'], 'id' ), true ) ) {
+			return new \WP_Error( 'doctor_ak_lab_order_not_found', __( 'That test could not be found.', 'doctor-ak-portal' ) );
+		}
+
+		if ( self::STATUS_SUGGESTED !== $order['status'] ) {
+			return new \WP_Error( 'doctor_ak_lab_order_locked', __( 'The patient has already booked these tests, so they can’t be changed here.', 'doctor-ak-portal' ) );
+		}
+
+		$wpdb->update( self::items_table_name(), array( 'lab_id' => max( 0, (int) $lab_id ) ), array( 'id' => (int) $item_id, 'order_id' => $order['id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		self::touch( $order['id'] );
+
+		return true;
+	}
+
+	/**
 	 * Adds a suggested test to an encounter's order, creating the order on
 	 * the first one. A test already on the order isn't added twice.
 	 *
 	 * @param array  $encounter Decoded encounter row.
 	 * @param array  $test      Decoded Lab_Tests row.
 	 * @param string $note      Doctor's note for the patient (optional).
+	 * @param int    $lab_id    The lab the doctor chose for it (0 = the patient chooses).
 	 * @return array|\WP_Error { order_id, created (bool: the order is new) }.
 	 */
-	public static function suggest_test( array $encounter, array $test, $note = '' ) {
+	public static function suggest_test( array $encounter, array $test, $note = '', $lab_id = 0 ) {
 		global $wpdb;
 
 		$order   = self::for_encounter( $encounter['id'] );
@@ -162,6 +207,12 @@ class Lab_Orders {
 
 			foreach ( $order['items'] as $item ) {
 				if ( $item['test_id'] === (int) $test['id'] ) {
+					// Already suggested: picking a lab for it again just changes the lab.
+					if ( (int) $lab_id > 0 && (int) $lab_id !== $item['lab_id'] ) {
+						$wpdb->update( self::items_table_name(), array( 'lab_id' => (int) $lab_id ), array( 'id' => $item['id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+						self::touch( $order_id );
+					}
+
 					return array( 'order_id' => $order_id, 'created' => false );
 				}
 			}
@@ -175,6 +226,7 @@ class Lab_Orders {
 				'test_name' => $test['name'],
 				'price'     => 0,
 				'note'      => mb_substr( (string) $note, 0, 255 ),
+				'lab_id'    => max( 0, (int) $lab_id ),
 			)
 		);
 
@@ -417,6 +469,8 @@ class Lab_Orders {
 				'total'          => 0,
 				'share_amount'   => 0,
 				'booked_at'      => null,
+				// One lab's part of a multi-lab booking comes out of the group: it's to book again on its own.
+				'group_ref'      => '',
 				'updated_at'     => current_time( 'mysql' ),
 			),
 			array( 'id' => $order['id'] )
@@ -546,10 +600,44 @@ class Lab_Orders {
 					'price'        => (float) $row['price'],
 					'share_amount' => isset( $row['share_amount'] ) ? (float) $row['share_amount'] : 0.0,
 					'note'         => (string) $row['note'],
+					// The lab the doctor (or staff) chose for this test; 0 = the patient chooses.
+					'lab_id'       => isset( $row['lab_id'] ) ? (int) $row['lab_id'] : 0,
 				);
 			},
 			(array) $rows
 		);
+	}
+
+	/**
+	 * How many orders (not cancelled) each multi-lab booking has.
+	 *
+	 * @param string[] $group_refs Group references.
+	 * @return array group_ref => count.
+	 */
+	public static function group_sizes( array $group_refs ) {
+		global $wpdb;
+
+		$group_refs = array_values( array_unique( array_filter( array_map( 'strval', $group_refs ) ) ) );
+
+		if ( empty( $group_refs ) ) {
+			return array();
+		}
+
+		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				'SELECT group_ref, COUNT(*) AS total FROM ' . self::table_name() . ' WHERE status <> %s AND group_ref IN (' . implode( ',', array_fill( 0, count( $group_refs ), '%s' ) ) . ') GROUP BY group_ref', // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name and placeholders.
+				array_merge( array( self::STATUS_CANCELLED ), $group_refs )
+			),
+			ARRAY_A
+		);
+
+		$sizes = array();
+
+		foreach ( (array) $rows as $row ) {
+			$sizes[ (string) $row['group_ref'] ] = (int) $row['total'];
+		}
+
+		return $sizes;
 	}
 
 	/**
@@ -646,11 +734,42 @@ class Lab_Orders {
 			$params[] = (int) $args['lab_id'];
 		}
 
-		if ( ! empty( $args['search'] ) ) {
-			$like     = '%' . $wpdb->esc_like( $args['search'] ) . '%';
-			$where[]  = '( u.display_name LIKE %s OR EXISTS ( SELECT 1 FROM ' . $wpdb->usermeta . " m WHERE m.user_id = o.patient_id AND m.meta_key IN ( 'first_name', 'last_name', 'doctor_ak_phone_number' ) AND m.meta_value LIKE %s ) )";
-			$params[] = $like;
-			$params[] = $like;
+		// Every word typed must match something about the booking: the
+		// patient's name (any part — "ajeet k" finds "Ajeet Kumar"), email,
+		// phone (with or without dashes/spaces), P number ("P-041", "P041",
+		// "41"), the booking's own phone, or its booking number.
+		$words = ! empty( $args['search'] ) ? preg_split( '/\s+/', trim( (string) $args['search'] ) ) : array();
+
+		foreach ( array_slice( array_filter( $words, 'strlen' ), 0, 6 ) as $word ) {
+			$like   = '%' . $wpdb->esc_like( $word ) . '%';
+			$digits = preg_replace( '/\D+/', '', $word );
+			$match  = array(
+				'u.display_name LIKE %s',
+				'u.user_email LIKE %s',
+				'o.booking_ref LIKE %s',
+				'o.group_ref LIKE %s',
+				'o.phone LIKE %s',
+				'EXISTS ( SELECT 1 FROM ' . $wpdb->usermeta . " m WHERE m.user_id = o.patient_id AND m.meta_key IN ( 'first_name', 'last_name', 'doctor_ak_phone_number' ) AND m.meta_value LIKE %s )",
+			);
+			$values = array( $like, $like, $like, $like, $like, $like );
+
+			// Phone numbers as typed differently from how they were saved.
+			if ( strlen( $digits ) >= 4 ) {
+				$digit_like = '%' . $wpdb->esc_like( $digits ) . '%';
+				$match[]    = "REPLACE( REPLACE( o.phone, '-', '' ), ' ', '' ) LIKE %s";
+				$match[]    = 'EXISTS ( SELECT 1 FROM ' . $wpdb->usermeta . " m2 WHERE m2.user_id = o.patient_id AND m2.meta_key = 'doctor_ak_phone_number' AND REPLACE( REPLACE( m2.meta_value, '-', '' ), ' ', '' ) LIKE %s )";
+				$values[]   = $digit_like;
+				$values[]   = $digit_like;
+			}
+
+			// P number: "P-041", "p41" or just "41" (see Appointments::patient_number()).
+			if ( preg_match( '/^(?:p-?)?0*(\d{1,9})$/i', $word, $m ) ) {
+				$match[]  = 'o.patient_id = %d';
+				$values[] = (int) $m[1];
+			}
+
+			$where[] = '( ' . implode( ' OR ', $match ) . ' )';
+			$params  = array_merge( $params, $values );
 		}
 
 		$from = ' FROM ' . self::table_name() . ' o LEFT JOIN ' . $wpdb->users . ' u ON u.ID = o.patient_id WHERE ' . implode( ' AND ', $where );
@@ -737,6 +856,10 @@ class Lab_Orders {
 			// The platform's share of the tests; the lab keeps the rest (home fee included).
 			'share_amount'      => isset( $row['share_amount'] ) ? (float) $row['share_amount'] : 0.0,
 			'lab_amount'        => max( 0, (float) $row['total'] - ( isset( $row['share_amount'] ) ? (float) $row['share_amount'] : 0.0 ) ),
+			// One booking split across labs: every part carries the first part's booking number.
+			'group_ref'         => isset( $row['group_ref'] ) ? (string) $row['group_ref'] : '',
+			// The staff member who booked it for the patient (0 = the patient / a doctor's suggestion).
+			'booked_by'         => isset( $row['booked_by'] ) ? (int) $row['booked_by'] : 0,
 			'created_at'        => (string) $row['created_at'],
 			'items'             => self::items( (int) $row['id'] ),
 		);

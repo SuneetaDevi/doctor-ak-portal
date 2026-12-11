@@ -2968,3 +2968,136 @@
 		display: none !important;
 	}
 }
+
+/* ---- Cart: "Choose a lab" — labs that can do the whole cart, by area ------ */
+.dak-labs-labpick {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 10px !important;
+	margin: 0 0 14px !important;
+}
+
+.dak-labs-labpick-title {
+	margin: 0 !important;
+	font-size: 15px !important;
+	font-weight: 700 !important;
+}
+
+.dak-labs-labsearch {
+	margin: 0 !important;
+}
+
+.dak-labs-labgroups {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 12px !important;
+	max-height: 420px !important;
+	overflow-y: auto !important;
+	padding-right: 2px !important;
+}
+
+.dak-labs-labgroup-title {
+	margin: 0 0 6px !important;
+	font-size: 12px !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.04em !important;
+	text-transform: uppercase !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-labchoices {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 8px !important;
+}
+
+.dak-labs-labchoice-link {
+	display: flex !important;
+	align-items: flex-start !important;
+	justify-content: space-between !important;
+	gap: 12px !important;
+	padding: 10px 12px !important;
+	border: 1.5px solid var( --dak-labs-line ) !important;
+	border-radius: 12px !important;
+	background: var( --dak-bg-card, #fff ) !important;
+	color: var( --dak-text ) !important;
+	text-decoration: none !important;
+	transition: border-color 0.15s ease, background-color 0.15s ease !important;
+}
+
+.dak-labs-labchoice-link:hover,
+.dak-labs-labchoice-link:focus-visible {
+	border-color: var( --dak-primary ) !important;
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+}
+
+.dak-labs-labchoice-link:focus-visible {
+	outline: 2px solid var( --dak-primary ) !important;
+	outline-offset: 2px !important;
+}
+
+.dak-labs-labchoice-main {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 3px !important;
+	min-width: 0 !important;
+}
+
+.dak-labs-labchoice-main em {
+	font-size: 13px !important;
+	font-style: normal !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-labchoice-tags {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 4px !important;
+	margin-top: 2px !important;
+}
+
+.dak-labs-labchoice-side strong {
+	font-size: 16px !important;
+	font-weight: 800 !important;
+	white-space: nowrap !important;
+}
+
+/* A search that found health packages (not single tests). */
+.dak-labs-packmatch a {
+	color: var( --dak-primary ) !important;
+	font-weight: 600 !important;
+}
+
+/* ---- Compare: labs grouped by area, with a filter --------------------------- */
+.dak-labs-cmp-filter {
+	max-width: 460px !important;
+	margin: 0 0 14px !important;
+}
+
+.dak-labs-cmp-group {
+	margin: 0 0 18px !important;
+}
+
+.dak-labs-cmp-group-title {
+	display: flex !important;
+	align-items: center !important;
+	gap: 8px !important;
+	margin: 0 0 8px !important;
+	font-size: 16px !important;
+	font-weight: 700 !important;
+}
+
+.dak-labs-cmp-group-title svg {
+	color: var( --dak-primary ) !important;
+}
+
+.dak-labs-cmp-group-title span {
+	font-size: 13px !important;
+	font-weight: 600 !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-cmp-id em.dak-labs-cmp-also {
+	display: block !important;
+	font-size: 12px !important;
+}

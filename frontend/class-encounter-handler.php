@@ -414,14 +414,74 @@ class Encounter_Handler {
 		}
 
 		$note   = isset( $_POST['note'] ) ? sanitize_text_field( wp_unslash( $_POST['note'] ) ) : '';
-		$result = Lab_Orders::suggest_test( $encounter, $test, $note );
+		$lab_id = self::lab_from_request( $test['id'] );
+		$result = Lab_Orders::suggest_test( $encounter, $test, $note, $lab_id );
 
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
 		}
 
-		if ( $result['created'] ) {
-			Notification_Center::notify_lab_event( Lab_Orders::find( $result['order_id'] ), 'suggested' );
+		// The patient hears about the whole list once, when the visit is
+		// closed (Lab_Group_Bookings::on_encounter_closed) — or now, if it
+		// already was (an admin adding a test afterwards).
+		if ( Encounters::STATUS_CLOSED === $encounter['status'] ) {
+			\DoctorAKPortal\Includes\Lab_Group_Bookings::notify_suggested( Lab_Orders::find( $result['order_id'] ), 'doctor' );
+		}
+
+		wp_send_json_success( self::encounter_view_model( $encounter ) );
+	}
+
+	/**
+	 * The lab chosen in the request for a test — 0 when none was chosen;
+	 * a JSON error when the lab doesn't offer the test.
+	 *
+	 * @param int $test_id Test ID.
+	 * @return int
+	 */
+	private static function lab_from_request( $test_id ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified by the calling handler.
+		$lab_id = isset( $_POST['lab_id'] ) ? absint( wp_unslash( $_POST['lab_id'] ) ) : 0;
+
+		if ( $lab_id > 0 && null === \DoctorAKPortal\Includes\Lab_Group_Bookings::price_at( $lab_id, $test_id ) ) {
+			wp_send_json_error( array( 'message' => __( 'That lab doesn’t offer this test online. Please choose another lab, or let the patient choose.', 'doctor-ak-portal' ) ) );
+		}
+
+		return $lab_id;
+	}
+
+	/**
+	 * AJAX handler: chooses (or clears) the lab for a suggested test.
+	 *
+	 * @return void
+	 */
+	public function handle_set_lab_test_lab() {
+		if ( ! check_ajax_referer( self::NONCE_ACTION, 'nonce', false ) ) {
+			wp_send_json_error( array( 'message' => __( 'Your session has expired. Please refresh the page and try again.', 'doctor-ak-portal' ) ), 403 );
+		}
+
+		$encounter = self::authorized_encounter_from_request();
+		$item_id   = isset( $_POST['lab_item_id'] ) ? absint( wp_unslash( $_POST['lab_item_id'] ) ) : 0;
+		$order     = Lab_Orders::for_encounter( $encounter['id'] );
+		$item      = null;
+
+		foreach ( $order ? $order['items'] : array() as $candidate ) {
+			if ( $candidate['id'] === $item_id ) {
+				$item = $candidate;
+			}
+		}
+
+		if ( ! $item ) {
+			wp_send_json_error( array( 'message' => __( 'That test could not be found.', 'doctor-ak-portal' ) ) );
+		}
+
+		$result = Lab_Orders::set_item_lab( $item_id, $encounter['id'], self::lab_from_request( $item['test_id'] ) );
+
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+		}
+
+		if ( Encounters::STATUS_CLOSED === $encounter['status'] ) {
+			\DoctorAKPortal\Includes\Lab_Group_Bookings::notify_suggested( Lab_Orders::find( $order['id'] ), 'doctor' );
 		}
 
 		wp_send_json_success( self::encounter_view_model( $encounter ) );
@@ -453,31 +513,74 @@ class Encounter_Handler {
 	 * lab, results link) and its items, plus the catalog to pick from and
 	 * the most-suggested tests as one-tap chips.
 	 *
+	 * Every test shows its price ("from" the cheapest lab, or the chosen
+	 * lab's), and `labs` lists the partner labs with their price for each
+	 * test, area and city — the "choose a lab" dialog filters it to the labs
+	 * offering the picked test. Once the patient has booked (perhaps with
+	 * several labs), `parts` lists each lab's booking.
+	 *
 	 * @param int $encounter_id Encounter ID.
-	 * @return array { order: array|null, catalog: [ { id, name, sample, preparation } ], popular: int[] }
+	 * @return array { order: array|null, parts: array, catalog: [ { id, name, sample, preparation, from, labs } ], labs: array, popular: int[] }
 	 */
 	private static function lab_view_model( $encounter_id ) {
-		$order = Lab_Orders::for_encounter( $encounter_id );
+		$tests   = Lab_Tests::all( true );
+		$options = \DoctorAKPortal\Includes\Lab_Group_Bookings::lab_options( wp_list_pluck( $tests, 'id' ) );
+		$by_lab  = array();
+		$from    = array();
+		$count   = array();
 
-		if ( $order ) {
-			$lab                 = $order['lab_id'] > 0 ? Labs::find( $order['lab_id'] ) : null;
-			$order['lab_name']   = $lab ? $lab['name'] : '';
-			$order['date_label'] = $order['preferred_date'] ? date_i18n( 'D, j M', strtotime( $order['preferred_date'] ) ) : '';
+		foreach ( $options as $option ) {
+			$by_lab[ $option['id'] ] = $option;
+
+			foreach ( (array) $option['prices'] as $test_id => $price ) {
+				$from[ $test_id ]  = isset( $from[ $test_id ] ) ? min( $from[ $test_id ], $price ) : $price;
+				$count[ $test_id ] = isset( $count[ $test_id ] ) ? $count[ $test_id ] + 1 : 1;
+			}
 		}
+
+		$parts = Lab_Orders::all_for_encounter( $encounter_id );
+		$order = null;
+
+		foreach ( $parts as &$part ) {
+			$lab                = $part['lab_id'] > 0 ? Labs::find( $part['lab_id'] ) : null;
+			$part['lab_name']   = $lab ? $lab['name'] : '';
+			$part['date_label'] = $part['preferred_date'] ? date_i18n( 'D, j M', strtotime( $part['preferred_date'] ) ) : '';
+
+			// The doctor's chosen lab (and its price) for each test.
+			foreach ( $part['items'] as &$item ) {
+				$chosen             = $item['lab_id'] > 0 && isset( $by_lab[ $item['lab_id'] ] ) ? $by_lab[ $item['lab_id'] ] : null;
+				$prices             = $chosen ? (array) $chosen['prices'] : array();
+				$item['lab_name']   = $chosen ? $chosen['name'] : '';
+				$item['lab_area']   = $chosen ? $chosen['area'] : '';
+				$item['lab_price']  = isset( $prices[ $item['test_id'] ] ) ? (float) $prices[ $item['test_id'] ] : null;
+				$item['from_price'] = isset( $from[ $item['test_id'] ] ) ? (float) $from[ $item['test_id'] ] : null;
+			}
+			unset( $item );
+
+			// The list the doctor edits: the "to book" order, else the newest part.
+			if ( ! $order || Lab_Orders::STATUS_SUGGESTED === $part['status'] ) {
+				$order = $part;
+			}
+		}
+		unset( $part );
 
 		return array(
 			'order'   => $order,
+			'parts'   => count( $parts ) > 1 ? $parts : array(),
 			'catalog' => array_map(
-				function ( $test ) {
+				function ( $test ) use ( $from, $count ) {
 					return array(
 						'id'          => $test['id'],
 						'name'        => $test['name'],
 						'sample'      => $test['sample_type_label'],
 						'preparation' => $test['preparation'],
+						'from'        => isset( $from[ $test['id'] ] ) ? (float) $from[ $test['id'] ] : null,
+						'labs'        => isset( $count[ $test['id'] ] ) ? $count[ $test['id'] ] : 0,
 					);
 				},
-				Lab_Tests::all( true )
+				$tests
 			),
+			'labs'    => array_values( $options ),
 			'popular' => Lab_Orders::popular_test_ids( 8 ),
 		);
 	}

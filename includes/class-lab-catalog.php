@@ -140,7 +140,9 @@ class Lab_Catalog {
 			$labs[ $lab_id ] = array_merge(
 				$lab,
 				array(
-					'place'        => implode( ', ', array_filter( array( implode( ', ', $lab['areas'] ), $lab['city'] ) ) ),
+					// The same address as every other page (not the areas served at home).
+					'place'        => Labs::place_label( $lab ),
+					'area_label'   => Labs::area_label( $lab ),
 					'tests'        => count( $offers ),
 					'test_ids'     => array_keys( $offers ),
 					'from'         => min( wp_list_pluck( $offers, 'price' ) ),

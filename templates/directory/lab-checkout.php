@@ -24,7 +24,9 @@
  * @var string     $landing_url  The lab-tests page.
  * @var string     $compare_url  Compare labs.
  * @var string     $checkout_url This page.
- * @var array      $values       Form values { collection, address, date, slot, phone, notes }.
+ * @var array      $values       Form values { collection, address, date, slot, phone, notes, patient_id }.
+ * @var bool       $staff_booking Clinic staff (Lab Tests access) booking for a patient.
+ * @var array      $patients     Appointments::patient_picker_options(), for staff.
  * @var string     $error        Why the last submission didn't go through, or ''.
  * @var string     $token        One-time form token (a resubmitted form goes to its booking).
  * @var string     $phone        The website's phone number.
@@ -115,7 +117,7 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 							<span class="dak-labs-co-chosen-kicker"><?php esc_html_e( 'Your lab', 'doctor-ak-portal' ); ?></span>
 							<h2 id="dak-co-lab-title"><?php echo esc_html( $lab['name'] ); ?></h2>
 							<p>
-								<?php echo esc_html( implode( ', ', array_filter( array( $lab['address'], $lab['city'] ) ) ) ); ?>
+								<?php echo esc_html( \DoctorAKPortal\Includes\Labs::place_label( $lab ) ); ?>
 								<?php if ( $rating ) : ?>
 									· <?php echo Lab_Browse::stars_html( $rating['average'], sprintf( /* translators: %s: rating. */ __( '%s out of 5 stars', 'doctor-ak-portal' ), number_format_i18n( $rating['average'], 1 ) ) ); ?> <?php echo esc_html( number_format_i18n( $rating['average'], 1 ) ); ?>
 								<?php endif; ?>
@@ -210,8 +212,23 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 						</fieldset>
 
 						<fieldset class="dak-labs-step">
+							<?php if ( ! empty( $staff_booking ) ) : ?>
+								<?php // Clinic staff book for a patient: the order is the patient's, never the staff member's own. ?>
+								<legend><span class="dak-labs-num">3</span><?php esc_html_e( 'Patient', 'doctor-ak-portal' ); ?></legend>
+								<div class="dak-field dak-labs-co-patient">
+									<label for="dak-co-patient"><?php esc_html_e( 'Who is this booking for?', 'doctor-ak-portal' ); ?></label>
+									<select id="dak-co-patient" name="patient_id" class="dak-select-searchable" required data-placeholder="<?php esc_attr_e( 'Search by P number, name or phone…', 'doctor-ak-portal' ); ?>" data-dak-co-patient aria-describedby="dak-co-patient-help">
+										<option value=""><?php esc_html_e( '— Choose a patient —', 'doctor-ak-portal' ); ?></option>
+										<?php foreach ( $patients as $dak_patient_id => $dak_patient ) : ?>
+											<option value="<?php echo esc_attr( $dak_patient_id ); ?>" data-search="<?php echo esc_attr( $dak_patient['search'] ); ?>" data-phone="<?php echo esc_attr( $dak_patient['phone'] ); ?>"<?php selected( (int) $values['patient_id'], (int) $dak_patient_id ); ?>><?php echo esc_html( $dak_patient['number'] . ' · ' . $dak_patient['name'] . ( '' !== $dak_patient['phone'] ? ' · ' . $dak_patient['phone'] : '' ) ); ?></option>
+										<?php endforeach; ?>
+									</select>
+									<small id="dak-co-patient-help"><?php echo esc_html( sprintf( /* translators: %s: staff member's name. */ __( 'You’re signed in as clinic staff (%s). The booking goes to the patient you choose — it shows in their portal and they’re notified.', 'doctor-ak-portal' ), $user_name ) ); ?></small>
+								</div>
+							<?php else : ?>
 							<legend><span class="dak-labs-num">3</span><?php esc_html_e( 'Your details', 'doctor-ak-portal' ); ?></legend>
 							<p class="dak-labs-co-who"><?php echo $icons['user']; ?><span><?php echo esc_html( sprintf( /* translators: 1: name, 2: email. */ __( 'Booking for %1$s (%2$s)', 'doctor-ak-portal' ), $user_name, $user_email ) ); ?></span></p>
+							<?php endif; ?>
 							<div class="dak-field">
 								<label for="dak-co-phone"><?php esc_html_e( 'Mobile number', 'doctor-ak-portal' ); ?></label>
 								<input type="tel" id="dak-co-phone" name="phone" value="<?php echo esc_attr( $values['phone'] ); ?>" autocomplete="tel" inputmode="tel" maxlength="20" required aria-describedby="dak-co-phone-help">
