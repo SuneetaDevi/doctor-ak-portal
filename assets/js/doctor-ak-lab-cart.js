@@ -2,7 +2,8 @@
  * Doctor AK Portal — the lab-test cart, on every page.
  *
  * The cart lives in a first-party cookie holding IDs only ("t1.2.3_p4_l5":
- * tests, one package, the lab) — see Includes\Lab_Cart. This script reads
+ * tests, one package, the lab; "_m2-7.3-7" when tests 2 and 3 were added
+ * from lab 7) — see Includes\Lab_Cart. This script reads
  * and writes it, keeps the header's cart button and count in step (pages
  * may be cached, so the count is never printed by the server), fills the
  * header's mini cart from the server's priced summary when it's opened,
@@ -11,9 +12,9 @@
  *   <a data-dak-cart-add="test" data-test="12" data-lab="3" href="…">
  *   <a data-dak-cart-add="package" data-package="5" data-lab="3" href="…">
  *
- * (the href is the no-script fallback). One booking is with one lab: adding
- * something from another lab asks first, then moves the cart to that lab;
- * one package per booking likewise.
+ * (the href is the no-script fallback). A test added from another lab's page
+ * stays at that lab ("pinned"): the booking is then with several labs — a
+ * separate collection at each. One package per booking still asks first.
  *
  * window.DakLabCart is the API the lab-tests page script uses; every change
  * fires a 'dak-lab-cart-change' event on document.
@@ -30,7 +31,7 @@
 	/* ------------------------------------------------------------ storage */
 
 	function blank() {
-		return { tests: [], package: 0, lab: 0 };
+		return { tests: [], package: 0, lab: 0, pins: {} };
 	}
 
 	function ids( list ) {
@@ -48,21 +49,56 @@
 	}
 
 	function parse( raw ) {
-		var match = /^t([0-9.]*)_p(\d{0,10})_l(\d{0,10})$/.exec( raw || '' );
+		var match = /^t([0-9.]*)_p(\d{0,10})_l(\d{0,10})(?:_m([0-9.\-]*))?$/.exec( raw || '' );
 
 		if ( ! match ) {
 			return blank();
 		}
 
-		return {
+		var pins = {};
+
+		( match[4] || '' ).split( '.' ).forEach( function ( pair ) {
+			var bits = /^(\d+)-(\d+)$/.exec( pair );
+
+			if ( bits ) {
+				pins[ parseInt( bits[1], 10 ) ] = parseInt( bits[2], 10 );
+			}
+		} );
+
+		return tidy( {
 			tests: ids( match[1].split( '.' ) ),
 			package: parseInt( match[2], 10 ) || 0,
 			lab: parseInt( match[3], 10 ) || 0,
-		};
+			pins: pins,
+		} );
+	}
+
+	// Pins only for tests in the cart, and not at the cart's own lab.
+	function tidy( cart ) {
+		var pins = {};
+
+		Object.keys( cart.pins || {} ).forEach( function ( key ) {
+			var test = parseInt( key, 10 );
+			var lab = parseInt( cart.pins[ key ], 10 ) || 0;
+
+			if ( lab && lab !== cart.lab && -1 !== cart.tests.indexOf( test ) ) {
+				pins[ test ] = lab;
+			}
+		} );
+
+		cart.pins = pins;
+
+		return cart;
 	}
 
 	function encode( cart ) {
-		return 't' + ids( cart.tests ).join( '.' ) + '_p' + ( parseInt( cart.package, 10 ) || 0 ) + '_l' + ( parseInt( cart.lab, 10 ) || 0 );
+		var pairs = Object.keys( cart.pins || {} ).map( Number ).sort( function ( a, b ) {
+			return a - b;
+		} ).map( function ( test ) {
+			return test + '-' + cart.pins[ test ];
+		} );
+
+		return 't' + ids( cart.tests ).join( '.' ) + '_p' + ( parseInt( cart.package, 10 ) || 0 ) + '_l' + ( parseInt( cart.lab, 10 ) || 0 ) + ( pairs.length ? '_m' + pairs.join( '.' ) : '' );
 	}
 
 	function read() {
@@ -84,11 +120,12 @@
 	var current = read();
 
 	function write( cart ) {
-		current = {
+		current = tidy( {
 			tests: ids( cart.tests ),
 			package: parseInt( cart.package, 10 ) || 0,
 			lab: parseInt( cart.lab, 10 ) || 0,
-		};
+			pins: cart.pins || {},
+		} );
 
 		if ( ! current.tests.length && ! current.package ) {
 			current.lab = 0;
@@ -112,22 +149,38 @@
 	}
 
 	function copy() {
-		return { tests: current.tests.slice(), package: current.package, lab: current.lab };
+		return { tests: current.tests.slice(), package: current.package, lab: current.lab, pins: JSON.parse( JSON.stringify( current.pins || {} ) ) };
+	}
+
+	// How many labs the cart's items are with (the package's lab counts once).
+	function labCount( cart ) {
+		var seen = {};
+
+		cart = cart || current;
+
+		cart.tests.forEach( function ( test ) {
+			var lab = cart.pins[ test ] || cart.lab;
+
+			if ( lab ) {
+				seen[ lab ] = true;
+			}
+		} );
+
+		// A package is at the cart's own lab (setPackage() keeps it so).
+		if ( cart.package && cart.lab ) {
+			seen[ cart.lab ] = true;
+		}
+
+		return Object.keys( seen ).length;
 	}
 
 	/* ------------------------------------------------------------ actions */
 
-	// A different lab: ask first (only if the cart already has something else).
-	function okToUseLab( lab, ignoreTest ) {
-		if ( ! lab || ! current.lab || lab === current.lab ) {
-			return true;
-		}
-
-		var others = current.tests.filter( function ( id ) {
+	// Whether the cart has anything besides this test.
+	function hasOthers( ignoreTest ) {
+		return current.tests.filter( function ( id ) {
 			return id !== ignoreTest;
-		} ).length + ( current.package ? 1 : 0 );
-
-		return ! others || window.confirm( labels.switchLab || 'Switch your cart to this lab?' );
+		} ).length + ( current.package ? 1 : 0 ) > 0;
 	}
 
 	var api = {
@@ -145,10 +198,6 @@
 			testId = parseInt( testId, 10 );
 			lab = parseInt( lab, 10 ) || 0;
 
-			if ( ! okToUseLab( lab, testId ) ) {
-				return false;
-			}
-
 			var cart = copy();
 
 			if ( -1 === cart.tests.indexOf( testId ) ) {
@@ -160,8 +209,17 @@
 				cart.tests.push( testId );
 			}
 
+			// From a lab's page: at that lab. The cart's own lab when it has
+			// none yet (or nothing else); otherwise this test stays at its
+			// lab and the booking is with several labs.
 			if ( lab ) {
-				cart.lab = lab;
+				delete cart.pins[ testId ];
+
+				if ( ! cart.lab || ! hasOthers( testId ) ) {
+					cart.lab = lab;
+				} else if ( lab !== cart.lab ) {
+					cart.pins[ testId ] = lab;
+				}
 			}
 
 			write( cart );
@@ -171,6 +229,7 @@
 		removeTest: function ( testId ) {
 			var cart = copy();
 
+			delete cart.pins[ parseInt( testId, 10 ) ];
 			cart.tests = cart.tests.filter( function ( id ) {
 				return id !== parseInt( testId, 10 );
 			} );
@@ -184,12 +243,18 @@
 				return false;
 			}
 
-			// The package question already covered a lab change when one was in the cart.
-			if ( ! ( current.package && current.package !== packageId ) && current.tests.length && ! okToUseLab( lab, 0 ) ) {
-				return false;
+			var cart = copy();
+
+			// The package is at its own lab (the cart's lab); tests already in
+			// the cart stay at theirs — the booking is then with several labs.
+			if ( lab && cart.lab && lab !== cart.lab ) {
+				cart.tests.forEach( function ( test ) {
+					if ( ! cart.pins[ test ] ) {
+						cart.pins[ test ] = cart.lab;
+					}
+				} );
 			}
 
-			var cart = copy();
 			cart.package = packageId;
 			cart.lab = lab || cart.lab;
 			write( cart );
@@ -201,14 +266,37 @@
 			cart.package = 0;
 			write( cart );
 		},
+		// One lab for the whole cart (compare page): no pins left.
 		setLab: function ( lab ) {
 			var cart = copy();
 			cart.lab = parseInt( lab, 10 ) || 0;
+			cart.pins = {};
 			write( cart );
+		},
+		labCount: function () {
+			return labCount();
 		},
 		clear: function () {
 			write( blank() );
 		},
+	};
+
+	/**
+	 * Where the cart goes next: checkout once a lab is chosen (or a package,
+	 * which comes with its lab) — the labs were compared already; otherwise
+	 * on to comparing them. Checkout itself sends a cart its lab can't take
+	 * back to compare.
+	 *
+	 * @return {{ url: string, label: string, chosen: boolean }}
+	 */
+	api.nextStep = function () {
+		var chosen = !! settings.payUrl && ( current.lab > 0 || current.package > 0 || Object.keys( current.pins || {} ).length > 0 );
+
+		return {
+			url: chosen ? settings.payUrl : ( settings.checkoutUrl || '#' ),
+			label: chosen ? ( labels.checkoutNow || 'Checkout' ) : ( labels.checkout || 'Compare labs' ),
+			chosen: chosen,
+		};
 	};
 
 	window.DakLabCart = api;
@@ -256,6 +344,14 @@
 		document.querySelectorAll( '[data-dak-lab-cart-trigger]' ).forEach( function ( trigger ) {
 			trigger.setAttribute( 'aria-label', 1 === n ? ( labels.countOne || 'Lab test cart, 1 item' ) : fill( labels.count || 'Lab test cart, %d items', n ) );
 		} );
+
+		// Mini cart: "Checkout" once a lab is chosen, "Compare labs" before.
+		var next = api.nextStep();
+
+		document.querySelectorAll( '.dak-lab-minicart-checkout' ).forEach( function ( go ) {
+			go.href = next.url;
+			go.textContent = next.label;
+		} );
 	}
 
 	function inCart( button ) {
@@ -266,7 +362,10 @@
 			return current.package === parseInt( button.getAttribute( 'data-package' ), 10 );
 		}
 
-		return api.has( button.getAttribute( 'data-test' ) ) && ( ! lab || ! current.lab || lab === current.lab );
+		var test = parseInt( button.getAttribute( 'data-test' ), 10 );
+		var at = current.pins[ test ] || current.lab;
+
+		return api.has( test ) && ( ! lab || ! at || lab === at );
 	}
 
 	function syncButtons() {
@@ -296,8 +395,6 @@
 			box.className = 'dak-lab-toast';
 			box.setAttribute( 'role', 'status' );
 			box.innerHTML = '<span class="dak-lab-toast-text"></span><a class="dak-lab-toast-link"></a><button type="button" class="dak-lab-toast-close">&times;</button>';
-			box.querySelector( '.dak-lab-toast-link' ).href = settings.checkoutUrl || '#';
-			box.querySelector( '.dak-lab-toast-link' ).textContent = labels.checkout || 'Checkout';
 			box.querySelector( '.dak-lab-toast-close' ).setAttribute( 'aria-label', labels.close || 'Close' );
 			box.querySelector( '.dak-lab-toast-close' ).addEventListener( 'click', function () {
 				box.classList.remove( 'is-shown' );
@@ -305,6 +402,11 @@
 			document.body.appendChild( box );
 		}
 
+		// Checkout once the lab is chosen, else compare labs.
+		var next = api.nextStep();
+
+		box.querySelector( '.dak-lab-toast-link' ).href = next.url;
+		box.querySelector( '.dak-lab-toast-link' ).textContent = next.label;
 		box.querySelector( '.dak-lab-toast-text' ).textContent = labels.added || 'Added to your cart';
 		box.classList.add( 'is-shown' );
 
@@ -403,6 +505,14 @@
 			body.appendChild( list );
 		}
 
+		// Several labs: a separate collection at each.
+		if ( data.multiNote ) {
+			var multi = document.createElement( 'p' );
+			multi.className = 'dak-lab-minicart-multi';
+			multi.textContent = data.multiNote;
+			body.appendChild( multi );
+		}
+
 		if ( data.problem ) {
 			var problem = document.createElement( 'p' );
 			problem.className = 'dak-lab-minicart-problem';
@@ -421,11 +531,19 @@
 
 		if ( foot ) {
 			foot.hidden = ! data.items.length;
+
+			// The server knows whether the chosen lab can take the whole cart.
+			var go = foot.querySelector( '.dak-lab-minicart-checkout' );
+
+			if ( go && data.checkoutUrl ) {
+				go.href = data.checkoutUrl;
+				go.textContent = data.checkoutLabel || go.textContent;
+			}
 		}
 
 		// The server may have tidied the cart (an item no longer offered).
 		if ( data.cart && encode( data.cart ) !== encode( current ) && ! isEmpty( current ) ) {
-			current = { tests: ids( data.cart.tests ), package: data.cart.package || 0, lab: data.cart.lab || 0 };
+			current = tidy( { tests: ids( data.cart.tests ), package: data.cart.package || 0, lab: data.cart.lab || 0, pins: data.cart.pins || {} } );
 			syncHeader();
 		}
 	}

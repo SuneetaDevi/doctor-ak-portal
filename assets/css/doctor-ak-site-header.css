@@ -1992,3 +1992,14 @@ html body[class*='elementor-kit-'] .elementor {
 		height: 40px !important;
 	}
 }
+
+/* Several labs in the cart: a separate collection at each. */
+.dak-lab-minicart-multi {
+	margin: 10px 2px 0 !important;
+	padding: 8px 10px !important;
+	border-radius: 8px !important;
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+	color: var( --dak-primary-dark, #0f5132 ) !important;
+	font-size: 0.8125rem !important;
+	font-weight: 600 !important;
+}

@@ -791,6 +791,57 @@
 			labSearch.addEventListener( 'input', renderLabPick );
 		}
 
+		var cartGo = root.querySelector( '[data-dak-labs-cart-go]' );
+		var totalLabel = root.querySelector( '[data-dak-labs-total-label]' );
+		var totalHint = root.querySelector( '[data-dak-labs-total-hint]' );
+
+		function setText( el, text ) {
+			if ( el && text ) {
+				el.textContent = text;
+			}
+		}
+
+		/**
+		 * The cart's lab(s) once chosen — each test at its pinned lab or the
+		 * cart's lab, the package at its own — with the real total; null
+		 * when nothing is chosen yet, or a chosen lab doesn't offer a test.
+		 */
+		function chosenPlan() {
+			var next = cartApi.nextStep ? cartApi.nextStep() : null;
+
+			if ( ! next || ! next.chosen ) {
+				return null;
+			}
+
+			var cart = cartApi.get();
+			var pack = currentPackage();
+			var plan = { total: pack ? pack.price : 0, labs: {}, at: {}, url: next.url, count: 0 };
+			var ok = true;
+
+			if ( pack ) {
+				plan.labs[ pack.lab ] = true;
+			}
+
+			picked().forEach( function ( id ) {
+				var at = ( cart.pins || {} )[ id ] || cart.lab;
+				var price = at ? tests[ id ].prices[ at ] : undefined;
+
+				plan.at[ id ] = at;
+
+				if ( undefined === price ) {
+					ok = false;
+					return;
+				}
+
+				plan.total += price;
+				plan.labs[ at ] = true;
+			} );
+
+			plan.count = Object.keys( plan.labs ).length;
+
+			return ok && plan.count ? plan : null;
+		}
+
 		// Everything that depends on what's in the cart.
 		function sync() {
 			renderLabPick();
@@ -843,6 +894,57 @@
 
 				packageNote.hidden = ! packLab;
 				packageNote.textContent = packLab ? fill( labels.packageLab, packLab.name ) : '';
+			}
+
+			// A lab already chosen (a lab's page, the compare page, a package):
+			// no comparing again — its real total, and straight to checkout.
+			var plan = chosenPlan();
+
+			if ( plan ) {
+				Array.prototype.forEach.call( pickedList.querySelectorAll( '[data-dak-labs-toggle]' ), function ( button ) {
+					var lab = labs[ plan.at[ button.getAttribute( 'data-dak-labs-toggle' ) ] ];
+					var label = button.parentNode.querySelector( 'span' );
+
+					if ( lab && label && plan.count > 1 && ! label.querySelector( 'em' ) ) {
+						var em = document.createElement( 'em' );
+						em.textContent = ' · ' + fill( labels.atLab || 'at %s', lab.name );
+						label.appendChild( em );
+					}
+				} );
+
+				var only = labs[ Object.keys( plan.labs )[0] ];
+
+				choices.textContent = plan.count > 1 ? fill( labels.multiLabs, plan.count ) : fill( labels.withLab, only ? only.name : '' );
+				choices.classList.remove( 'is-problem' );
+				choices.classList.toggle( 'is-multi', plan.count > 1 );
+				total.textContent = money( plan.total );
+				setText( totalLabel, labels.totalLabel );
+				setText( totalHint, plan.count > 1 ? labels.payEach : labels.payAtLab );
+
+				[ checkout, cartGo ].forEach( function ( link ) {
+					if ( link ) {
+						link.href = plan.url;
+						link.classList.remove( 'is-disabled' );
+						link.setAttribute( 'aria-disabled', 'false' );
+						link.textContent = plan.count > 1 ? fill( labels.checkoutN, plan.count ) : labels.checkoutNow;
+					}
+				} );
+
+				cartText.textContent = ( 1 === items ? labels.item : fill( labels.items, items ) ) + ' · ' + money( plan.total ) + ( plan.count > 1 ? ' · ' + fill( labels.nLabs || '%d labs', plan.count ) : '' );
+				return;
+			}
+
+			choices.classList.remove( 'is-multi' );
+			setText( totalLabel, labels.fromLabel );
+			setText( totalHint, labels.compareHint );
+
+			if ( cartGo ) {
+				cartGo.href = settings.compareUrl || cartGo.href;
+				cartGo.textContent = labels.compareLabs || cartGo.textContent;
+			}
+
+			if ( checkout ) {
+				checkout.href = settings.compareUrl || checkout.href;
 			}
 
 			var found = quotes();
@@ -1223,6 +1325,12 @@
 			return;
 		}
 
+		// Several labs: a way of giving the sample, a day and a time per lab.
+		if ( data.multi ) {
+			wireMultiCheckout( root, form, data );
+			return;
+		}
+
 		var daysBox = form.querySelector( '[data-dak-co-days]' );
 		var slotsBox = form.querySelector( '[data-dak-co-slots]' );
 		var noDays = form.querySelector( '[data-dak-co-nodays]' );
@@ -1329,4 +1437,153 @@
 
 		renderTotals();
 	} );
+
+	/**
+	 * Checkout with several labs (lab-checkout.php, data-dak-co-multi): each
+	 * lab's fieldset has its own lab visit / home collection, days and time
+	 * slots (schedule[lab][collection|date|slot]); the home fees add up, and
+	 * the address box shows when any lab collects at home.
+	 *
+	 * @param {HTMLElement} root The checkout page.
+	 * @param {HTMLFormElement} form The form.
+	 * @param {Object} data { multi, labs: { id: { methods, subtotal } }, subtotal }.
+	 */
+	function wireMultiCheckout( root, form, data ) {
+		var totalEl = root.querySelector( '[data-dak-co-total]' );
+		var feeRow = root.querySelector( '[data-dak-co-fee-row]' );
+		var feeEl = root.querySelector( '[data-dak-co-fee]' );
+		var address = form.querySelector( '[data-dak-co-address]' );
+		var submit = root.querySelector( '[data-dak-co-submit]' );
+		var fieldsets = Array.prototype.slice.call( form.querySelectorAll( '[data-dak-co-lab]' ) );
+
+		function pill( name, value, text, checked ) {
+			var label = document.createElement( 'label' );
+			label.className = 'dak-labs-pill';
+			label.innerHTML = '<input type="radio"><span></span>';
+
+			var input = label.querySelector( 'input' );
+			input.name = name;
+			input.value = value;
+			input.checked = checked;
+			label.querySelector( 'span' ).textContent = text;
+
+			return label;
+		}
+
+		function state( fieldset ) {
+			var id = fieldset.getAttribute( 'data-dak-co-lab' );
+			var lab = data.labs[ id ] || { methods: {} };
+			var chosen = fieldset.querySelector( 'input[name="schedule[' + id + '][collection]"]:checked' );
+			var method = chosen && 'home' === chosen.value && lab.methods.home && lab.methods.home.available ? 'home' : 'lab';
+
+			return { id: id, lab: lab, method: method, days: ( lab.methods[ method ] || {} ).days || [] };
+		}
+
+		// Days (keeping the chosen one if it's still there), then its slots.
+		function render( fieldset, redrawDays ) {
+			var s = state( fieldset );
+			var daysBox = fieldset.querySelector( '[data-dak-co-days]' );
+			var slotsBox = fieldset.querySelector( '[data-dak-co-slots]' );
+			var noDays = fieldset.querySelector( '[data-dak-co-nodays]' );
+			var dateName = 'schedule[' + s.id + '][date]';
+			var slotName = 'schedule[' + s.id + '][slot]';
+
+			if ( redrawDays ) {
+				var keepDay = fieldset.querySelector( 'input[name="' + dateName + '"]:checked' );
+				var hasDay = keepDay && s.days.some( function ( day ) {
+					return day.value === keepDay.value;
+				} );
+				var dayValue = keepDay ? keepDay.value : '';
+
+				daysBox.innerHTML = '';
+				s.days.forEach( function ( day, index ) {
+					daysBox.appendChild( pill( dateName, day.value, day.label, hasDay ? day.value === dayValue : 0 === index ) );
+				} );
+
+				noDays.hidden = s.days.length > 0;
+			}
+
+			var date = fieldset.querySelector( 'input[name="' + dateName + '"]:checked' );
+			var keepSlot = fieldset.querySelector( 'input[name="' + slotName + '"]:checked' );
+			var slotValue = keepSlot ? keepSlot.value : '';
+			var slots = [];
+
+			s.days.forEach( function ( day ) {
+				if ( date && day.value === date.value ) {
+					slots = day.slots;
+				}
+			} );
+
+			var hasSlot = slots.some( function ( slot ) {
+				return slot.value === slotValue;
+			} );
+
+			slotsBox.innerHTML = '';
+			slots.forEach( function ( slot, index ) {
+				slotsBox.appendChild( pill( slotName, slot.value, slot.label, hasSlot ? slot.value === slotValue : 0 === index ) );
+			} );
+		}
+
+		function totals() {
+			var fees = 0;
+			var anyHome = false;
+			var ready = true;
+
+			fieldsets.forEach( function ( fieldset ) {
+				var s = state( fieldset );
+
+				if ( 'home' === s.method ) {
+					anyHome = true;
+					fees += parseFloat( s.lab.methods.home.fee ) || 0;
+				}
+
+				ready = ready && !! fieldset.querySelector( 'input[name="schedule[' + s.id + '][slot]"]:checked' );
+			} );
+
+			if ( address ) {
+				address.hidden = ! anyHome;
+			}
+
+			if ( feeRow ) {
+				feeRow.hidden = ! anyHome;
+			}
+
+			if ( feeEl ) {
+				feeEl.textContent = fees > 0 ? money( fees ) : ( labels.free || 'Free' );
+			}
+
+			if ( totalEl ) {
+				totalEl.textContent = money( data.subtotal + fees );
+			}
+
+			if ( submit ) {
+				submit.disabled = ! ready;
+			}
+		}
+
+		form.addEventListener( 'change', function ( event ) {
+			var match = /^schedule\[(\d+)\]\[(collection|date|slot)\]$/.exec( event.target.name || '' );
+			var fieldset = match ? form.querySelector( '[data-dak-co-lab="' + match[1] + '"]' ) : null;
+
+			if ( fieldset && 'slot' !== match[2] ) {
+				render( fieldset, 'collection' === match[2] );
+			}
+
+			totals();
+		} );
+
+		form.addEventListener( 'submit', function () {
+			if ( submit ) {
+				window.setTimeout( function () {
+					submit.disabled = true;
+				}, 0 );
+			}
+		} );
+
+		fieldsets.forEach( function ( fieldset ) {
+			render( fieldset, true );
+		} );
+
+		totals();
+	}
 } )();

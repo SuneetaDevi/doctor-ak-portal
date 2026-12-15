@@ -7,7 +7,6 @@
 .dak-labs-page {
 	--dak-labs-line: var( --dak-border, #dce5e1 );
 	--dak-labs-soft: var( --dak-bg-subtle, #f6f9f8 );
-	max-width: 1180px !important;
 	margin: 0 auto !important;
 	padding: 20px 24px 120px !important;
 	color: var( --dak-text ) !important;
@@ -3100,4 +3099,131 @@
 .dak-labs-cmp-id em.dak-labs-cmp-also {
 	display: block !important;
 	font-size: 12px !important;
+}
+/* ---- Several labs in one booking (cart, checkout, confirmation) ----------- */
+.dak-labs-labs-note.is-multi {
+	background: var( --dak-tint-blue, #e8f0fe ) !important;
+	color: var( --dak-tint-blue-text, #1d4ed8 ) !important;
+}
+
+.dak-labs-co-multi-note {
+	display: flex !important;
+	align-items: flex-start !important;
+	gap: 10px !important;
+	margin: 0 0 16px !important;
+	padding: 12px 14px !important;
+	border-radius: 12px !important;
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+	color: var( --dak-text ) !important;
+	font-size: 14px !important;
+	line-height: 1.5 !important;
+}
+
+.dak-labs-co-multi-note svg {
+	margin-top: 2px !important;
+	color: var( --dak-primary ) !important;
+}
+
+.dak-labs-co-multi-note strong {
+	display: block !important;
+	color: var( --dak-primary ) !important;
+}
+
+/* Each lab's step uses the checkout's own step divider. */
+.dak-labs-co-form .dak-labs-co-labstep {
+	padding-bottom: 16px !important;
+}
+
+.dak-labs-co-labinfo {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 4px !important;
+	margin: 0 0 12px !important;
+	font-size: 13px !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-co-labinfo span {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 6px !important;
+}
+
+.dak-labs-co-labinfo svg {
+	width: 14px !important;
+	height: 14px !important;
+}
+
+.dak-labs-co-methods {
+	margin: 0 0 10px !important;
+}
+
+.dak-labs-pill.is-unavailable {
+	opacity: 0.55 !important;
+	cursor: not-allowed !important;
+}
+
+.dak-labs-co-labgroup + .dak-labs-co-labgroup {
+	margin-top: 10px !important;
+	padding-top: 10px !important;
+	border-top: 1px dashed var( --dak-labs-line ) !important;
+}
+
+.dak-labs-co-labgroup-head {
+	display: flex !important;
+	justify-content: space-between !important;
+	gap: 10px !important;
+	margin: 8px 0 4px !important;
+	font-size: 14px !important;
+}
+
+.dak-labs-booked-parts .dak-labs-co-hint {
+	margin: 0 0 12px !important;
+	color: var( --dak-muted ) !important;
+	font-size: 14px !important;
+}
+
+.dak-labs-booked-partlist {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 8px !important;
+}
+
+.dak-labs-booked-partlist li {
+	display: flex !important;
+	justify-content: space-between !important;
+	gap: 12px !important;
+	padding: 10px 12px !important;
+	border: 1.5px solid var( --dak-labs-line ) !important;
+	border-radius: 12px !important;
+}
+
+.dak-labs-booked-partlist li.is-current {
+	border-color: var( --dak-primary ) !important;
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+}
+
+.dak-labs-booked-partlist li > div {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 2px !important;
+	min-width: 0 !important;
+}
+
+.dak-labs-booked-partlist li span {
+	font-size: 13px !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-booked-partside {
+	align-items: flex-end !important;
+	text-align: right !important;
+	white-space: nowrap !important;
+}
+
+.dak-labs-booked-grand {
+	display: flex !important;
+	justify-content: space-between !important;
+	margin: 12px 2px 0 !important;
+	font-size: 15px !important;
 }

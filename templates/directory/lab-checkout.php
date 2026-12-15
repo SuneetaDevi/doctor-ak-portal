@@ -26,6 +26,8 @@
  * @var string     $checkout_url This page.
  * @var array      $values       Form values { collection, address, date, slot, phone, notes, patient_id }.
  * @var bool       $staff_booking Clinic staff (Lab Tests access) booking for a patient.
+ * @var bool       $multi        The cart's tests are with more than one lab.
+ * @var array      $groups       Several labs: [ { id, name, place, items: string[], lines, package, subtotal, methods } ].
  * @var array      $patients     Appointments::patient_picker_options(), for staff.
  * @var string     $error        Why the last submission didn't go through, or ''.
  * @var string     $token        One-time form token (a resubmitted form goes to its booking).
@@ -100,11 +102,11 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 			<?php endif; ?>
 		</section>
 	<?php else : ?>
-		<script type="application/json" id="dak-checkout-data"><?php echo wp_json_encode( array( 'methods' => $methods, 'subtotal' => $quote['subtotal'], 'homeFee' => $dak_fee ), JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
+		<script type="application/json" id="dak-checkout-data"><?php echo wp_json_encode( ! empty( $multi ) ? array( 'multi' => true, 'labs' => (object) array_column( $groups, null, 'id' ), 'subtotal' => $quote['subtotal'] ) : array( 'methods' => $methods, 'subtotal' => $quote['subtotal'], 'homeFee' => $dak_fee ), JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
 
 		<div class="dak-labs-co-grid">
 			<div class="dak-labs-co-main">
-				<?php if ( $lab ) : ?>
+				<?php if ( $lab && empty( $multi ) ) : ?>
 					<section class="dak-labs-card dak-labs-co-chosen" aria-labelledby="dak-co-lab-title">
 						<span class="dak-labs-logo">
 							<?php if ( '' !== $lab['logo_url'] ) : ?>
@@ -146,6 +148,76 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 							<?php endif; ?>
 						</div>
 					</section>
+				<?php elseif ( ! empty( $multi ) ) : ?>
+					<?php // Several labs: one booking, a separate collection at each — how and when for each lab. ?>
+					<form class="dak-labs-card dak-labs-co-form dak-labs-co-multi" id="dak-checkout-form" method="post" action="<?php echo esc_url( $checkout_url ); ?>" data-dak-checkout-form data-dak-co-multi>
+						<input type="hidden" name="dak_lab_checkout" value="1">
+						<input type="hidden" name="multi" value="1">
+						<input type="hidden" name="token" value="<?php echo esc_attr( $token ); ?>">
+						<input type="hidden" name="expected_subtotal" value="<?php echo esc_attr( number_format( $quote['subtotal'], 2, '.', '' ) ); ?>">
+						<?php wp_nonce_field( Lab_Checkout::NONCE_ACTION, '_dak_lab_nonce', false ); ?>
+
+						<p class="dak-labs-co-multi-note" role="status">
+							<?php echo $icons['flask']; ?>
+							<span>
+								<strong><?php echo esc_html( sprintf( /* translators: %d: number of labs. */ _n( 'You’re booking with %d lab', 'You’re booking with %d labs', count( $groups ), 'doctor-ak-portal' ), count( $groups ) ) ); ?></strong>
+								<?php esc_html_e( 'Each lab collects its own sample, so choose how and when for each one. It’s one booking — a separate visit (or home collection) and payment at each lab.', 'doctor-ak-portal' ); ?>
+							</span>
+						</p>
+
+						<?php foreach ( $groups as $dak_gi => $dak_group ) : ?>
+							<?php
+							$dak_g_home  = $dak_group['methods']['home']['available'] && 'home' === ( isset( $values['schedule'][ $dak_group['id'] ]['collection'] ) ? $values['schedule'][ $dak_group['id'] ]['collection'] : '' );
+							$dak_g_days  = $dak_group['methods'][ $dak_g_home ? 'home' : 'lab' ]['days'];
+							$dak_g_slots = $dak_g_days ? $dak_g_days[0]['slots'] : array();
+							$dak_g_name  = 'schedule[' . $dak_group['id'] . ']';
+							?>
+							<fieldset class="dak-labs-step dak-labs-co-labstep" data-dak-co-lab="<?php echo esc_attr( $dak_group['id'] ); ?>">
+								<legend><span class="dak-labs-num"><?php echo esc_html( $dak_gi + 1 ); ?></span><?php echo esc_html( $dak_group['name'] ); ?></legend>
+								<p class="dak-labs-co-labinfo">
+									<span><?php echo $icons['pin']; ?><?php echo esc_html( $dak_group['place'] ); ?></span>
+									<span><?php echo esc_html( implode( ', ', $dak_group['items'] ) ); ?> · <strong><?php echo esc_html( Lab_Catalog::money( $dak_group['subtotal'] ) ); ?></strong></span>
+								</p>
+								<div class="dak-labs-pills dak-labs-co-methods" role="radiogroup" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: lab name. */ __( 'How to give your sample at %s', 'doctor-ak-portal' ), $dak_group['name'] ) ); ?>">
+									<label class="dak-labs-pill"><input type="radio" name="<?php echo esc_attr( $dak_g_name ); ?>[collection]" value="lab"<?php checked( ! $dak_g_home ); ?>><span><?php echo $icons['pin']; ?><?php esc_html_e( 'Visit the lab', 'doctor-ak-portal' ); ?></span></label>
+									<label class="dak-labs-pill<?php echo $dak_group['methods']['home']['available'] ? '' : ' is-unavailable'; ?>" title="<?php echo esc_attr( $dak_group['methods']['home']['available'] ? '' : $dak_group['methods']['home']['reason'] ); ?>">
+										<input type="radio" name="<?php echo esc_attr( $dak_g_name ); ?>[collection]" value="home"<?php checked( $dak_g_home ); ?><?php disabled( ! $dak_group['methods']['home']['available'] ); ?>>
+										<span><?php echo $icons['home']; ?>
+										<?php
+										echo esc_html(
+											$dak_group['methods']['home']['available']
+												/* translators: %s: home collection fee, or "free". */
+												? sprintf( __( 'Home collection (%s)', 'doctor-ak-portal' ), $dak_group['methods']['home']['fee'] > 0 ? '+' . Lab_Catalog::money( $dak_group['methods']['home']['fee'] ) : __( 'free', 'doctor-ak-portal' ) )
+												: __( 'No home collection', 'doctor-ak-portal' )
+										);
+										?>
+										</span>
+									</label>
+								</div>
+								<p class="dak-labs-nolab" data-dak-co-nodays<?php echo $dak_g_days ? ' hidden' : ''; ?>><?php esc_html_e( 'No free times in the next two weeks for this option. Please choose the other option, or call us.', 'doctor-ak-portal' ); ?></p>
+								<div class="dak-labs-pills dak-labs-days" data-dak-co-days role="radiogroup" aria-label="<?php esc_attr_e( 'Day', 'doctor-ak-portal' ); ?>">
+									<?php foreach ( $dak_g_days as $dak_i => $dak_day ) : ?>
+										<label class="dak-labs-pill"><input type="radio" name="<?php echo esc_attr( $dak_g_name ); ?>[date]" value="<?php echo esc_attr( $dak_day['value'] ); ?>"<?php checked( 0, $dak_i ); ?>><span><?php echo esc_html( $dak_day['label'] ); ?></span></label>
+									<?php endforeach; ?>
+								</div>
+								<div class="dak-labs-pills dak-labs-slots" data-dak-co-slots role="radiogroup" aria-label="<?php esc_attr_e( 'Time', 'doctor-ak-portal' ); ?>">
+									<?php foreach ( $dak_g_slots as $dak_i => $dak_s ) : ?>
+										<label class="dak-labs-pill"><input type="radio" name="<?php echo esc_attr( $dak_g_name ); ?>[slot]" value="<?php echo esc_attr( $dak_s['value'] ); ?>"<?php checked( 0, $dak_i ); ?>><span><?php echo esc_html( $dak_s['label'] ); ?></span></label>
+									<?php endforeach; ?>
+								</div>
+							</fieldset>
+						<?php endforeach; ?>
+
+						<div class="dak-field dak-labs-address" data-dak-co-address hidden>
+							<label for="dak-co-address"><?php esc_html_e( 'Address for home sample collection', 'doctor-ak-portal' ); ?></label>
+							<textarea id="dak-co-address" name="address" rows="2" maxlength="255" autocomplete="street-address" placeholder="<?php esc_attr_e( 'House, street, area, city', 'doctor-ak-portal' ); ?>"><?php echo esc_textarea( $values['address'] ); ?></textarea>
+						</div>
+
+						<?php
+						$dak_details_step = count( $groups ) + 1;
+						include __DIR__ . '/lab-checkout-details.php';
+						?>
+					</form>
 				<?php elseif ( ! $lab ) : ?>
 					<section class="dak-labs-card">
 						<p class="dak-labs-nolab"><?php esc_html_e( 'No single lab can take everything in your cart. Please compare labs, or remove a test.', 'doctor-ak-portal' ); ?></p>
@@ -211,43 +283,43 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 							</div>
 						</fieldset>
 
-						<fieldset class="dak-labs-step">
-							<?php if ( ! empty( $staff_booking ) ) : ?>
-								<?php // Clinic staff book for a patient: the order is the patient's, never the staff member's own. ?>
-								<legend><span class="dak-labs-num">3</span><?php esc_html_e( 'Patient', 'doctor-ak-portal' ); ?></legend>
-								<div class="dak-field dak-labs-co-patient">
-									<label for="dak-co-patient"><?php esc_html_e( 'Who is this booking for?', 'doctor-ak-portal' ); ?></label>
-									<select id="dak-co-patient" name="patient_id" class="dak-select-searchable" required data-placeholder="<?php esc_attr_e( 'Search by P number, name or phone…', 'doctor-ak-portal' ); ?>" data-dak-co-patient aria-describedby="dak-co-patient-help">
-										<option value=""><?php esc_html_e( '— Choose a patient —', 'doctor-ak-portal' ); ?></option>
-										<?php foreach ( $patients as $dak_patient_id => $dak_patient ) : ?>
-											<option value="<?php echo esc_attr( $dak_patient_id ); ?>" data-search="<?php echo esc_attr( $dak_patient['search'] ); ?>" data-phone="<?php echo esc_attr( $dak_patient['phone'] ); ?>"<?php selected( (int) $values['patient_id'], (int) $dak_patient_id ); ?>><?php echo esc_html( $dak_patient['number'] . ' · ' . $dak_patient['name'] . ( '' !== $dak_patient['phone'] ? ' · ' . $dak_patient['phone'] : '' ) ); ?></option>
-										<?php endforeach; ?>
-									</select>
-									<small id="dak-co-patient-help"><?php echo esc_html( sprintf( /* translators: %s: staff member's name. */ __( 'You’re signed in as clinic staff (%s). The booking goes to the patient you choose — it shows in their portal and they’re notified.', 'doctor-ak-portal' ), $user_name ) ); ?></small>
-								</div>
-							<?php else : ?>
-							<legend><span class="dak-labs-num">3</span><?php esc_html_e( 'Your details', 'doctor-ak-portal' ); ?></legend>
-							<p class="dak-labs-co-who"><?php echo $icons['user']; ?><span><?php echo esc_html( sprintf( /* translators: 1: name, 2: email. */ __( 'Booking for %1$s (%2$s)', 'doctor-ak-portal' ), $user_name, $user_email ) ); ?></span></p>
-							<?php endif; ?>
-							<div class="dak-field">
-								<label for="dak-co-phone"><?php esc_html_e( 'Mobile number', 'doctor-ak-portal' ); ?></label>
-								<input type="tel" id="dak-co-phone" name="phone" value="<?php echo esc_attr( $values['phone'] ); ?>" autocomplete="tel" inputmode="tel" maxlength="20" required aria-describedby="dak-co-phone-help">
-								<small id="dak-co-phone-help"><?php esc_html_e( 'The lab may call to confirm the time.', 'doctor-ak-portal' ); ?></small>
-							</div>
-							<div class="dak-field">
-								<label for="dak-co-notes"><?php esc_html_e( 'Notes for the lab (optional)', 'doctor-ak-portal' ); ?></label>
-								<textarea id="dak-co-notes" name="notes" rows="2" maxlength="500" placeholder="<?php esc_attr_e( 'e.g. a landmark, or the best time to call', 'doctor-ak-portal' ); ?>"><?php echo esc_textarea( $values['notes'] ); ?></textarea>
-							</div>
-						</fieldset>
+						<?php
+						$dak_details_step = 3;
+						include __DIR__ . '/lab-checkout-details.php';
+						?>
 					</form>
 				<?php endif; ?>
 			</div>
 			<aside class="dak-labs-card dak-labs-co-summary" aria-labelledby="dak-co-summary-title">
 				<h2 id="dak-co-summary-title"><?php esc_html_e( 'Order summary', 'doctor-ak-portal' ); ?></h2>
-				<?php if ( $lab ) : ?>
+				<?php if ( ! empty( $multi ) ) : ?>
+					<p class="dak-labs-co-at"><?php echo $icons['flask']; ?><span><?php echo esc_html( sprintf( /* translators: %d: number of labs. */ _n( '%d lab · one collection', '%d labs · a separate collection at each', count( $groups ), 'doctor-ak-portal' ), count( $groups ) ) ); ?></span></p>
+					<?php foreach ( $groups as $dak_group ) : ?>
+						<div class="dak-labs-co-labgroup">
+							<p class="dak-labs-co-labgroup-head"><strong><?php echo esc_html( $dak_group['name'] ); ?></strong><span><?php echo esc_html( Lab_Catalog::money( $dak_group['subtotal'] ) ); ?></span></p>
+							<ul class="dak-labs-co-lines">
+								<?php if ( $dak_group['package'] ) : ?>
+									<li class="dak-labs-co-line is-package">
+										<div class="dak-labs-co-line-name"><strong><?php echo esc_html( $dak_group['package']['name'] ); ?></strong><span><?php esc_html_e( 'Health package', 'doctor-ak-portal' ); ?></span></div>
+										<span class="dak-labs-co-line-price"><?php echo esc_html( Lab_Catalog::money( $dak_group['package']['price'] ) ); ?></span>
+										<button type="button" class="dak-labs-co-remove" data-dak-co-remove="package" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: package name. */ __( 'Remove %s', 'doctor-ak-portal' ), $dak_group['package']['name'] ) ); ?>"><?php echo $icons['x']; ?></button>
+									</li>
+								<?php endif; ?>
+								<?php foreach ( $dak_group['lines'] as $dak_line ) : ?>
+									<li class="dak-labs-co-line" data-dak-co-test="<?php echo esc_attr( $dak_line['id'] ); ?>">
+										<div class="dak-labs-co-line-name"><strong><?php echo esc_html( $dak_line['name'] ); ?></strong><span><?php echo esc_html( implode( ' · ', array_filter( array( $dak_line['sample'], $dak_line['report'] ) ) ) ); ?></span></div>
+										<span class="dak-labs-co-line-price"><?php echo esc_html( Lab_Catalog::money( $dak_line['price'] ) ); ?></span>
+										<button type="button" class="dak-labs-co-remove" data-dak-co-remove="test" data-test="<?php echo esc_attr( $dak_line['id'] ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: test name. */ __( 'Remove %s', 'doctor-ak-portal' ), $dak_line['name'] ) ); ?>"><?php echo $icons['x']; ?></button>
+									</li>
+								<?php endforeach; ?>
+							</ul>
+						</div>
+					<?php endforeach; ?>
+				<?php elseif ( $lab ) : ?>
 					<p class="dak-labs-co-at" data-dak-co-lab-name><?php echo $icons['flask']; ?><span><?php echo esc_html( $lab['name'] ); ?></span></p>
 				<?php endif; ?>
 
+				<?php if ( empty( $multi ) ) : ?>
 				<ul class="dak-labs-co-lines">
 					<?php if ( $quote['package'] ) : ?>
 						<li class="dak-labs-co-line is-package">
@@ -289,7 +361,7 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 						</li>
 					<?php endforeach; ?>
 				</ul>
-
+				<?php endif; ?>
 
 				<dl class="dak-labs-co-totals">
 					<div><dt><?php esc_html_e( 'Subtotal', 'doctor-ak-portal' ); ?></dt><dd data-dak-co-subtotal><?php echo esc_html( Lab_Catalog::money( $quote['subtotal'] ) ); ?></dd></div>
@@ -300,7 +372,9 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 					<div class="dak-labs-co-total"><dt><?php esc_html_e( 'Total', 'doctor-ak-portal' ); ?></dt><dd data-dak-co-total><?php echo esc_html( Lab_Catalog::money( $dak_total ) ); ?></dd></div>
 				</dl>
 
-				<?php if ( ! $guest && $lab ) : ?>
+				<?php if ( ! $guest && ! empty( $multi ) ) : ?>
+					<button type="submit" form="dak-checkout-form" class="dak-button dak-button-primary dak-labs-co-submit" data-dak-co-submit><?php echo esc_html( sprintf( /* translators: %d: number of labs. */ _n( 'Confirm booking with %d lab', 'Confirm booking with %d labs', count( $groups ), 'doctor-ak-portal' ), count( $groups ) ) ); ?></button>
+				<?php elseif ( ! $guest && $lab ) : ?>
 					<button type="submit" form="dak-checkout-form" class="dak-button dak-button-primary dak-labs-co-submit" data-dak-co-submit<?php disabled( ! $dak_days ); ?>><?php esc_html_e( 'Confirm booking', 'doctor-ak-portal' ); ?></button>
 				<?php endif; ?>
 

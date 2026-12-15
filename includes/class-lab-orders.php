@@ -641,6 +641,27 @@ class Lab_Orders {
 	}
 
 	/**
+	 * The orders (not cancelled) of one booking made with several labs, in
+	 * the order they were made.
+	 *
+	 * @param string $group_ref The group's booking number.
+	 * @return array
+	 */
+	public static function for_group( $group_ref ) {
+		global $wpdb;
+
+		if ( '' === (string) $group_ref ) {
+			return array();
+		}
+
+		$ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare( 'SELECT id FROM ' . self::table_name() . ' WHERE group_ref = %s AND status <> %s ORDER BY id ASC', (string) $group_ref, self::STATUS_CANCELLED ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
+		);
+
+		return array_values( array_filter( array_map( array( __CLASS__, 'find' ), (array) $ids ) ) );
+	}
+
+	/**
 	 * A patient's orders, newest first (cancelled ones last).
 	 *
 	 * @param int $patient_id Patient user ID.

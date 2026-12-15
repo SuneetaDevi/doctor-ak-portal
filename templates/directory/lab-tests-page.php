@@ -214,7 +214,7 @@ $dak_money       = function ( $amount ) {
 						<div class="dak-labs-total">
 							<span data-dak-labs-total-label><?php esc_html_e( 'From', 'doctor-ak-portal' ); ?></span>
 							<strong data-dak-labs-total>Rs. 0</strong>
-							<span><?php esc_html_e( 'Lowest price nearby · compare labs next', 'doctor-ak-portal' ); ?></span>
+							<span data-dak-labs-total-hint><?php esc_html_e( 'Lowest price nearby · compare labs next', 'doctor-ak-portal' ); ?></span>
 						</div>
 						<a class="dak-button dak-button-primary" data-dak-labs-checkout href="<?php echo esc_url( $compare_url ); ?>"><?php esc_html_e( 'Compare labs', 'doctor-ak-portal' ); ?></a>
 					</div>

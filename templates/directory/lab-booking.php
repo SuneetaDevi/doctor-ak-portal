@@ -21,6 +21,7 @@
  * @var string     $phone        The website's phone number.
  * @var array      $icons        Lab_Browse::icons().
  * @var callable   $money        Lab_Catalog::money.
+ * @var array      $parts        One booking with several labs: every lab's order (with lab_name, lab_place, when_label, url); else empty.
  */
 
 // Prevent direct file access.
@@ -76,6 +77,34 @@ $dak_tel = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 
 		<div class="dak-labs-co-grid">
 			<div class="dak-labs-co-main">
+				<?php if ( count( $parts ) > 1 ) : ?>
+					<?php // One booking, several labs: a separate collection (and payment) at each. ?>
+					<section class="dak-labs-card dak-labs-booked-parts" aria-labelledby="dak-booked-parts-title">
+						<h2 id="dak-booked-parts-title"><?php echo esc_html( sprintf( /* translators: %d: number of labs. */ _n( 'This booking is with %d lab', 'This booking is with %d labs', count( $parts ), 'doctor-ak-portal' ), count( $parts ) ) ); ?></h2>
+						<p class="dak-labs-co-hint"><?php esc_html_e( 'Each lab collects its own sample — one visit or home collection at each, and you pay each lab at collection.', 'doctor-ak-portal' ); ?></p>
+						<ol class="dak-labs-booked-partlist">
+							<?php foreach ( $parts as $dak_part ) : ?>
+								<li class="<?php echo $dak_part['id'] === $order['id'] ? 'is-current' : ''; ?>">
+									<div>
+										<strong><?php echo esc_html( $dak_part['lab_name'] ); ?></strong>
+										<span><?php echo esc_html( $dak_part['when_label'] ); ?> · <?php echo esc_html( 'home' === $dak_part['collection'] ? __( 'Home collection', 'doctor-ak-portal' ) : $dak_part['lab_place'] ); ?></span>
+										<span><?php echo esc_html( implode( ', ', wp_list_pluck( $dak_part['items'], 'test_name' ) ) ); ?></span>
+									</div>
+									<div class="dak-labs-booked-partside">
+										<strong><?php echo esc_html( call_user_func( $money, $dak_part['total'] ) ); ?></strong>
+										<?php if ( $dak_part['id'] === $order['id'] ) : ?>
+											<span><?php echo esc_html( $dak_part['booking_ref'] ); ?></span>
+										<?php else : ?>
+											<a href="<?php echo esc_url( $dak_part['url'] ); ?>"><?php echo esc_html( $dak_part['booking_ref'] ); ?></a>
+										<?php endif; ?>
+									</div>
+								</li>
+							<?php endforeach; ?>
+						</ol>
+						<p class="dak-labs-booked-grand"><span><?php esc_html_e( 'Total for all labs', 'doctor-ak-portal' ); ?></span><strong><?php echo esc_html( call_user_func( $money, array_sum( wp_list_pluck( $parts, 'total' ) ) ) ); ?></strong></p>
+					</section>
+				<?php endif; ?>
+
 				<section class="dak-labs-card" aria-labelledby="dak-booked-details-title">
 					<h2 id="dak-booked-details-title"><?php esc_html_e( 'Booking details', 'doctor-ak-portal' ); ?></h2>
 					<dl class="dak-labs-booked-facts">

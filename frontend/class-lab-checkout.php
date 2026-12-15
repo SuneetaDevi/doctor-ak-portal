@@ -174,8 +174,10 @@ class Lab_Checkout {
 			'dakLabCart',
 			array(
 				'ajaxUrl'     => admin_url( 'admin-ajax.php' ),
-				// The cart's next step is choosing a lab.
+				// The cart's next step: choosing a lab — or, once one is
+				// chosen, checkout itself.
 				'checkoutUrl' => $compare,
+				'payUrl'      => self::checkout_url(),
 				'landingUrl'  => Lab_Browse::landing_url(),
 				'cookie'      => Lab_Cart::COOKIE,
 				'secure'      => is_ssl(),
@@ -184,6 +186,7 @@ class Lab_Checkout {
 					'added'        => __( 'Added to your cart', 'doctor-ak-portal' ),
 					'inCart'       => __( 'In cart', 'doctor-ak-portal' ),
 					'checkout'     => __( 'Compare labs', 'doctor-ak-portal' ),
+					'checkoutNow'  => __( 'Checkout', 'doctor-ak-portal' ),
 					'addMore'      => __( 'Add more tests', 'doctor-ak-portal' ),
 					'empty'        => __( 'Your cart is empty.', 'doctor-ak-portal' ),
 					'loading'      => __( 'Loading…', 'doctor-ak-portal' ),
@@ -255,6 +258,10 @@ class Lab_Checkout {
 		$pick = isset( $_GET['lab'] ) ? absint( $_GET['lab'] ) : 0;
 
 		if ( $pick ) {
+			// Choosing one lab on the compare page puts the whole cart there.
+			$cart['pins'] = array();
+			$quote        = Lab_Cart::quote( $cart );
+
 			if ( in_array( $pick, self::covering_ids( $quote ), true ) ) {
 				$cart['lab'] = $pick;
 				Lab_Cart::save( Lab_Cart::quote( $cart )['cart'] );
@@ -301,11 +308,63 @@ class Lab_Checkout {
 	 * @return bool
 	 */
 	private static function has_chosen_lab( array $cart, array $quote ) {
-		if ( $quote['package'] ) {
+		// A package comes with its lab; tests added from a lab's page stay
+		// there (several labs is one booking with a collection at each).
+		if ( $quote['package'] || ! empty( $quote['multi'] ) || ! empty( $quote['cart']['pins'] ) ) {
 			return $quote['ready'];
 		}
 
 		return (int) $cart['lab'] > 0 && in_array( (int) $cart['lab'], self::covering_ids( $quote ), true );
+	}
+
+	/**
+	 * A cart with several labs, one entry per lab for checkout: its tests
+	 * (and package), subtotal, and the days and times for a lab visit or
+	 * home collection there.
+	 *
+	 * @param array      $quote    Lab_Cart::quote() with groups.
+	 * @param array|null $location Lab_Geo::current().
+	 * @return array
+	 */
+	private static function group_view( array $quote, $location ) {
+		$out = array();
+
+		foreach ( $quote['groups'] as $group ) {
+			$lab   = $group['lab'];
+			$full  = Labs::find( $lab['id'] );
+			$home  = $group['home'] && $full ? Lab_Hours::days( $full, Lab_Hours::HOME ) : array();
+			$items = $group['package'] ? array( $group['package']['name'] ) : array();
+
+			foreach ( $group['tests'] as $line ) {
+				$items[] = $line['name'];
+			}
+
+			$out[] = array(
+				'id'       => (int) $lab['id'],
+				'name'     => $lab['name'],
+				'place'    => Labs::place_label( $lab ),
+				'items'    => $items,
+				'lines'    => $group['tests'],
+				'package'  => $group['package'],
+				'subtotal' => (float) $group['subtotal'],
+				'methods'  => array(
+					Lab_Hours::VISIT => array(
+						'available' => true,
+						'days'      => $full ? Lab_Hours::days( $full, Lab_Hours::VISIT ) : array(),
+						'fee'       => 0.0,
+					),
+					Lab_Hours::HOME  => array(
+						'available' => ! empty( $home ),
+						'reason'    => ! $lab['home'] ? __( 'This lab doesn’t collect samples at home.', 'doctor-ak-portal' ) : ( ! $group['home'] ? __( 'Some of these tests can’t be sampled at home at this lab.', 'doctor-ak-portal' ) : __( 'No home-collection times in the next two weeks.', 'doctor-ak-portal' ) ),
+						'days'      => $home,
+						'fee'       => (float) $lab['home_collection_fee'],
+						'serves'    => $location ? Lab_Geo::serves_area( $lab, $location['area'] ) : null,
+					),
+				),
+			);
+		}
+
+		return $out;
 	}
 
 	/**
@@ -393,7 +452,20 @@ class Lab_Checkout {
 			'expected_subtotal' => isset( $_POST['expected_subtotal'] ) ? sanitize_text_field( wp_unslash( $_POST['expected_subtotal'] ) ) : '',
 			'token'             => isset( $_POST['token'] ) ? sanitize_key( wp_unslash( $_POST['token'] ) ) : '',
 			'patient_id'        => isset( $_POST['patient_id'] ) ? absint( $_POST['patient_id'] ) : 0,
+			'schedule'          => array(),
 		);
+
+		// Several labs: how and when for each (schedule[lab_id][collection|date|slot]).
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- every value is sanitized below.
+		foreach ( isset( $_POST['schedule'] ) && is_array( $_POST['schedule'] ) ? wp_unslash( $_POST['schedule'] ) : array() as $dak_lab_id => $dak_when ) {
+			$dak_when = (array) $dak_when;
+
+			$posted['schedule'][ absint( $dak_lab_id ) ] = array(
+				'collection' => isset( $dak_when['collection'] ) && 'home' === sanitize_key( $dak_when['collection'] ) ? 'home' : 'lab',
+				'date'       => isset( $dak_when['date'] ) ? sanitize_text_field( $dak_when['date'] ) : '',
+				'slot'       => isset( $dak_when['slot'] ) ? sanitize_text_field( $dak_when['slot'] ) : '',
+			);
+		}
 
 		self::$state['posted'] = $posted;
 
@@ -426,6 +498,14 @@ class Lab_Checkout {
 		}
 
 		Lab_Bookings::count_attempt( $user_id );
+
+		// Several labs: one order per lab, tied together as one booking.
+		$quote = Lab_Cart::quote( Lab_Cart::current() );
+
+		if ( ! empty( $quote['multi'] ) ) {
+			self::process_multi( $quote, $posted, $user_id, $patient_id, $staff_id );
+			return;
+		}
 
 		$order = Lab_Bookings::place( $patient_id, Lab_Cart::current(), $posted );
 
@@ -460,6 +540,76 @@ class Lab_Checkout {
 		}
 
 		wp_safe_redirect( self::booking_url( $order['booking_ref'] ) );
+		exit;
+	}
+
+	/**
+	 * Books a cart with several labs: one order per lab (its own booking
+	 * number, collection and payment), tied together as one booking
+	 * (Lab_Group_Bookings). Prices come from the live catalogue; the price
+	 * the patient saw must still stand.
+	 *
+	 * @param array $quote      Lab_Cart::quote() (multi).
+	 * @param array $posted     Sanitized form values.
+	 * @param int   $user_id    Signed-in account.
+	 * @param int   $patient_id Who it's for.
+	 * @param int   $staff_id   Staff booking for the patient, or 0.
+	 * @return void Redirects on success; otherwise leaves the error in self::$state.
+	 */
+	private static function process_multi( array $quote, array $posted, $user_id, $patient_id, $staff_id ) {
+		if ( ! $quote['ready'] ) {
+			self::$state['error'] = __( 'Some tests in your cart can’t be booked at their lab any more. Please remove them or choose another lab.', 'doctor-ak-portal' );
+			return;
+		}
+
+		if ( '' !== (string) $posted['expected_subtotal'] && abs( (float) $posted['expected_subtotal'] - $quote['subtotal'] ) > 0.009 ) {
+			self::$state['error'] = __( 'Prices have changed since you opened this page. Please check the new total and confirm again.', 'doctor-ak-portal' );
+			return;
+		}
+
+		$lines = array();
+
+		foreach ( $quote['tests'] as $line ) {
+			$lines[] = array(
+				'test_id' => $line['id'],
+				'lab_id'  => $line['lab_id'],
+			);
+		}
+
+		$orders = \DoctorAKPortal\Includes\Lab_Group_Bookings::book(
+			array(
+				'patient_id' => $patient_id,
+				'lines'      => $lines,
+				'package_id' => $quote['package'] ? $quote['package']['id'] : 0,
+				'schedule'   => $posted['schedule'],
+				'address'    => $posted['address'],
+				'phone'      => $posted['phone'],
+				'notes'      => $posted['notes'],
+				'booked_by'  => $staff_id,
+				'source'     => $staff_id ? \DoctorAKPortal\Includes\Lab_Group_Bookings::SOURCE_STAFF : Lab_Bookings::SOURCE_ONLINE,
+			)
+		);
+
+		if ( is_wp_error( $orders ) ) {
+			self::$state['error'] = $orders->get_error_message();
+			return;
+		}
+
+		$ref = $orders[0]['booking_ref'];
+
+		set_transient(
+			'dak_lab_done_' . $user_id,
+			array(
+				'token' => $posted['token'],
+				'ref'   => $ref,
+			),
+			HOUR_IN_SECONDS
+		);
+
+		Lab_Cart::clear( $user_id );
+		\DoctorAKPortal\Includes\Lab_Group_Bookings::notify_booked( $orders );
+
+		wp_safe_redirect( self::booking_url( $ref ) );
 		exit;
 	}
 
@@ -525,7 +675,11 @@ class Lab_Checkout {
 			}
 		}
 
-		$summary['checkoutUrl'] = self::compare_url();
+		// A lab already chosen (or a package's): straight to checkout — the
+		// labs were compared already. Otherwise, on to comparing them.
+		$chosen                   = $quote['count'] && self::has_chosen_lab( $cart, $quote );
+		$summary['checkoutUrl']   = $chosen ? self::checkout_url() : self::compare_url();
+		$summary['checkoutLabel'] = $chosen ? __( 'Checkout', 'doctor-ak-portal' ) : __( 'Compare labs', 'doctor-ak-portal' );
 
 		wp_send_json_success( $summary );
 	}
@@ -606,9 +760,11 @@ class Lab_Checkout {
 		$cart     = Lab_Cart::current();
 		$quote    = Lab_Cart::quote( $cart );
 		$user     = wp_get_current_user();
-		$lab      = $quote['lab'] && $quote['ready'] ? $quote['lab'] : null;
+		$multi    = ! empty( $quote['multi'] ) && $quote['ready'];
+		$lab      = $quote['lab'] && $quote['ready'] && ! $multi ? $quote['lab'] : null;
 		$location = Lab_Geo::current();
 		$methods  = array();
+		$groups   = $multi ? self::group_view( $quote, $location ) : array();
 
 		if ( $lab ) {
 			$home_days = $quote['home'] ? Lab_Hours::days( $lab, Lab_Hours::HOME ) : array();
@@ -672,7 +828,10 @@ class Lab_Checkout {
 					'phone'      => isset( $posted['phone'] ) ? $posted['phone'] : $saved_phone,
 					'notes'      => isset( $posted['notes'] ) ? $posted['notes'] : '',
 					'patient_id' => isset( $posted['patient_id'] ) ? (int) $posted['patient_id'] : 0,
+					'schedule'   => isset( $posted['schedule'] ) ? (array) $posted['schedule'] : array(),
 				),
+				'multi'         => $multi,
+				'groups'        => $groups,
 				'staff_booking' => $staff,
 				'patients'      => $staff ? \DoctorAKPortal\Includes\Appointments::patient_picker_options() : array(),
 				'error'        => self::$state['error'],
@@ -740,6 +899,19 @@ class Lab_Checkout {
 				'phone'         => \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone'],
 				'icons'         => Lab_Browse::icons(),
 				'money'         => array( Lab_Catalog::class, 'money' ),
+				// One booking with several labs: every lab's part.
+				'parts'         => $order ? array_map(
+					function ( $part ) {
+						$part_lab           = Labs::find( $part['lab_id'] );
+						$part['lab_name']   = $part_lab ? $part_lab['name'] : '';
+						$part['lab_place']  = $part_lab ? Labs::place_label( $part_lab ) : '';
+						$part['when_label'] = Lab_Bookings::when_label( $part );
+						$part['url']        = self::booking_url( $part['booking_ref'] );
+
+						return $part;
+					},
+					Lab_Orders::for_group( $order['group_ref'] )
+				) : array(),
 			)
 		);
 	}

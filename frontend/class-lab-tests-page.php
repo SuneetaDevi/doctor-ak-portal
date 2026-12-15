@@ -459,6 +459,23 @@ class Lab_Tests_Page {
 					'package'      => __( 'Package', 'doctor-ak-portal' ),
 					'noMatch'      => __( 'No tests match your search.', 'doctor-ak-portal' ),
 					'otherAreas'   => __( 'Other areas', 'doctor-ak-portal' ),
+					// A lab already chosen: checkout directly.
+					'checkoutNow'  => __( 'Checkout', 'doctor-ak-portal' ),
+					/* translators: %d: number of labs. */
+					'checkoutN'    => __( 'Checkout · %d labs', 'doctor-ak-portal' ),
+					'compareLabs'  => __( 'Compare labs', 'doctor-ak-portal' ),
+					/* translators: %d: number of labs. */
+					'multiLabs'    => __( 'Your tests are with %d labs — a separate sample collection (and payment) at each.', 'doctor-ak-portal' ),
+					/* translators: %s: lab name. */
+					'withLab'      => __( 'Booking with %s.', 'doctor-ak-portal' ),
+					/* translators: %s: lab name. */
+					'atLab'        => __( 'at %s', 'doctor-ak-portal' ),
+					'totalLabel'   => __( 'Total', 'doctor-ak-portal' ),
+					'fromLabel'    => __( 'From', 'doctor-ak-portal' ),
+					'payAtLab'     => __( 'Pay at collection', 'doctor-ak-portal' ),
+					'payEach'      => __( 'Pay each lab at collection', 'doctor-ak-portal' ),
+					'compareHint'  => __( 'Lowest price nearby · compare labs next', 'doctor-ak-portal' ),
+					'free'         => __( 'Free', 'doctor-ak-portal' ),
 					'packOne'      => __( '1 health package matches — see it below.', 'doctor-ak-portal' ),
 					/* translators: %d: number of health packages. */
 					'packN'        => __( '%d health packages match — see them below.', 'doctor-ak-portal' ),

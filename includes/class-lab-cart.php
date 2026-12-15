@@ -24,15 +24,20 @@ if ( ! defined( 'ABSPATH' ) ) {
  * so it follows them to another device; logging out clears the cookie so
  * the next person on a shared computer doesn't see it.
  *
- * Cookie format: "t1.2.3_p4_l5" — tests 1, 2, 3; package 4; lab 5.
+ * Cookie format: "t1.2.3_p4_l5" — tests 1, 2, 3; package 4; lab 5 — plus,
+ * when some tests were added from another lab, "_m2-7.3-7" (test 2 and 3
+ * at lab 7). Older cookies without "_m" read the same as before.
  *
  * Prices are never taken from the cart: quote() prices everything from the
  * live catalogue (Lab_Catalog) every time, and checkout re-quotes again
  * before saving anything.
  *
- * One booking is with one lab: a package fixes the lab; otherwise the
- * chosen lab is kept if it offers every test in the cart, else the
- * cheapest lab that does.
+ * Which lab: a test added from a lab's page stays at that lab ("pinned");
+ * every other test goes to the chosen lab (else a package's lab, else the
+ * cheapest lab offering them all). A health package is always at its own
+ * lab. When that adds up to more than one lab, the cart is one booking
+ * with several labs (quote()'s `groups`) — a separate collection, and
+ * order, per lab (Lab_Group_Bookings).
  */
 class Lab_Cart {
 
@@ -43,13 +48,14 @@ class Lab_Cart {
 	/**
 	 * An empty cart.
 	 *
-	 * @return array { tests: int[], package: int, lab: int }
+	 * @return array { tests: int[], package: int, lab: int, pins: int[] test_id => lab_id }
 	 */
 	public static function blank() {
 		return array(
 			'tests'   => array(),
 			'package' => 0,
 			'lab'     => 0,
+			'pins'    => array(),
 		);
 	}
 
@@ -62,7 +68,7 @@ class Lab_Cart {
 	public static function parse( $raw ) {
 		$cart = self::blank();
 
-		if ( ! is_string( $raw ) || ! preg_match( '/^t([0-9.]*)_p(\d{0,10})_l(\d{0,10})$/', $raw, $m ) ) {
+		if ( ! is_string( $raw ) || ! preg_match( '/^t([0-9.]*)_p(\d{0,10})_l(\d{0,10})(?:_m([0-9.\-]*))?$/', $raw, $m ) ) {
 			return $cart;
 		}
 
@@ -70,7 +76,13 @@ class Lab_Cart {
 		$cart['package'] = (int) $m[2];
 		$cart['lab']     = (int) $m[3];
 
-		return $cart;
+		foreach ( isset( $m[4] ) ? explode( '.', $m[4] ) : array() as $pair ) {
+			if ( preg_match( '/^(\d{1,10})-(\d{1,10})$/', $pair, $p ) ) {
+				$cart['pins'][ (int) $p[1] ] = (int) $p[2];
+			}
+		}
+
+		return self::normalise( $cart );
 	}
 
 	/**
@@ -80,23 +92,43 @@ class Lab_Cart {
 	 * @return string
 	 */
 	public static function encode( array $cart ) {
-		$cart = self::normalise( $cart );
+		$cart  = self::normalise( $cart );
+		$pairs = array();
 
-		return 't' . implode( '.', $cart['tests'] ) . '_p' . $cart['package'] . '_l' . $cart['lab'];
+		foreach ( $cart['pins'] as $test_id => $lab_id ) {
+			$pairs[] = $test_id . '-' . $lab_id;
+		}
+
+		return 't' . implode( '.', $cart['tests'] ) . '_p' . $cart['package'] . '_l' . $cart['lab'] . ( $pairs ? '_m' . implode( '.', $pairs ) : '' );
 	}
 
 	/**
-	 * Casts a cart-shaped array.
+	 * Casts a cart-shaped array. A pin for a test that isn't in the cart, or
+	 * at the cart's own lab, is dropped.
 	 *
 	 * @param array $cart Cart.
 	 * @return array
 	 */
 	public static function normalise( array $cart ) {
-		return array(
+		$out = array(
 			'tests'   => self::clean_ids( isset( $cart['tests'] ) ? (array) $cart['tests'] : array() ),
 			'package' => isset( $cart['package'] ) ? max( 0, (int) $cart['package'] ) : 0,
 			'lab'     => isset( $cart['lab'] ) ? max( 0, (int) $cart['lab'] ) : 0,
+			'pins'    => array(),
 		);
+
+		foreach ( isset( $cart['pins'] ) ? (array) $cart['pins'] : array() as $test_id => $lab_id ) {
+			$test_id = absint( $test_id );
+			$lab_id  = absint( $lab_id );
+
+			if ( $test_id && $lab_id && $lab_id !== $out['lab'] && in_array( $test_id, $out['tests'], true ) ) {
+				$out['pins'][ $test_id ] = $lab_id;
+			}
+		}
+
+		ksort( $out['pins'] );
+
+		return $out;
 	}
 
 	/**
@@ -207,15 +239,28 @@ class Lab_Cart {
 			return $incoming;
 		}
 
-		$same_package = $saved['package'] === $incoming['package'];
-		$same_lab     = ! $saved['lab'] || ! $incoming['lab'] || $saved['lab'] === $incoming['lab'];
+		$same_package = $saved['package'] === $incoming['package'] || ! $saved['package'];
 
-		if ( $same_package && $same_lab ) {
-			$incoming['tests'] = self::clean_ids( array_merge( $incoming['tests'], $saved['tests'] ) );
-			$incoming['lab']   = $incoming['lab'] ? $incoming['lab'] : $saved['lab'];
+		// The account's tests join this browser's — each keeping its lab (a
+		// booking can be with several labs).
+		if ( $same_package ) {
+			$incoming['lab'] = $incoming['lab'] ? $incoming['lab'] : $saved['lab'];
+
+			foreach ( $saved['tests'] as $test_id ) {
+				if ( in_array( $test_id, $incoming['tests'], true ) ) {
+					continue;
+				}
+
+				$incoming['tests'][] = $test_id;
+				$lab_id              = isset( $saved['pins'][ $test_id ] ) ? $saved['pins'][ $test_id ] : $saved['lab'];
+
+				if ( $lab_id && $lab_id !== $incoming['lab'] ) {
+					$incoming['pins'][ $test_id ] = $lab_id;
+				}
+			}
 		}
 
-		return $incoming;
+		return self::normalise( $incoming );
 	}
 
 	/**
@@ -347,19 +392,34 @@ class Lab_Cart {
 
 		$cart['tests'] = array_keys( $tests );
 
-		// Which labs could take it, and which one it goes to.
+		// Tests added from a particular lab stay there (while it still
+		// offers them); the rest go to one lab chosen for them.
+		$pins = array();
+
+		foreach ( $cart['pins'] as $test_id => $lab_id ) {
+			if ( isset( $tests[ $test_id ] ) && Lab_Catalog::lab( $lab_id ) && self::offer( $tests[ $test_id ], $lab_id ) ) {
+				$pins[ $test_id ] = $lab_id;
+			}
+		}
+
+		$cart['pins'] = $pins;
+		$unpinned     = array_diff_key( $tests, $pins );
+
+		// Which labs could take the (unpinned) tests — the whole cart when
+		// nothing is pinned — and which one they go to.
 		$labs = array();
 
 		foreach ( Lab_Catalog::labs() as $lab ) {
-			if ( $package && $lab['id'] !== $package['lab_id'] ) {
+			if ( $package && $lab['id'] !== $package['lab_id'] && ! $pins ) {
 				continue;
 			}
 
-			$subtotal = $package ? $package['price'] : 0.0;
-			$home     = $lab['home'] && ( ! $package || $package['home_sampling'] );
-			$covers   = true;
+			$with_pack = $package && $lab['id'] === $package['lab_id'];
+			$subtotal  = $with_pack ? $package['price'] : 0.0;
+			$home      = $lab['home'] && ( ! $with_pack || $package['home_sampling'] );
+			$covers    = true;
 
-			foreach ( $tests as $test ) {
+			foreach ( $unpinned as $test ) {
 				$offer = self::offer( $test, $lab['id'] );
 
 				if ( ! $offer ) {
@@ -371,7 +431,7 @@ class Lab_Cart {
 				$home      = $home && $offer['home_sampling'];
 			}
 
-			if ( $covers && ( $package || $tests ) ) {
+			if ( $covers && ( $with_pack || $unpinned ) ) {
 				$labs[] = array(
 					'lab'      => $lab,
 					'subtotal' => $subtotal,
@@ -389,32 +449,52 @@ class Lab_Cart {
 
 		$lab = null;
 
-		if ( $package ) {
-			$lab = Lab_Catalog::lab( $package['lab_id'] );
-		} else {
-			foreach ( $labs as $choice ) {
-				if ( $choice['lab']['id'] === $cart['lab'] ) {
-					$lab = $choice['lab'];
-					break;
-				}
-			}
-
-			if ( ! $lab && $labs ) {
-				$lab = $labs[0]['lab'];
+		foreach ( $labs as $choice ) {
+			if ( $choice['lab']['id'] === $cart['lab'] ) {
+				$lab = $choice['lab'];
+				break;
 			}
 		}
 
-		$cart['lab'] = $lab ? $lab['id'] : $cart['lab'];
+		if ( ! $lab && $package && ( ! $pins || ! $unpinned ) ) {
+			$lab = Lab_Catalog::lab( $package['lab_id'] );
+		}
 
-		// Lines, priced at that lab.
+		if ( ! $lab && $labs && $unpinned ) {
+			$lab = $labs[0]['lab'];
+		}
+
+		// Everything pinned to one lab: that's the lab.
+		if ( ! $lab && ! $unpinned && ! $package && $pins && 1 === count( array_unique( $pins ) ) ) {
+			$lab  = Lab_Catalog::lab( reset( $pins ) );
+			$pins = array();
+		}
+
+		$cart['lab']  = $lab ? $lab['id'] : $cart['lab'];
+		$cart['pins'] = $pins;
+
+		// Lines, each priced at its lab — and the labs they add up to.
 		$lines       = array();
 		$missing     = array();
 		$subtotal    = $package ? $package['price'] : 0.0;
 		$savings     = $package && $package['original_price'] > 0 ? $package['original_price'] - $package['price'] : 0.0;
-		$home        = $lab && $lab['home'] && ( ! $package || $package['home_sampling'] );
 		$preparation = array();
+		$groups      = array(); // lab_id => { lab, package, tests: line[], subtotal, home }.
+		$all_offered = true;
 
 		if ( $package ) {
+			$pack_lab = Lab_Catalog::lab( $package['lab_id'] );
+
+			if ( $pack_lab ) {
+				$groups[ $pack_lab['id'] ] = array(
+					'lab'      => $pack_lab,
+					'package'  => $package,
+					'tests'    => array(),
+					'subtotal' => (float) $package['price'],
+					'home'     => $pack_lab['home'] && $package['home_sampling'],
+				);
+			}
+
 			foreach ( $package['test_ids'] as $test_id ) {
 				$test = Lab_Catalog::test( $test_id );
 
@@ -425,26 +505,14 @@ class Lab_Cart {
 		}
 
 		foreach ( $tests as $test ) {
-			$offer = $lab ? self::offer( $test, $lab['id'] ) : null;
+			$at    = isset( $pins[ $test['id'] ] ) ? Lab_Catalog::lab( $pins[ $test['id'] ] ) : $lab;
+			$offer = $at ? self::offer( $test, $at['id'] ) : null;
 
 			if ( '' !== $test['preparation'] ) {
 				$preparation[] = $test['preparation'];
 			}
 
-			if ( ! $offer ) {
-				// Only "missing" once there is a lab to be missing from.
-				if ( $lab ) {
-					$missing[] = $test['name'];
-				}
-
-				$home = false;
-			} else {
-				$subtotal += $offer['price'];
-				$savings  += $offer['original_price'] > $offer['price'] ? $offer['original_price'] - $offer['price'] : 0;
-				$home      = $home && $offer['home_sampling'];
-			}
-
-			$lines[] = array(
+			$line = array(
 				'id'             => $test['id'],
 				'name'           => $test['name'],
 				'sample'         => $test['sample_type_label'],
@@ -453,10 +521,49 @@ class Lab_Cart {
 				'price'          => $offer ? (float) $offer['price'] : 0.0,
 				'original_price' => $offer && $offer['original_price'] > $offer['price'] ? (float) $offer['original_price'] : 0.0,
 				'available'      => (bool) $offer,
+				'lab_id'         => $at ? (int) $at['id'] : 0,
+				'lab_name'       => $at ? $at['name'] : '',
 			);
+
+			if ( ! $offer ) {
+				// Only "missing" once there is a lab to be missing from.
+				if ( $at ) {
+					$missing[] = $test['name'];
+				}
+
+				$all_offered = false;
+			} else {
+				$subtotal += $offer['price'];
+				$savings  += $offer['original_price'] > $offer['price'] ? $offer['original_price'] - $offer['price'] : 0;
+
+				if ( ! isset( $groups[ $at['id'] ] ) ) {
+					$groups[ $at['id'] ] = array(
+						'lab'      => $at,
+						'package'  => null,
+						'tests'    => array(),
+						'subtotal' => 0.0,
+						'home'     => (bool) $at['home'],
+					);
+				}
+
+				$groups[ $at['id'] ]['tests'][]   = $line;
+				$groups[ $at['id'] ]['subtotal'] += (float) $offer['price'];
+				$groups[ $at['id'] ]['home']      = $groups[ $at['id'] ]['home'] && $offer['home_sampling'];
+			}
+
+			$lines[] = $line;
 		}
 
 		$count = count( $lines ) + ( $package ? 1 : 0 );
+		$multi = count( $groups ) > 1;
+
+		// One lab: the familiar single-lab quote.
+		if ( ! $multi && ! $lab && $groups ) {
+			$only = reset( $groups );
+			$lab  = $only['lab'];
+		}
+
+		$home = ! $multi && $lab && isset( $groups[ $lab['id'] ] ) ? $groups[ $lab['id'] ]['home'] && $all_offered : false;
 
 		return array(
 			'cart'        => $cart,
@@ -472,7 +579,10 @@ class Lab_Cart {
 			'count'       => $count,
 			'preparation' => array_values( array_unique( $preparation ) ),
 			'dropped'     => $dropped,
-			'ready'       => $count > 0 && null !== $lab && empty( $missing ),
+			// More than one lab: one booking, a separate collection per lab.
+			'multi'       => $multi,
+			'groups'      => array_values( $groups ),
+			'ready'       => $count > 0 && $all_offered && empty( $missing ) && ( $multi || null !== $lab ),
 		);
 	}
 
@@ -513,24 +623,49 @@ class Lab_Cart {
 			);
 		}
 
+		$multi = ! empty( $quote['multi'] );
+
+		if ( $multi && $quote['package'] ) {
+			$items[0]['meta'] .= ' · ' . sprintf( /* translators: %s: lab name. */ __( 'at %s', 'doctor-ak-portal' ), Lab_Catalog::lab( $quote['package']['lab_id'] ) ? Lab_Catalog::lab( $quote['package']['lab_id'] )['name'] : '' );
+		}
+
 		foreach ( $quote['tests'] as $line ) {
+			$meta = $line['available'] || ! $quote['lab'] ? '' : __( 'Not offered by this lab', 'doctor-ak-portal' );
+
+			// Several labs: say which lab each test is with.
+			if ( $multi && $line['available'] ) {
+				/* translators: %s: lab name. */
+				$meta = sprintf( __( 'at %s', 'doctor-ak-portal' ), $line['lab_name'] );
+			}
+
 			$items[] = array(
 				'type'  => 'test',
 				'id'    => $line['id'],
 				'name'  => $line['name'],
-				'meta'  => $line['available'] || ! $quote['lab'] ? '' : __( 'Not offered by this lab', 'doctor-ak-portal' ),
+				'meta'  => $meta,
 				'price' => $line['available'] ? Lab_Catalog::money( $line['price'] ) : '',
 			);
 		}
 
+		$labs_count = $multi ? count( $quote['groups'] ) : ( $quote['lab'] ? 1 : 0 );
+
 		return array(
-			'cart'     => $quote['cart'],
-			'items'    => $items,
-			'count'    => $quote['count'],
-			'lab'      => $quote['lab'] ? $quote['lab']['name'] : '',
-			'subtotal' => Lab_Catalog::money( $quote['subtotal'] ),
-			'ready'    => $quote['ready'],
-			'problem'  => $quote['count'] && ! $quote['lab'] ? __( 'No single lab offers all of these tests. Remove one to continue.', 'doctor-ak-portal' ) : '',
+			'cart'      => $quote['cart'],
+			'items'     => $items,
+			'count'     => $quote['count'],
+			'lab'       => $multi
+				/* translators: %d: number of labs. */
+				? sprintf( _n( '%d lab', '%d labs', $labs_count, 'doctor-ak-portal' ), $labs_count )
+				: ( $quote['lab'] ? $quote['lab']['name'] : '' ),
+			'labsCount' => $labs_count,
+			// Several labs: one booking, a separate collection (and visit or home fee) at each.
+			'multiNote' => $multi
+				/* translators: %d: number of labs. */
+				? sprintf( _n( 'Your tests are with %d lab.', 'Your tests are with %d labs — a separate sample collection at each.', $labs_count, 'doctor-ak-portal' ), $labs_count )
+				: '',
+			'subtotal'  => Lab_Catalog::money( $quote['subtotal'] ),
+			'ready'     => $quote['ready'],
+			'problem'   => $quote['count'] && ! $quote['lab'] && ! $multi ? __( 'No single lab offers all of these tests. Remove one to continue.', 'doctor-ak-portal' ) : '',
 		);
 	}
 }
