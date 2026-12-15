@@ -548,7 +548,7 @@ $dak_dash_icons = array(
 						<option value=""><?php esc_html_e( 'Select a clinic…', 'doctor-ak-portal' ); ?></option>
 						<?php foreach ( $clinic_locations as $dak_add_patient_clinic_location ) : ?>
 							<option value="<?php echo esc_attr( $dak_add_patient_clinic_location['id'] ); ?>">
-								<?php echo esc_html( sprintf( '%1$s — %2$s, %3$s', $dak_add_patient_clinic_location['name'], $dak_add_patient_clinic_location['area_label'], $dak_add_patient_clinic_location['city_label'] ) ); ?>
+								<?php echo esc_html( \DoctorAKPortal\Includes\Clinic_Locations::option_label( $dak_add_patient_clinic_location ) ); ?>
 							</option>
 						<?php endforeach; ?>
 					</select>

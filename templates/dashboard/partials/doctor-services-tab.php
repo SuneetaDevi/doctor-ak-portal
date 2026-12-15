@@ -130,7 +130,7 @@ $dak_service_icons = array(
 									<details class="dak-row-menu">
 										<summary class="dak-row-menu-toggle" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: service name. */ __( 'More actions for %s', 'doctor-ak-portal' ), $service['name'] ) ); ?>"><?php esc_html_e( 'More', 'doctor-ak-portal' ); ?></summary>
 										<div class="dak-row-menu-panel" role="menu">
-											<button type="button" class="dak-row-menu-item is-danger" role="menuitem" data-service-delete data-service-id="<?php echo esc_attr( $service['id'] ); ?>"><?php esc_html_e( 'Delete service', 'doctor-ak-portal' ); ?></button>
+											<button type="button" class="dak-row-menu-item is-danger" role="menuitem" data-service-delete data-service-id="<?php echo esc_attr( $service['id'] ); ?>"<?php echo \DoctorAKPortal\Includes\Dashboard_Format::confirm_delete_attrs( __( 'service', 'doctor-ak-portal' ), $service['name'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside confirm_delete_attrs(). ?>><?php esc_html_e( 'Delete service', 'doctor-ak-portal' ); ?></button>
 										</div>
 									</details>
 								</div>

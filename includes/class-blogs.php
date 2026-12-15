@@ -286,9 +286,13 @@ class Blogs {
 			function ( $row ) {
 				$blog = self::decode_row( $row );
 
+				// A post whose author account is gone (or imported without
+				// one) is credited to the site, never a blank "By".
+				$author_name = isset( $row['author_display_name'] ) ? trim( (string) $row['author_display_name'] ) : '';
+
 				$blog['author'] = array(
 					'id'   => $blog['author_id'],
-					'name' => isset( $row['author_display_name'] ) ? $row['author_display_name'] : '',
+					'name' => '' !== $author_name ? $author_name : wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
 				);
 
 				return $blog;

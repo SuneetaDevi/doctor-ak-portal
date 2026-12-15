@@ -116,7 +116,9 @@
 		filtered.forEach( function ( clinicLocation ) {
 			var option = document.createElement( 'option' );
 			option.value = String( clinicLocation.id );
-			option.textContent = clinicLocation.name + ' — ' + clinicLocation.area_label + ', ' + clinicLocation.city_label;
+			// Join only the parts that exist — no "Name — , Karachi".
+			var dakPlace = [ clinicLocation.area_label, clinicLocation.city_label ].filter( Boolean ).join( ', ' );
+			option.textContent = [ clinicLocation.name, dakPlace ].filter( Boolean ).join( ' — ' );
 
 			if ( String( clinicLocation.id ) === String( preselectId ) ) {
 				option.selected = true;
@@ -352,6 +354,7 @@
 					trigger.disabled = false;
 
 					if ( result.success ) {
+						if ( window.dakToast ) { window.dakToast.flash( ( result.data && result.data.message ) || 'Saved' ); }
 						window.location.reload();
 						return;
 					}
@@ -387,7 +390,7 @@
 				return;
 			}
 
-			if ( ! window.confirm( 'Delete this clinic? This cannot be undone.' ) ) {
+			if ( ! window.dakConfirmGate( trigger, 'Delete this clinic? This cannot be undone.' ) ) {
 				return;
 			}
 
@@ -400,6 +403,7 @@
 				.then( function ( response ) { return response.json(); } )
 				.then( function ( result ) {
 					if ( result.success ) {
+						if ( window.dakToast ) { window.dakToast.flash( ( result.data && result.data.message ) || 'Saved' ); }
 						window.location.reload();
 						return;
 					}

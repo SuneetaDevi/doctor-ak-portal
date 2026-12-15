@@ -258,6 +258,8 @@ class Doctor_Profile_View {
 					'phone'                  => $phone,
 					// Same "next open slot" the Find a doctor list shows.
 					'next_available'         => Doctors_Directory::next_available_label( $doctor->ID ),
+					// Per visit type / clinic, so the line follows the picker.
+					'next_available_choices' => Doctors_Directory::next_available_choices( $doctor->ID ),
 				),
 				'reviews'                => Doctor_Reviews::get_for_doctor( $doctor->ID ),
 				'review_summary'         => Doctor_Reviews::summary( $doctor->ID ),

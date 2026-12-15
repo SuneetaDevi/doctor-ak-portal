@@ -86,7 +86,9 @@ foreach ( $appointments as $dak_stat_row ) {
 		$dak_buckets['earlier']['rows'][] = $dak_stat_row;
 	}
 
-	if ( ! $dak_stat_row['is_paid'] && (float) $dak_stat_row['charge'] > 0 ) {
+	// Cancelled (or payment-void) appointments owe nothing.
+	if ( ! $dak_stat_row['is_paid'] && (float) $dak_stat_row['charge'] > 0
+		&& \DoctorAKPortal\Includes\Appointments::counts_toward_totals( $dak_stat_row ) ) {
 		++$dak_stat_awaiting_count;
 		$dak_stat_awaiting_total += (float) $dak_stat_row['charge'];
 	}
@@ -466,6 +468,7 @@ $dak_more_label = $dak_more_active > 0 ? sprintf( __( 'More filters (%d)', 'doct
 		$dak_payment_labels = array(
 			\DoctorAKPortal\Includes\Appointments::PAYMENT_STATUS_PAID    => array( __( 'Paid', 'doctor-ak-portal' ), 'dak-status-pill-is-active' ),
 			\DoctorAKPortal\Includes\Appointments::PAYMENT_STATUS_PENDING => array( __( 'Pending', 'doctor-ak-portal' ), 'dak-status-pill-is-pending' ),
+			\DoctorAKPortal\Includes\Appointments::PAYMENT_STATUS_VOID    => array( __( 'Not required', 'doctor-ak-portal' ), 'dak-status-pill-is-neutral' ),
 		);
 
 		// Encounter links/check-ins from here come back to this list, with
@@ -550,6 +553,7 @@ $dak_more_label = $dak_more_active > 0 ? sprintf( __( 'More filters (%d)', 'doct
 				<label for="dak-admin-appointments-filter-sort"><?php esc_html_e( 'Sort', 'doctor-ak-portal' ); ?></label>
 				<?php // Belongs to the filter form above via form="…", so it auto-applies like every other filter. ?>
 				<select id="dak-admin-appointments-filter-sort" name="sort" form="dak-appt-filter-form">
+					<option value="" <?php selected( $filters['sort'], '' ); ?>><?php echo esc_html( 'upcoming' === $filters['range'] ? __( 'Default (soonest first)', 'doctor-ak-portal' ) : __( 'Default (newest first)', 'doctor-ak-portal' ) ); ?></option>
 					<option value="desc" <?php selected( $filters['sort'], 'desc' ); ?>><?php esc_html_e( 'Newest date first', 'doctor-ak-portal' ); ?></option>
 					<option value="asc" <?php selected( $filters['sort'], 'asc' ); ?>><?php esc_html_e( 'Oldest date first', 'doctor-ak-portal' ); ?></option>
 				</select>
@@ -606,7 +610,7 @@ $dak_more_label = $dak_more_active > 0 ? sprintf( __( 'More filters (%d)', 'doct
 							$dak_payment     = isset( $dak_payment_labels[ $row['payment_status'] ] ) ? $dak_payment_labels[ $row['payment_status'] ] : array( __( 'Not recorded', 'doctor-ak-portal' ), 'dak-status-pill-is-neutral' );
 							$dak_status_cls  = isset( $dak_status_classes[ $row['status'] ] ) ? $dak_status_classes[ $row['status'] ] : 'dak-status-pill-is-neutral';
 							$dak_is_video    = 'video' === $row['type'];
-							$dak_can_collect = ! $row['is_paid'] && (float) $row['charge'] > 0;
+							$dak_can_collect = ! $row['is_paid'] && (float) $row['charge'] > 0 && \DoctorAKPortal\Includes\Appointments::counts_toward_totals( $row );
 							$dak_refund      = '';
 
 							// Doctor & visit: service on line 2 unless it just
@@ -703,6 +707,9 @@ $dak_more_label = $dak_more_active > 0 ? sprintf( __( 'More filters (%d)', 'doct
 										<span class="dak-status-pill <?php echo esc_attr( $dak_status_cls ); ?>"><?php echo esc_html( $row['status_label'] ); ?></span>
 										<?php if ( $row['is_overdue'] ) : ?>
 											<span class="dak-cell-note"><?php esc_html_e( 'Time passed', 'doctor-ak-portal' ); ?></span>
+										<?php endif; ?>
+										<?php if ( 'cancelled' === $row['status'] && '' !== (string) ( $row['cancel_reason'] ?? '' ) ) : ?>
+											<span class="dak-cell-note" title="<?php echo esc_attr( $row['cancel_reason'] ); ?>"><?php echo esc_html( sprintf( /* translators: %s: cancellation reason. */ __( 'Reason: %s', 'doctor-ak-portal' ), wp_trim_words( $row['cancel_reason'], 8 ) ) ); ?></span>
 										<?php endif; ?>
 									</span>
 								</td>
@@ -811,12 +818,23 @@ $dak_more_label = $dak_more_active > 0 ? sprintf( __( 'More filters (%d)', 'doct
 												<?php endif; ?>
 												<a class="dak-row-menu-item" role="menuitem" href="<?php echo esc_url( \DoctorAKPortal\Frontend\Appointment_Handler::print_url( $row['id'] ) ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Print slip', 'doctor-ak-portal' ); ?></a>
 												<hr class="dak-row-menu-sep">
+												<?php if ( \DoctorAKPortal\Includes\Appointments::can_staff_cancel( $row ) ) : ?>
+													<button
+														type="button"
+														class="dak-row-menu-item is-danger"
+														role="menuitem"
+														data-admin-appointment-cancel
+														data-appointment-id="<?php echo esc_attr( $row['id'] ); ?>"
+														data-cancel-message="<?php echo esc_attr( sprintf( /* translators: 1: appointment id, 2: patient, 3: doctor, 4: date and time. */ __( 'Cancel %1$s for %2$s with Dr. %3$s on %4$s?', 'doctor-ak-portal' ), $dak_appt_id, $row['patient_name'], $row['doctor_name'], $dak_date_label . ' ' . $dak_time_label ) . ' ' . ( $row['is_paid'] ? __( 'It is already paid — the payment stays recorded until you process a refund.', 'doctor-ak-portal' ) : __( 'Its unpaid balance will be cleared.', 'doctor-ak-portal' ) ) ); ?>"
+													><?php esc_html_e( 'Cancel appointment', 'doctor-ak-portal' ); ?></button>
+												<?php endif; ?>
 												<button
 													type="button"
 													class="dak-row-menu-item is-danger"
 													role="menuitem"
 													data-admin-appointment-delete
 													data-appointment-id="<?php echo esc_attr( $row['id'] ); ?>"
+													<?php echo \DoctorAKPortal\Includes\Dashboard_Format::confirm_delete_attrs( __( 'appointment', 'doctor-ak-portal' ), sprintf( /* translators: 1: patient, 2: doctor, 3: date. */ __( 'for %1$s with Dr. %2$s on %3$s', 'doctor-ak-portal' ), $row['patient_name'], $row['doctor_name'], $dak_date_label . ' ' . $dak_time_label ), $dak_appt_id, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside confirm_delete_attrs(). ?>
 												><?php esc_html_e( 'Delete appointment', 'doctor-ak-portal' ); ?></button>
 											</div>
 										</details>

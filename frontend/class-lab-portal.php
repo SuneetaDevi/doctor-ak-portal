@@ -118,6 +118,8 @@ class Lab_Portal {
 			return;
 		}
 
+		Assets::enqueue_ui_feedback();
+
 		wp_enqueue_style( 'doctor-ak-portal-auth', DOCTOR_AK_PORTAL_URL . 'assets/css/doctor-ak-auth.css', array(), Assets::version( 'assets/css/doctor-ak-auth.css' ) );
 		wp_enqueue_style( 'doctor-ak-portal-dashboard', DOCTOR_AK_PORTAL_URL . 'assets/css/doctor-ak-dashboard.css', array( 'doctor-ak-portal-auth' ), Assets::version( 'assets/css/doctor-ak-dashboard.css' ) );
 		wp_enqueue_script( 'doctor-ak-portal-dashboard', DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-dashboard.js', array(), Assets::version( 'assets/js/doctor-ak-dashboard.js' ), true );

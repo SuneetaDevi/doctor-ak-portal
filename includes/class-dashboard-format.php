@@ -168,4 +168,39 @@ class Dashboard_Format {
 			. esc_html__( 'Get directions', 'doctor-ak-portal' )
 			. '</a>';
 	}
+
+	/**
+	 * Attributes for a delete button that make the shared confirmation modal
+	 * (assets/js/doctor-ak-ui-feedback.js, dakConfirmGate()) name the record:
+	 * "Delete patient TEST Patient (P-4417)? This can't be undone."
+	 *
+	 * @param string $noun Record type in lower case ("patient", "clinic").
+	 * @param string $name Record's name/title.
+	 * @param string $code Optional reference shown in brackets ("P-4417").
+	 * @param bool   $soft True when the record is archived/trashed (restorable) rather than deleted.
+	 * @return string Escaped attribute string, with a leading space.
+	 */
+	public static function confirm_delete_attrs( $noun, $name, $code = '', $soft = false ) {
+		$name  = trim( wp_strip_all_tags( (string) $name ) );
+		$label = '' !== $name ? $name : __( 'this record', 'doctor-ak-portal' );
+
+		if ( '' !== (string) $code ) {
+			$label .= ' (' . $code . ')';
+		}
+
+		if ( $soft ) {
+			/* translators: 1: record type, 2: record name. */
+			$message = sprintf( __( 'Delete %1$s %2$s? It will be moved to the archive and can be restored later.', 'doctor-ak-portal' ), $noun, $label );
+		} else {
+			/* translators: 1: record type, 2: record name. */
+			$message = sprintf( __( 'Delete %1$s %2$s? This can\'t be undone.', 'doctor-ak-portal' ), $noun, $label );
+		}
+
+		/* translators: %s: record type. */
+		$title = sprintf( __( 'Delete %s?', 'doctor-ak-portal' ), $noun );
+		/* translators: %s: record type. */
+		$button = sprintf( __( 'Delete %s', 'doctor-ak-portal' ), $noun );
+
+		return ' data-dak-confirm="' . esc_attr( $message ) . '" data-dak-confirm-title="' . esc_attr( $title ) . '" data-dak-confirm-label="' . esc_attr( $button ) . '"';
+	}
 }

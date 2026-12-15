@@ -313,7 +313,7 @@ $dak_editing_video_clinic_for_js = $editing_video_clinic ? array(
 				<label for="dak-admin-user-clinic-locations"><?php esc_html_e( 'Clinics', 'doctor-ak-portal' ); ?></label>
 				<select id="dak-admin-user-clinic-locations" name="clinic_location_ids[]" multiple>
 					<?php foreach ( $clinic_locations as $clinic_location ) : ?>
-						<option value="<?php echo esc_attr( $clinic_location['id'] ); ?>" <?php selected( in_array( $clinic_location['id'], $dak_editing_clinic_location_ids, true ) ); ?>><?php echo esc_html( sprintf( '%1$s — %2$s, %3$s', $clinic_location['name'], $clinic_location['area_label'], $clinic_location['city_label'] ) ); ?></option>
+						<option value="<?php echo esc_attr( $clinic_location['id'] ); ?>" <?php selected( in_array( $clinic_location['id'], $dak_editing_clinic_location_ids, true ) ); ?>><?php echo esc_html( \DoctorAKPortal\Includes\Clinic_Locations::option_label( $clinic_location ) ); ?></option>
 					<?php endforeach; ?>
 				</select>
 				<span class="dak-field-error" data-field="clinic_location_ids"></span>
@@ -480,7 +480,7 @@ $dak_editing_video_clinic_for_js = $editing_video_clinic ? array(
 						<option value=""><?php esc_html_e( 'Select a clinic…', 'doctor-ak-portal' ); ?></option>
 						<?php foreach ( $clinic_locations as $clinic_location ) : ?>
 							<option value="<?php echo esc_attr( $clinic_location['id'] ); ?>" <?php selected( $dak_is_editing ? (int) $editing_user['clinic_location_id'] : 0, $clinic_location['id'] ); ?>>
-								<?php echo esc_html( sprintf( '%1$s — %2$s, %3$s', $clinic_location['name'], $clinic_location['area_label'], $clinic_location['city_label'] ) ); ?>
+								<?php echo esc_html( \DoctorAKPortal\Includes\Clinic_Locations::option_label( $clinic_location ) ); ?>
 							</option>
 						<?php endforeach; ?>
 					</select>
@@ -505,7 +505,7 @@ $dak_editing_video_clinic_for_js = $editing_video_clinic ? array(
 					<select id="dak-admin-user-clinic-locations" name="clinic_location_ids[]" multiple>
 						<?php foreach ( $clinic_locations as $clinic_location ) : ?>
 							<option value="<?php echo esc_attr( $clinic_location['id'] ); ?>" <?php selected( $dak_is_editing && in_array( $clinic_location['id'], $editing_user['receptionist_clinic_location_ids'], true ), true ); ?>>
-								<?php echo esc_html( sprintf( '%1$s — %2$s, %3$s', $clinic_location['name'], $clinic_location['area_label'], $clinic_location['city_label'] ) ); ?>
+								<?php echo esc_html( \DoctorAKPortal\Includes\Clinic_Locations::option_label( $clinic_location ) ); ?>
 							</option>
 						<?php endforeach; ?>
 					</select>

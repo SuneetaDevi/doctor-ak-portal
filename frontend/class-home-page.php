@@ -376,7 +376,9 @@ class Home_Page {
 				// Lab tests: the hero slide and the advert band (only once
 				// partner labs have priced tests).
 				'lab_promo'        => Lab_Tests_Page::promo(),
-				'lab_tests_url'    => Lab_Tests_Page::public_url(),
+				// No active lab with priced tests → no lab CTAs on the homepage
+				// (promo() is built from active labs only).
+				'lab_tests_url'    => Lab_Tests_Page::promo() ? Lab_Tests_Page::public_url() : '',
 				// The bundled clips are now part of the managed list (Home_Videos::maybe_seed()).
 				'marketing_videos' => array(),
 				'directory_url'    => $directory_url,

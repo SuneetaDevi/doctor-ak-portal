@@ -62,6 +62,15 @@ class Roles {
 	const LAB_ROLE = 'lab_staff';
 
 	/**
+	 * A deleted patient (soft delete): no capabilities, can't log in, and —
+	 * because every patient list/count queries the patient role — drops out
+	 * of all of them. Restoring puts the patient role back.
+	 *
+	 * @var string
+	 */
+	const ARCHIVED_PATIENT_ROLE = 'dak_archived_patient';
+
+	/**
 	 * Option name tracking which version of the role definitions below is
 	 * currently applied.
 	 *
@@ -76,7 +85,7 @@ class Roles {
 	 *
 	 * @var string
 	 */
-	const ROLES_VERSION = '1.3.0'; // 1.3.0: Lab staff.
+	const ROLES_VERSION = '1.4.0'; // 1.3.0: Lab staff. 1.4.0: Archived patient.
 
 	/**
 	 * Registers the plugin roles, or refreshes their capabilities if the
@@ -89,6 +98,7 @@ class Roles {
 		self::add_or_update_role( self::PATIENT_ROLE, __( 'Patient', 'doctor-ak-portal' ), self::patient_capabilities() );
 		self::add_or_update_role( self::RECEPTIONIST_ROLE, __( 'Receptionist', 'doctor-ak-portal' ), self::receptionist_capabilities() );
 		self::add_or_update_role( self::LAB_ROLE, __( 'Lab staff', 'doctor-ak-portal' ), self::lab_capabilities() );
+		self::add_or_update_role( self::ARCHIVED_PATIENT_ROLE, __( 'Archived patient', 'doctor-ak-portal' ), array() );
 	}
 
 	/**
@@ -124,6 +134,7 @@ class Roles {
 		remove_role( self::PATIENT_ROLE );
 		remove_role( self::RECEPTIONIST_ROLE );
 		remove_role( self::LAB_ROLE );
+		remove_role( self::ARCHIVED_PATIENT_ROLE );
 	}
 
 	/**

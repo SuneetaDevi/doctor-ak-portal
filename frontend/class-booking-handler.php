@@ -425,7 +425,7 @@ class Booking_Handler {
 			update_user_meta( $patient_id, 'doctor_ak_phone_number', $phone );
 		}
 
-		wp_new_user_notification( $patient_id, null, 'user' );
+		\DoctorAKPortal\Includes\Mail_Queue::new_user_notification( $patient_id );
 
 		return $patient_id;
 	}

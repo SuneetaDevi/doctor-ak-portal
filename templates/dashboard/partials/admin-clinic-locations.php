@@ -210,7 +210,7 @@ $dak_clinic_initials = function ( $name ) {
 									<details class="dak-row-menu">
 										<summary class="dak-row-menu-toggle" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: clinic name. */ __( 'More actions for %s', 'doctor-ak-portal' ), $clinic_location['name'] ) ); ?>"><?php esc_html_e( 'More', 'doctor-ak-portal' ); ?></summary>
 										<div class="dak-row-menu-panel" role="menu">
-											<button type="button" class="dak-row-menu-item is-danger" role="menuitem" data-admin-clinic-location-delete data-id="<?php echo esc_attr( $clinic_location['id'] ); ?>"><?php esc_html_e( 'Delete clinic', 'doctor-ak-portal' ); ?></button>
+											<button type="button" class="dak-row-menu-item is-danger" role="menuitem" data-admin-clinic-location-delete data-id="<?php echo esc_attr( $clinic_location['id'] ); ?>"<?php echo \DoctorAKPortal\Includes\Dashboard_Format::confirm_delete_attrs( __( 'clinic', 'doctor-ak-portal' ), $clinic_location['name'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside confirm_delete_attrs(). ?>><?php esc_html_e( 'Delete clinic', 'doctor-ak-portal' ); ?></button>
 										</div>
 									</details>
 								</div>

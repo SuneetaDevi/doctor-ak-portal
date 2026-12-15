@@ -168,9 +168,9 @@ $dak_is_editing = null !== $editing_service;
 				<?php foreach ( $clinic_locations as $clinic_location ) : ?>
 					<option
 						value="<?php echo esc_attr( $clinic_location['id'] ); ?>"
-						data-clinic-name="<?php echo esc_attr( sprintf( '%1$s — %2$s, %3$s', $clinic_location['name'], $clinic_location['area_label'], $clinic_location['city_label'] ) ); ?>"
+						data-clinic-name="<?php echo esc_attr( \DoctorAKPortal\Includes\Clinic_Locations::option_label( $clinic_location ) ); ?>"
 						<?php selected( array_key_exists( $clinic_location['id'], $dak_clinic_charges ), true ); ?>
-					><?php echo esc_html( sprintf( '%1$s — %2$s, %3$s', $clinic_location['name'], $clinic_location['area_label'], $clinic_location['city_label'] ) ); ?></option>
+					><?php echo esc_html( \DoctorAKPortal\Includes\Clinic_Locations::option_label( $clinic_location ) ); ?></option>
 				<?php endforeach; ?>
 			</select>
 			<p class="dak-field-hint"><?php esc_html_e( 'Clinics where this service is offered — pick as many as apply.', 'doctor-ak-portal' ); ?></p>

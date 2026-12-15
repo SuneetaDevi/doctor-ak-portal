@@ -236,6 +236,13 @@ $dak_visit_types   = implode( ',', array_filter( array( $offers_clinic ? 'clinic
 			<?php endif; ?>
 
 			<div class="dak-dir-actions">
+				<?php if ( ! $dak_primary_url && ! empty( $call_to_book_phone ) ) : ?>
+					<?php // No session hours set — can't be booked online, so offer the phone instead. ?>
+					<a class="dak-dir-btn dak-dir-btn-primary" href="<?php echo esc_attr( 'tel:' . preg_replace( '/[^0-9+]/', '', $call_to_book_phone ) ); ?>">
+						<?php echo esc_html( sprintf( /* translators: %s: clinic phone number. */ __( 'Call to book: %s', 'doctor-ak-portal' ), $call_to_book_phone ) ); ?>
+						<span class="dak-dir-sr"><?php echo esc_html( sprintf( /* translators: %s: doctor's name. */ __( 'with %s', 'doctor-ak-portal' ), $display_name ) ); ?></span>
+					</a>
+				<?php endif; ?>
 				<?php if ( $dak_primary_url ) : ?>
 					<a class="dak-dir-btn dak-dir-btn-primary" href="<?php echo esc_url( $dak_primary_url ); ?>">
 						<?php echo esc_html( $dak_primary_label ); ?>

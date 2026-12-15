@@ -561,8 +561,13 @@ class Doctors_Directory {
 			$card['next_available']     = $next ? self::slot_label( $next, $today ) : '';
 			$card['availability']       = $next ? ( $today === $next['date'] ? 'today' : 'week' ) : '';
 			$card['next_at']            = $next ? $next['date'] . ' ' . $next['time'] : '';
-			$card['clinic_booking_url'] = $booking_url && $offers_clinic ? add_query_arg( array( 'doctor_id' => $doctor_id, 'type' => 'clinic' ), $booking_url ) : '';
-			$card['video_booking_url']  = $booking_url && $offers_video ? add_query_arg( array( 'doctor_id' => $doctor_id, 'type' => 'video' ), $booking_url ) : '';
+			// Online booking needs weekly session hours to pick a time from; a
+			// doctor without any shows "Call to book" instead.
+			$clinic_bookable           = $offers_clinic && Clinics::clinics_have_sessions( $physical, 'clinic' );
+			$video_bookable            = $offers_video && Clinics::clinics_have_sessions( $clinics, 'video' );
+			$card['clinic_booking_url'] = $booking_url && $clinic_bookable ? add_query_arg( array( 'doctor_id' => $doctor_id, 'type' => 'clinic' ), $booking_url ) : '';
+			$card['video_booking_url']  = $booking_url && $video_bookable ? add_query_arg( array( 'doctor_id' => $doctor_id, 'type' => 'video' ), $booking_url ) : '';
+			$card['call_to_book_phone'] = ( $offers_clinic || $offers_video ) && ! $clinic_bookable && ! $video_bookable ? Clinic_Locations::website_contact()['phone'] : '';
 
 			if ( $per_clinic ) {
 				$card['clinic_details'] = array();
@@ -678,6 +683,94 @@ class Doctors_Directory {
 		}
 
 		return $next ? self::slot_label( $next, $today ) : '';
+	}
+
+	/**
+	 * The doctor's next open slot for each choice on the profile's booking
+	 * picker, so the "Next available" line follows the visit type and clinic
+	 * the patient picks (a clinic that only sits 6–9 PM shows its own next
+	 * evening slot, not another clinic's morning one).
+	 *
+	 * @param int $doctor_id Doctor's user ID.
+	 * @return array { any: string, clinic_any: string, video: string, clinic: array<clinic row id, string> } — '' where nothing is open in the next 7 days.
+	 */
+	public static function next_available_choices( $doctor_id ) {
+		$doctor_id = (int) $doctor_id;
+		$clinics   = Clinics::get_for_doctor( $doctor_id );
+		$out       = array(
+			'any'        => '',
+			'clinic_any' => '',
+			'video'      => '',
+			'clinic'     => array(),
+			// Which choices can be booked online at all (have session hours);
+			// the rest show "Call to book" with this phone.
+			'bookable'   => array(
+				'any'    => Clinics::clinics_have_sessions( $clinics ),
+				'video'  => Clinics::clinics_have_sessions( $clinics, 'video' ),
+				'clinic' => array(),
+			),
+			'phone'      => Clinic_Locations::website_contact()['phone'],
+		);
+
+		foreach ( $clinics as $clinic ) {
+			if ( Clinics::TYPE_PHYSICAL === $clinic['type'] ) {
+				$out['bookable']['clinic'][ (int) $clinic['id'] ] = Clinics::clinic_has_sessions( $clinic );
+			}
+		}
+
+		if ( empty( $clinics ) ) {
+			return $out;
+		}
+
+		$today  = current_time( 'Y-m-d' );
+		$booked = Appointments::occupied_slots( array( $doctor_id ), $today, gmdate( 'Y-m-d', strtotime( $today . ' +6 days' ) ) );
+		$booked = isset( $booked[ $doctor_id ] ) ? $booked[ $doctor_id ] : array();
+		$best   = array();
+
+		foreach ( $clinics as $clinic ) {
+			if ( Clinics::TYPE_PHYSICAL !== $clinic['type'] ) {
+				continue;
+			}
+
+			$slot = self::next_open_slot( array( $clinic ), 'clinic', $booked, $today );
+
+			$out['clinic'][ (int) $clinic['id'] ] = $slot ? self::slot_label( $slot, $today ) : '';
+
+			if ( $slot ) {
+				$best[] = $slot;
+			}
+		}
+
+		if ( ! empty( $best ) ) {
+			usort(
+				$best,
+				function ( $a, $b ) {
+					return strcmp( $a['date'] . $a['time'], $b['date'] . $b['time'] );
+				}
+			);
+			$out['clinic_any'] = self::slot_label( $best[0], $today );
+		}
+
+		if ( Clinics::doctor_has_active_video_clinic( $doctor_id ) ) {
+			$video = self::next_open_slot( $clinics, 'video', $booked, $today );
+
+			if ( $video ) {
+				$out['video'] = self::slot_label( $video, $today );
+				$best[]       = $video;
+			}
+		}
+
+		if ( ! empty( $best ) ) {
+			usort(
+				$best,
+				function ( $a, $b ) {
+					return strcmp( $a['date'] . $a['time'], $b['date'] . $b['time'] );
+				}
+			);
+			$out['any'] = self::slot_label( $best[0], $today );
+		}
+
+		return $out;
 	}
 
 	/**

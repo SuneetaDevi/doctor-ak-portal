@@ -77,6 +77,8 @@ class Doctor_Dashboard {
 			return;
 		}
 
+		Assets::enqueue_ui_feedback();
+
 		wp_enqueue_style(
 			'doctor-ak-portal-auth',
 			DOCTOR_AK_PORTAL_URL . 'assets/css/doctor-ak-auth.css',

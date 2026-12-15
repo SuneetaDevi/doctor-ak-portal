@@ -91,7 +91,7 @@ $dak_request_statuses = \DoctorAKPortal\Includes\Service_Requests::statuses();
 									<details class="dak-row-menu">
 										<summary class="dak-row-menu-toggle" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: patient name. */ __( 'More actions for %s', 'doctor-ak-portal' ), $dak_request['patient_name'] ) ); ?>"><?php esc_html_e( 'More', 'doctor-ak-portal' ); ?></summary>
 										<div class="dak-row-menu-panel" role="menu">
-											<button type="button" class="dak-row-menu-item is-danger" role="menuitem" data-service-request-delete data-id="<?php echo esc_attr( $dak_request['id'] ); ?>"><?php esc_html_e( 'Delete request', 'doctor-ak-portal' ); ?></button>
+											<button type="button" class="dak-row-menu-item is-danger" role="menuitem" data-service-request-delete data-id="<?php echo esc_attr( $dak_request['id'] ); ?>"<?php echo \DoctorAKPortal\Includes\Dashboard_Format::confirm_delete_attrs( __( 'request', 'doctor-ak-portal' ), sprintf( /* translators: 1: service, 2: patient. */ __( '“%1$s” from %2$s', 'doctor-ak-portal' ), $dak_request['service_name'], $dak_request['patient_name'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside confirm_delete_attrs(). ?>><?php esc_html_e( 'Delete request', 'doctor-ak-portal' ); ?></button>
 										</div>
 									</details>
 								</div>

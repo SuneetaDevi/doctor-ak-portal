@@ -333,7 +333,8 @@ if ( ! empty( $dak_offer_items ) ) {
 $lab_promo     = isset( $lab_promo ) ? $lab_promo : null;
 $lab_tests_url = isset( $lab_tests_url ) ? (string) $lab_tests_url : '';
 
-// Always shown, like Services; prices and lab counts once labs are set up.
+// Shown once an active partner lab has priced tests (Home_Page passes no
+// URL otherwise), with prices and lab counts.
 if ( '' !== $lab_tests_url ) {
 	$dak_lab_benefits = array();
 

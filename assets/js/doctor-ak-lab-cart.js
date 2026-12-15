@@ -588,6 +588,13 @@
 		syncHeader();
 		syncButtons();
 
+		// The cookie can still list tests/labs that are no longer offered —
+		// check once with the server (renderMiniCart() tidies the cart), so
+		// the header never shows a count for a cart that is really empty.
+		if ( count() && document.querySelector( '[data-dak-lab-cart]' ) ) {
+			loadMiniCart();
+		}
+
 		var trigger = document.querySelector( '[data-dak-lab-cart-trigger]' );
 
 		if ( trigger ) {

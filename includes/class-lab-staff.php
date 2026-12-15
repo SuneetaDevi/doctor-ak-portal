@@ -173,7 +173,7 @@ class Lab_Staff {
 		}
 
 		// "Set your password" email — the admin never sees or sends a password.
-		wp_new_user_notification( $user_id, null, 'user' );
+		Mail_Queue::new_user_notification( $user_id );
 
 		return (int) $user_id;
 	}

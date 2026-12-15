@@ -86,6 +86,7 @@
 		wireCopy( viewModal );
 		wireSave( modal );
 		wireDelete();
+		wireCancel();
 		wireViewportHeight( modal );
 		showFlash();
 		openRescheduleFromUrl();
@@ -150,6 +151,7 @@
 					saveButton.disabled = false;
 
 					if ( result.success ) {
+						if ( window.dakToast ) { window.dakToast.flash( ( result.data && result.data.message ) || 'Saved' ); }
 						window.location.reload();
 						return;
 					}
@@ -191,6 +193,18 @@
 		}
 	}
 
+	/** Today in the clinic's timezone (Asia/Karachi) — never the browser's UTC date. */
+	function siteToday() {
+		return ( window.dakAdminAppointments && window.dakAdminAppointments.today ) || new Date().toISOString().slice( 0, 10 );
+	}
+
+	/** Whether the "Record a past visit" switch is on. */
+	function recordingPastVisit() {
+		var toggle = document.getElementById( 'dak-admin-appointment-record-past' );
+
+		return !! ( toggle && toggle.checked && 'reschedule' !== mode );
+	}
+
 	function resetModalFields() {
 		document.getElementById( 'dak-admin-appointment-id' ).value = '0';
 		document.getElementById( 'dak-admin-appointment-doctor' ).value = '';
@@ -206,7 +220,12 @@
 		// Only enforced for a brand-new appointment — openEditModal() clears
 		// this again so editing an appointment that's already in the past
 		// (e.g. logging/adjusting a completed visit) isn't blocked.
-		dateField.min = new Date().toISOString().slice( 0, 10 );
+		dateField.min = siteToday();
+		var recordPast = document.getElementById( 'dak-admin-appointment-record-past' );
+
+		if ( recordPast ) {
+			recordPast.checked = false;
+		}
 		currentEditTime = '';
 		document.getElementById( 'dak-admin-appointment-time' ).value = '';
 		resetSlots();
@@ -648,7 +667,7 @@
 			// grid appears immediately instead of waiting on a separate date
 			// pick. The admin can still change the date afterwards.
 			if ( doctorSelect.value && ! dateField.value ) {
-				var todayStr = new Date().toISOString().slice( 0, 10 );
+				var todayStr = siteToday();
 				dateField.value = dateField.min && dateField.min > todayStr ? dateField.min : todayStr;
 			}
 
@@ -659,6 +678,30 @@
 		doctorSelect.addEventListener( 'change', refresh );
 		typeSelect.addEventListener( 'change', refresh );
 		dateField.addEventListener( 'change', refresh );
+
+		// "Record a past visit": earlier dates/times become selectable only
+		// while it's on; turning it off clears a past choice.
+		var recordPast = document.getElementById( 'dak-admin-appointment-record-past' );
+
+		if ( recordPast ) {
+			recordPast.addEventListener( 'change', function () {
+				var editing = '0' !== document.getElementById( 'dak-admin-appointment-id' ).value;
+
+				dateField.min = recordPast.checked || editing ? '' : siteToday();
+
+				if ( ! recordPast.checked && ! editing && dateField.value && dateField.value < siteToday() ) {
+					dateField.value = siteToday();
+				}
+
+				if ( ! recordPast.checked && document.getElementById( 'dak-admin-appointment-time' ).value !== currentEditTime ) {
+					document.getElementById( 'dak-admin-appointment-time' ).value = '';
+				}
+
+				if ( doctorSelect.value && dateField.value ) {
+					fetchSlots( doctorSelect.value, typeSelect.value, dateField.value, selectedClinicId() );
+				}
+			} );
+		}
 
 		var clinicSelect = document.getElementById( 'dak-admin-appointment-clinic' );
 
@@ -857,6 +900,13 @@
 		// The appointment being edited already occupies its own slot — the
 		// server reports it 'booked' (by this same appointment), but that
 		// shouldn't stop the admin from keeping it selected.
+		// Past times are only offered with "Record a past visit" switched on.
+		if ( recordingPastVisit() ) {
+			slots = slots.map( function ( slot ) {
+				return 'past' === slot.status ? { time: slot.time, status: 'available', is_instant: false, surcharge: 0 } : slot;
+			} );
+		}
+
 		if ( currentEditTime && ! isReschedule ) {
 			slots = slots.map( function ( slot ) {
 				if ( slot.time === currentEditTime && 'available' !== slot.status ) {
@@ -1998,6 +2048,7 @@
 			formData.append( 'payment_status', document.getElementById( 'dak-admin-appointment-payment-status' ).value );
 			formData.append( 'payment_mode', document.getElementById( 'dak-admin-appointment-payment-mode' ).value );
 			formData.append( 'notes', document.getElementById( 'dak-admin-appointment-notes' ).value );
+			formData.append( 'record_past_visit', recordingPastVisit() ? '1' : '0' );
 
 			fetch( window.dakAdminAppointments.ajaxUrl, { method: 'POST', body: formData, credentials: 'same-origin' } )
 				.then( function ( response ) { return response.json(); } )
@@ -2005,6 +2056,7 @@
 					saveButton.disabled = false;
 
 					if ( result.success ) {
+						if ( window.dakToast ) { window.dakToast.flash( ( result.data && result.data.message ) || 'Saved' ); }
 						window.location.reload();
 						return;
 					}
@@ -2018,6 +2070,54 @@
 		} );
 	}
 
+	function wireCancel() {
+		document.addEventListener( 'click', function ( event ) {
+			var trigger = event.target.closest( '[data-admin-appointment-cancel]' );
+
+			if ( ! trigger || trigger.disabled || ! window.dakConfirm ) {
+				return;
+			}
+
+			window.dakConfirm.ask( {
+				title: 'Cancel appointment?',
+				message: trigger.getAttribute( 'data-cancel-message' ) || 'Cancel this appointment?',
+				confirmLabel: 'Cancel appointment',
+				cancelLabel: 'Keep appointment',
+				inputLabel: 'Reason (optional)',
+				inputPlaceholder: 'e.g. Patient called to cancel'
+			} ).then( function ( result ) {
+				if ( ! result ) {
+					return;
+				}
+
+				trigger.disabled = true;
+
+				var formData = new FormData();
+				formData.append( 'action', 'doctor_ak_admin_appointment_cancel' );
+				formData.append( 'nonce', window.dakAdminAppointments.nonce );
+				formData.append( 'appointment_id', trigger.getAttribute( 'data-appointment-id' ) );
+				formData.append( 'reason', result.value || '' );
+
+				fetch( window.dakAdminAppointments.ajaxUrl, { method: 'POST', body: formData, credentials: 'same-origin' } )
+					.then( function ( response ) { return response.json(); } )
+					.then( function ( response ) {
+						if ( response.success ) {
+							if ( window.dakToast ) { window.dakToast.flash( ( response.data && response.data.message ) || 'Appointment cancelled' ); }
+							window.location.reload();
+							return;
+						}
+
+						trigger.disabled = false;
+						window.alert( ( response.data && response.data.message ) || 'Something went wrong. Please try again.' );
+					} )
+					.catch( function () {
+						trigger.disabled = false;
+						window.alert( 'Something went wrong. Please try again.' );
+					} );
+			} );
+		} );
+	}
+
 	function wireDelete() {
 		document.addEventListener( 'click', function ( event ) {
 			var trigger = event.target.closest( '[data-admin-appointment-delete]' );
@@ -2026,7 +2126,7 @@
 				return;
 			}
 
-			if ( ! window.confirm( 'Delete this appointment? This cannot be undone.' ) ) {
+			if ( ! window.dakConfirmGate( trigger, 'Delete this appointment? This cannot be undone.' ) ) {
 				return;
 			}
 
@@ -2039,6 +2139,7 @@
 				.then( function ( response ) { return response.json(); } )
 				.then( function ( result ) {
 					if ( result.success ) {
+						if ( window.dakToast ) { window.dakToast.flash( ( result.data && result.data.message ) || 'Saved' ); }
 						window.location.reload();
 						return;
 					}
@@ -2074,6 +2175,7 @@
 				.then( function ( response ) { return response.json(); } )
 				.then( function ( result ) {
 					if ( result.success ) {
+						if ( window.dakToast ) { window.dakToast.flash( ( result.data && result.data.message ) || 'Saved' ); }
 						window.location.reload();
 						return;
 					}

@@ -44,6 +44,8 @@ if ( 'patients' !== $section && 'receptionist' !== $section ) {
 $dak_is_patients = 'patients' === $section;
 $dak_has_filters = '' !== $filters['status'] || ! empty( $filters['clinic_location_id'] ) || '' !== $filters['search'];
 $dak_read_only   = ! empty( $read_only );
+// Patients → Archived: soft-deleted patients (see Admin_User_Handler::archive_patient()).
+$dak_archived_view = 'patients' === $section && 'archived' === $filters['status'];
 $dak_live_attrs  = ' data-live-filter="doctor_ak_admin_users_filter" data-live-filter-target="#dak-admin-users-tab-content" data-live-filter-nonce="dakAdminUsers"';
 $dak_noun        = $dak_is_patients ? __( 'Patients', 'doctor-ak-portal' ) : __( 'Receptionists', 'doctor-ak-portal' );
 ?>
@@ -67,7 +69,7 @@ $dak_noun        = $dak_is_patients ? __( 'Patients', 'doctor-ak-portal' ) : __(
 					<option value=""><?php esc_html_e( 'All clinics', 'doctor-ak-portal' ); ?></option>
 					<?php foreach ( $clinic_locations as $clinic_location ) : ?>
 						<option value="<?php echo esc_attr( $clinic_location['id'] ); ?>" <?php selected( (int) $filters['clinic_location_id'], $clinic_location['id'] ); ?>>
-							<?php echo esc_html( sprintf( '%1$s — %2$s, %3$s', $clinic_location['name'], $clinic_location['area_label'], $clinic_location['city_label'] ) ); ?>
+							<?php echo esc_html( \DoctorAKPortal\Includes\Clinic_Locations::option_label( $clinic_location ) ); ?>
 						</option>
 					<?php endforeach; ?>
 				</select>
@@ -80,6 +82,9 @@ $dak_noun        = $dak_is_patients ? __( 'Patients', 'doctor-ak-portal' ) : __(
 				<option value=""><?php esc_html_e( 'All statuses', 'doctor-ak-portal' ); ?></option>
 				<option value="active" <?php selected( $filters['status'], 'active' ); ?>><?php esc_html_e( 'Active', 'doctor-ak-portal' ); ?></option>
 				<option value="disabled" <?php selected( $filters['status'], 'disabled' ); ?>><?php esc_html_e( 'Deactivated', 'doctor-ak-portal' ); ?></option>
+				<?php if ( 'patients' === $section ) : ?>
+					<option value="archived" <?php selected( $filters['status'], 'archived' ); ?>><?php esc_html_e( 'Archived (deleted)', 'doctor-ak-portal' ); ?></option>
+				<?php endif; ?>
 			</select>
 		</div>
 
@@ -94,7 +99,7 @@ $dak_noun        = $dak_is_patients ? __( 'Patients', 'doctor-ak-portal' ) : __(
 
 <section class="dak-results" aria-labelledby="dak-admin-users-results-title">
 	<div class="dak-results-tools">
-		<h2 class="dak-results-title" id="dak-admin-users-results-title"><?php echo esc_html( $dak_noun ); ?><span class="dak-results-count"><?php echo esc_html( number_format_i18n( count( $users ) ) ); ?></span></h2>
+		<h2 class="dak-results-title" id="dak-admin-users-results-title"><?php echo esc_html( $dak_noun ); ?><span class="dak-results-count"><?php echo esc_html( number_format_i18n( isset( $pagination['total'] ) ? $pagination['total'] : count( $users ) ) ); ?></span></h2>
 	</div>
 
 	<?php if ( empty( $users ) ) : ?>
@@ -230,7 +235,11 @@ $dak_noun        = $dak_is_patients ? __( 'Patients', 'doctor-ak-portal' ) : __(
 
 							<td class="dak-col-status" data-label="<?php esc_attr_e( 'Status', 'doctor-ak-portal' ); ?>">
 								<span class="dak-cell-stack">
-									<span class="dak-status-pill <?php echo $row['is_disabled'] ? 'dak-status-pill-is-neutral' : 'dak-status-pill-is-active'; ?>"><?php echo $row['is_disabled'] ? esc_html__( 'Deactivated', 'doctor-ak-portal' ) : esc_html__( 'Active', 'doctor-ak-portal' ); ?></span>
+									<?php if ( $dak_archived_view ) : ?>
+										<span class="dak-status-pill dak-status-pill-is-neutral"><?php esc_html_e( 'Archived', 'doctor-ak-portal' ); ?></span>
+									<?php else : ?>
+										<span class="dak-status-pill <?php echo $row['is_disabled'] ? 'dak-status-pill-is-neutral' : 'dak-status-pill-is-active'; ?>"><?php echo $row['is_disabled'] ? esc_html__( 'Deactivated', 'doctor-ak-portal' ) : esc_html__( 'Active', 'doctor-ak-portal' ); ?></span>
+									<?php endif; ?>
 									<?php if ( $dak_is_patients && $row['is_discharged'] ) : ?>
 										<span class="dak-cell-note"><?php esc_html_e( 'Discharged', 'doctor-ak-portal' ); ?></span>
 									<?php endif; ?>
@@ -254,7 +263,15 @@ $dak_noun        = $dak_is_patients ? __( 'Patients', 'doctor-ak-portal' ) : __(
 												<?php foreach ( $dak_menu as $dak_item ) : ?>
 													<a class="dak-row-menu-item" role="menuitem" href="<?php echo esc_url( $dak_item[1] ); ?>"><?php echo esc_html( $dak_item[0] ); ?></a>
 												<?php endforeach; ?>
-												<?php if ( ! $dak_read_only ) : ?>
+												<?php if ( ! $dak_read_only && $dak_archived_view ) : ?>
+													<?php if ( ! empty( $dak_menu ) ) : ?>
+														<hr class="dak-row-menu-sep">
+													<?php endif; ?>
+													<button type="button" class="dak-row-menu-item" role="menuitem" data-admin-restore-user data-user-id="<?php echo esc_attr( $row['id'] ); ?>"><?php esc_html_e( 'Restore patient', 'doctor-ak-portal' ); ?></button>
+													<?php if ( current_user_can( 'manage_options' ) ) : ?>
+														<button type="button" class="dak-row-menu-item is-danger" role="menuitem" data-admin-delete-user data-user-id="<?php echo esc_attr( $row['id'] ); ?>"<?php echo \DoctorAKPortal\Includes\Dashboard_Format::confirm_delete_attrs( __( 'patient', 'doctor-ak-portal' ), $row['name'], \DoctorAKPortal\Includes\Appointments::patient_number( $row['id'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside confirm_delete_attrs(). ?>><?php esc_html_e( 'Delete permanently', 'doctor-ak-portal' ); ?></button>
+													<?php endif; ?>
+												<?php elseif ( ! $dak_read_only ) : ?>
 													<?php if ( ! empty( $dak_menu ) ) : ?>
 														<hr class="dak-row-menu-sep">
 													<?php endif; ?>
@@ -262,7 +279,7 @@ $dak_noun        = $dak_is_patients ? __( 'Patients', 'doctor-ak-portal' ) : __(
 													<?php if ( $dak_is_patients ) : ?>
 														<button type="button" class="dak-row-menu-item" role="menuitem" data-admin-toggle-discharge data-user-id="<?php echo esc_attr( $row['id'] ); ?>" data-is-discharged="<?php echo $row['is_discharged'] ? '1' : '0'; ?>"><?php echo $row['is_discharged'] ? esc_html__( 'Readmit patient', 'doctor-ak-portal' ) : esc_html__( 'Discharge patient', 'doctor-ak-portal' ); ?></button>
 													<?php endif; ?>
-													<button type="button" class="dak-row-menu-item is-danger" role="menuitem" data-admin-delete-user data-user-id="<?php echo esc_attr( $row['id'] ); ?>"><?php echo $dak_is_patients ? esc_html__( 'Delete patient', 'doctor-ak-portal' ) : esc_html__( 'Delete receptionist', 'doctor-ak-portal' ); ?></button>
+													<button type="button" class="dak-row-menu-item is-danger" role="menuitem" data-admin-delete-user data-user-id="<?php echo esc_attr( $row['id'] ); ?>"<?php echo $dak_is_patients ? \DoctorAKPortal\Includes\Dashboard_Format::confirm_delete_attrs( __( 'patient', 'doctor-ak-portal' ), $row['name'], \DoctorAKPortal\Includes\Appointments::patient_number( $row['id'] ), true ) : \DoctorAKPortal\Includes\Dashboard_Format::confirm_delete_attrs( __( 'receptionist', 'doctor-ak-portal' ), $row['name'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside confirm_delete_attrs(). ?>><?php echo $dak_is_patients ? esc_html__( 'Delete patient', 'doctor-ak-portal' ) : esc_html__( 'Delete receptionist', 'doctor-ak-portal' ); ?></button>
 												<?php endif; ?>
 											</div>
 										</details>
@@ -274,5 +291,6 @@ $dak_noun        = $dak_is_patients ? __( 'Patients', 'doctor-ak-portal' ) : __(
 				</tbody>
 			</table>
 		</div>
+		<?php echo ( new \DoctorAKPortal\Includes\Template_Loader() )->get_template( 'dashboard/partials/pagination.php', array( 'pagination' => isset( $pagination ) ? $pagination : array(), 'base_url' => isset( $page_base_url ) ? $page_base_url : '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside the partial. ?>
 	<?php endif; ?>
 </section>

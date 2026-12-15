@@ -696,7 +696,7 @@ class Admin_User_Handler {
 			}
 
 			if ( $password_was_generated ) {
-				wp_new_user_notification( $saved_user_id, null, 'user' );
+				\DoctorAKPortal\Includes\Mail_Queue::new_user_notification( $saved_user_id );
 			}
 		}
 
@@ -813,11 +813,19 @@ class Admin_User_Handler {
 		// A Receptionist may only delete Doctor/Patient accounts — never a
 		// Receptionist or Administrator account (privilege escalation).
 		$allowed_target_roles = $is_admin_caller
-			? array( Roles::DOCTOR_ROLE, Roles::PATIENT_ROLE, Roles::RECEPTIONIST_ROLE )
+			? array( Roles::DOCTOR_ROLE, Roles::PATIENT_ROLE, Roles::RECEPTIONIST_ROLE, Roles::ARCHIVED_PATIENT_ROLE )
 			: array( Roles::DOCTOR_ROLE, Roles::PATIENT_ROLE );
 
 		if ( ! $user || ! array_intersect( $allowed_target_roles, (array) $user->roles ) ) {
 			wp_send_json_error( array( 'message' => __( 'That account no longer exists.', 'doctor-ak-portal' ) ) );
+		}
+
+		// Patients are soft-deleted (archived) so their history survives and
+		// they can be restored; an already-archived patient can then be
+		// removed for good by an administrator.
+		if ( self::is_archivable_patient( $user_id ) ) {
+			self::archive_patient( $user_id );
+			wp_send_json_success( array( 'message' => __( 'Patient moved to the archive. You can restore them from Patients → Archived.', 'doctor-ak-portal' ) ) );
 		}
 
 		require_once ABSPATH . 'wp-admin/includes/user.php';
@@ -827,6 +835,86 @@ class Admin_User_Handler {
 		}
 
 		wp_send_json_success( array( 'message' => __( 'Account deleted.', 'doctor-ak-portal' ) ) );
+	}
+
+	/** User meta: when a patient was archived (soft-deleted), as a MySQL datetime. */
+	const ARCHIVED_AT_META = 'doctor_ak_archived_at';
+
+	/**
+	 * Whether deleting this account archives it instead: a patient who holds
+	 * no staff/doctor role (those are still deleted outright).
+	 *
+	 * @param int $user_id User ID.
+	 * @return bool
+	 */
+	public static function is_archivable_patient( $user_id ) {
+		$user = get_userdata( (int) $user_id );
+
+		if ( ! $user ) {
+			return false;
+		}
+
+		$roles = (array) $user->roles;
+
+		return in_array( Roles::PATIENT_ROLE, $roles, true )
+			&& ! array_intersect( array( 'administrator', Roles::DOCTOR_ROLE, Roles::RECEPTIONIST_ROLE, Roles::LAB_ROLE ), $roles );
+	}
+
+	/**
+	 * Archives a patient: swaps the patient role for the capability-less
+	 * archived role (so they leave every patient list and count), blocks
+	 * login and signs them out everywhere. Appointments, encounters and
+	 * invoices are untouched.
+	 *
+	 * @param int $user_id Patient user ID.
+	 * @return void
+	 */
+	public static function archive_patient( $user_id ) {
+		$user = get_userdata( (int) $user_id );
+
+		if ( ! $user ) {
+			return;
+		}
+
+		update_user_meta( $user_id, 'doctor_ak_archived_was_disabled', get_user_meta( $user_id, 'doctor_ak_account_disabled', true ) );
+		update_user_meta( $user_id, 'doctor_ak_account_disabled', 'yes' );
+		update_user_meta( $user_id, self::ARCHIVED_AT_META, current_time( 'mysql' ) );
+		$user->remove_role( Roles::PATIENT_ROLE );
+		$user->add_role( Roles::ARCHIVED_PATIENT_ROLE );
+
+		if ( class_exists( '\WP_Session_Tokens' ) ) {
+			\WP_Session_Tokens::get_instance( $user_id )->destroy_all();
+		}
+	}
+
+	/**
+	 * AJAX handler: restores an archived patient (see archive_patient()).
+	 *
+	 * @return void
+	 */
+	public function handle_restore_user() {
+		if ( ! check_ajax_referer( Admin_Dashboard::NONCE_ACTION, 'nonce', false ) ) {
+			wp_send_json_error( array( 'message' => __( 'Your session has expired. Please refresh the page and try again.', 'doctor-ak-portal' ) ), 403 );
+		}
+
+		if ( ! current_user_can( 'manage_options' ) && ! current_user_can( 'doctor_ak_manage_users' ) ) {
+			wp_send_json_error( array( 'message' => __( 'You do not have permission to do this.', 'doctor-ak-portal' ) ), 403 );
+		}
+
+		$user_id = isset( $_POST['user_id'] ) ? absint( wp_unslash( $_POST['user_id'] ) ) : 0;
+		$user    = $user_id > 0 ? get_userdata( $user_id ) : false;
+
+		if ( ! $user || ! in_array( Roles::ARCHIVED_PATIENT_ROLE, (array) $user->roles, true ) ) {
+			wp_send_json_error( array( 'message' => __( 'That patient is not in the archive.', 'doctor-ak-portal' ) ) );
+		}
+
+		$user->remove_role( Roles::ARCHIVED_PATIENT_ROLE );
+		$user->add_role( Roles::PATIENT_ROLE );
+		update_user_meta( $user_id, 'doctor_ak_account_disabled', 'yes' === get_user_meta( $user_id, 'doctor_ak_archived_was_disabled', true ) ? 'yes' : 'no' );
+		delete_user_meta( $user_id, 'doctor_ak_archived_was_disabled' );
+		delete_user_meta( $user_id, self::ARCHIVED_AT_META );
+
+		wp_send_json_success( array( 'message' => __( 'Patient restored.', 'doctor-ak-portal' ) ) );
 	}
 
 	/**

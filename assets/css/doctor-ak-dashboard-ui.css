@@ -133,7 +133,27 @@ body.dak-app-page.admin-bar .dak-dashboard .dak-dashboard-sidebar {
 	height: calc( 100vh - 32px ) !important;
 }
 
+/* At 782px and below the toolbar is 46px tall and stays fixed down to
+   601px — the sticky topbar and the open mobile drawer (with its close
+   button) sit below it instead of under "Howdy". At 600px and below the
+   toolbar scrolls away with the page, so the topbar can stick at 0. */
 @media ( max-width: 782px ) {
+	body.dak-app-page.admin-bar .dak-dashboard .dak-dashboard-topbar {
+		top: 46px !important;
+	}
+
+	body.dak-app-page.admin-bar .dak-dashboard .dak-dashboard-sidebar.is-open {
+		top: 46px !important;
+		height: calc( 100vh - 46px ) !important;
+		height: calc( 100dvh - 46px ) !important;
+	}
+
+	body.dak-app-page.admin-bar .dak-dashboard:has( .dak-dashboard-sidebar.is-open ) .dak-dashboard-sidebar-toggle {
+		top: calc( 46px + 1rem ) !important;
+	}
+}
+
+@media ( max-width: 600px ) {
 	body.dak-app-page.admin-bar .dak-dashboard .dak-dashboard-topbar {
 		top: 0 !important;
 	}

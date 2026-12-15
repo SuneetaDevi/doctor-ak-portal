@@ -43,6 +43,8 @@ class Appointments {
 
 	const PAYMENT_STATUS_PENDING = 'pending';
 	const PAYMENT_STATUS_PAID    = 'paid';
+	/** Payment no longer expected: the appointment was cancelled before it was paid. */
+	const PAYMENT_STATUS_VOID    = 'void';
 
 	const REFUND_STATUS_REQUESTED = 'requested';
 	const REFUND_STATUS_PROCESSED = 'processed';
@@ -371,6 +373,12 @@ class Appointments {
 			return new \WP_Error( 'doctor_ak_invalid_time', __( 'Please choose a valid appointment time.', 'doctor-ak-portal' ) );
 		}
 
+		// A time that has already started can't be booked — only staff, with
+		// the "Record a past visit" switch on, may log one after the fact.
+		if ( self::is_past_slot( $date, $time ) && ! ( ! empty( $data['admin_override'] ) && ! empty( $data['record_past_visit'] ) ) ) {
+			return new \WP_Error( 'doctor_ak_slot_past', __( 'That time has already passed. Please choose a later time (or turn on "Record a past visit" to log a visit that already happened).', 'doctor-ak-portal' ) );
+		}
+
 		// The patient-facing booking only offers times from the chosen
 		// clinic's own sessions (Clinics::slot_grid_for_date()); refuse any
 		// other time here too, so a stale page or a tampered request can't
@@ -380,6 +388,14 @@ class Appointments {
 			&& ! in_array( $time, Clinics::slot_grid_for_date( $doctor_id, $type, $date, $clinic_id ), true )
 		) {
 			return new \WP_Error( 'doctor_ak_slot_not_at_clinic', __( "That time isn't available at the clinic you chose. Please pick one of the times shown for that clinic.", 'doctor-ak-portal' ) );
+		}
+
+		// Same for video visits: only a time from the doctor's own video
+		// sessions — a doctor with no session hours can't be booked online.
+		if ( self::TYPE_VIDEO === $type && empty( $data['admin_override'] )
+			&& ! in_array( $time, Clinics::slot_grid_for_date( $doctor_id, $type, $date ), true )
+		) {
+			return new \WP_Error( 'doctor_ak_slot_not_in_sessions', __( "That time isn't one of the doctor's consultation hours. Please pick one of the times shown, or call the clinic to book.", 'doctor-ak-portal' ) );
 		}
 
 		if ( self::is_slot_taken( $doctor_id, $date, $time ) ) {
@@ -709,6 +725,13 @@ class Appointments {
 		$payment_status = isset( $data['payment_status'] ) && self::PAYMENT_STATUS_PAID === $data['payment_status'] ? self::PAYMENT_STATUS_PAID : self::PAYMENT_STATUS_PENDING;
 		$payment_mode   = isset( $data['payment_mode'] ) && self::PAYMENT_MODE_ONLINE === $data['payment_mode'] ? self::PAYMENT_MODE_ONLINE : self::PAYMENT_MODE_MANUAL;
 
+		// Saving as Cancelled: an unpaid appointment no longer owes anything
+		// (see void_payment_if_unpaid()); a paid one stays paid for the
+		// refund flow.
+		if ( self::STATUS_CANCELLED === $status && self::PAYMENT_STATUS_PAID !== $payment_status ) {
+			$payment_status = self::PAYMENT_STATUS_VOID;
+		}
+
 		// "Completed" is meant to imply the visit happened and was paid for
 		// (see mark_completed()) — an admin can't set both Completed and
 		// Payment Pending at once for a chargeable appointment either. A
@@ -743,6 +766,16 @@ class Appointments {
 			|| get_post_meta( $appointment_id, 'doctor_ak_appointment_time', true ) !== $time
 			// Un-cancelling takes the slot back, so it must still be free.
 			|| self::STATUS_CANCELLED === $current_status;
+
+		// Moving an appointment onto a time that has already started needs the
+		// explicit "Record a past visit" switch (editing other details of an
+		// appointment that's already in the past is never blocked).
+		$moved_in_time = get_post_meta( $appointment_id, 'doctor_ak_appointment_date', true ) !== $date
+			|| get_post_meta( $appointment_id, 'doctor_ak_appointment_time', true ) !== $time;
+
+		if ( $moved_in_time && self::STATUS_CANCELLED !== $status && self::is_past_slot( $date, $time ) && empty( $data['record_past_visit'] ) ) {
+			return new \WP_Error( 'doctor_ak_slot_past', __( 'That time has already passed. Please choose a later time (or turn on "Record a past visit" to log a visit that already happened).', 'doctor-ak-portal' ) );
+		}
 
 		if ( $slot_changed && self::STATUS_CANCELLED !== $status ) {
 			$slot_lock = self::lock_slot( $doctor_id, $date, $time );
@@ -812,8 +845,11 @@ class Appointments {
 	}
 
 	/**
-	 * Permanently deletes an appointment — used by the admin dashboard's
-	 * Appointments "Delete" action.
+	 * Deletes an appointment from the admin dashboard's Appointments
+	 * "Delete" action. It is a soft delete: the post goes to the WordPress
+	 * trash (every appointment query here only reads published posts, so it
+	 * drops out of all lists, totals and slot checks) and can be restored
+	 * from WP Admin → Appointments → Trash until WordPress empties the trash.
 	 *
 	 * @param int $appointment_id Appointment post ID.
 	 * @return bool
@@ -825,7 +861,7 @@ class Appointments {
 			return false;
 		}
 
-		return (bool) wp_delete_post( $appointment_id, true );
+		return (bool) wp_trash_post( $appointment_id );
 	}
 
 	/**
@@ -900,6 +936,7 @@ class Appointments {
 	 * @return array List of `array( 'time' => 'HH:MM', 'status' => 'available'|'booked'|'past', 'is_instant' => bool, 'surcharge' => float )`, sorted ascending.
 	 */
 	public static function slot_statuses_for_date( $doctor_id, $type, $date, $clinic_id = 0 ) {
+		// (The 'past' rule is is_past_slot(): clinic time, Asia/Karachi.)
 		$grid = Clinics::slot_grid_for_date( $doctor_id, $type, $date, $clinic_id );
 
 		if ( empty( $grid ) ) {
@@ -910,15 +947,14 @@ class Appointments {
 		$booked = self::occupied_slots( $doctor_id, $date, $date );
 		$booked = isset( $booked[ (int) $doctor_id ][ $date ] ) ? $booked[ (int) $doctor_id ][ $date ] : array();
 
-		$today             = current_time( 'Y-m-d' );
-		$now               = current_time( 'H:i' );
 		$instant_surcharge = Video_Pricing::instant_surcharge_for_doctor( $doctor_id );
 
 		return array_map(
-			function ( $slot ) use ( $booked, $date, $today, $now, $doctor_id, $instant_surcharge ) {
+			function ( $slot ) use ( $booked, $date, $doctor_id, $instant_surcharge ) {
 				if ( isset( $booked[ $slot ] ) ) {
 					$status = 'booked';
-				} elseif ( $date === $today && $slot <= $now ) {
+				} elseif ( self::is_past_slot( $date, $slot ) ) {
+					// Earlier today, or any time on an earlier date.
 					$status = 'past';
 				} else {
 					$status = 'available';
@@ -1764,6 +1800,137 @@ class Appointments {
 	}
 
 	/**
+	 * The timezone appointment dates/times are kept in: the site's own
+	 * timezone, or Asia/Karachi when the site is still on WordPress's
+	 * default plain UTC (every clinic is in Pakistan).
+	 *
+	 * @return \DateTimeZone
+	 */
+	public static function scheduling_timezone() {
+		$zone = wp_timezone();
+
+		if ( 'UTC' === $zone->getName() || '+00:00' === $zone->getName() ) {
+			$zone = new \DateTimeZone( 'Asia/Karachi' );
+		}
+
+		return $zone;
+	}
+
+	/**
+	 * "Now" in the scheduling timezone (see scheduling_timezone()).
+	 *
+	 * @param string $format PHP date format, default 'Y-m-d H:i'.
+	 * @return string
+	 */
+	public static function scheduling_now( $format = 'Y-m-d H:i' ) {
+		return ( new \DateTimeImmutable( 'now', self::scheduling_timezone() ) )->format( $format );
+	}
+
+	/**
+	 * Whether a slot has already started — the same rule the public booking
+	 * page uses: any time on an earlier date, or a time at/before now today.
+	 *
+	 * @param string $date 'YYYY-MM-DD'.
+	 * @param string $time 'HH:MM'.
+	 * @return bool
+	 */
+	public static function is_past_slot( $date, $time ) {
+		$today = self::scheduling_now( 'Y-m-d' );
+
+		if ( (string) $date !== $today ) {
+			return (string) $date < $today;
+		}
+
+		return substr( (string) $time, 0, 5 ) <= self::scheduling_now( 'H:i' );
+	}
+
+	/** Post meta: optional reason given when staff cancelled the appointment. */
+	const CANCEL_REASON_META = 'doctor_ak_appointment_cancel_reason';
+
+	/**
+	 * Whether staff can still cancel this appointment from the Appointments
+	 * list: not already cancelled/completed, and not checked in (that visit
+	 * is closed through its encounter).
+	 *
+	 * @param array $appointment Appointment row with 'status'.
+	 * @return bool
+	 */
+	public static function can_staff_cancel( array $appointment ) {
+		return ! in_array( $appointment['status'] ?? '', array( self::STATUS_CANCELLED, self::STATUS_COMPLETED, self::STATUS_CHECKED_IN ), true );
+	}
+
+	/**
+	 * Admin/receptionist "Cancel appointment" from the Appointments list.
+	 * Sets Cancelled, voids an unpaid payment (a paid one stays Paid for the
+	 * refund flow — nothing is refunded automatically here), records the
+	 * optional reason and who cancelled, and fires the usual cancellation
+	 * notifications.
+	 *
+	 * @param int    $appointment_id Appointment post ID.
+	 * @param string $reason         Optional reason (max REFUND_REASON_MAX_LENGTH chars).
+	 * @return array|\WP_Error { was_paid: bool } on success.
+	 */
+	public static function cancel_by_staff( $appointment_id, $reason = '' ) {
+		$appointment = self::get( $appointment_id );
+
+		if ( empty( $appointment ) ) {
+			return new \WP_Error( 'doctor_ak_appointment_missing', __( 'That appointment no longer exists.', 'doctor-ak-portal' ) );
+		}
+
+		if ( ! self::can_staff_cancel( $appointment ) ) {
+			return new \WP_Error( 'doctor_ak_appointment_not_cancellable', __( 'This appointment can no longer be cancelled.', 'doctor-ak-portal' ) );
+		}
+
+		$reason = mb_substr( trim( sanitize_textarea_field( (string) $reason ) ), 0, self::REFUND_REASON_MAX_LENGTH );
+
+		update_post_meta( $appointment['id'], 'doctor_ak_appointment_status', self::STATUS_CANCELLED );
+		self::void_payment_if_unpaid( $appointment['id'] );
+		update_post_meta( $appointment['id'], self::CANCEL_REASON_META, $reason );
+		update_post_meta( $appointment['id'], 'doctor_ak_appointment_cancelled_by', get_current_user_id() );
+
+		/** This action is documented in perform_cancel() below. */
+		do_action( 'doctor_ak_appointment_cancelled', $appointment['id'] );
+
+		return array( 'was_paid' => self::PAYMENT_STATUS_PAID === $appointment['payment_status'] );
+	}
+
+	/**
+	 * A cancelled appointment that was never paid owes nothing: its payment
+	 * status becomes "void" so it drops out of every awaiting-payment
+	 * total. An already-paid one is left as paid for the refund flow.
+	 *
+	 * @param int $appointment_id Appointment post ID.
+	 * @return void
+	 */
+	private static function void_payment_if_unpaid( $appointment_id ) {
+		if ( self::PAYMENT_STATUS_PAID !== get_post_meta( $appointment_id, 'doctor_ak_appointment_payment_status', true ) ) {
+			update_post_meta( $appointment_id, 'doctor_ak_appointment_payment_status', self::PAYMENT_STATUS_VOID );
+		}
+	}
+
+	/**
+	 * Whether an appointment still counts toward money totals (awaiting
+	 * payment, revenue, dues): cancelled ones never do.
+	 *
+	 * @param array $appointment Appointment row with 'status'.
+	 * @return bool
+	 */
+	public static function counts_toward_totals( array $appointment ) {
+		return self::STATUS_CANCELLED !== ( $appointment['status'] ?? '' )
+			&& self::PAYMENT_STATUS_VOID !== ( $appointment['payment_status'] ?? '' );
+	}
+
+	/**
+	 * Drops cancelled appointments from a list before summing money.
+	 *
+	 * @param array $rows Appointment rows.
+	 * @return array
+	 */
+	private static function without_cancelled( array $rows ) {
+		return array_values( array_filter( $rows, array( __CLASS__, 'counts_toward_totals' ) ) );
+	}
+
+	/**
 	 * Shared cancellation logic for cancel()/cancel_by_doctor() — the
 	 * caller is responsible for the ownership check.
 	 *
@@ -1774,6 +1941,7 @@ class Appointments {
 		$refund_eligible = Video_Pricing::is_cancellation_refund_eligible( $appointment['doctor_id'], $appointment['date'], $appointment['time'] );
 
 		update_post_meta( $appointment['id'], 'doctor_ak_appointment_status', self::STATUS_CANCELLED );
+		self::void_payment_if_unpaid( $appointment['id'] );
 
 		/**
 		 * Fires after an appointment is cancelled.
@@ -1808,6 +1976,7 @@ class Appointments {
 		}
 
 		update_post_meta( $appointment_id, 'doctor_ak_appointment_status', self::STATUS_CANCELLED );
+		self::void_payment_if_unpaid( $appointment_id );
 
 		/** This action is documented in perform_cancel() above. */
 		do_action( 'doctor_ak_appointment_cancelled', $appointment_id );
@@ -2538,7 +2707,7 @@ class Appointments {
 		$options = array();
 
 		foreach ( $query->get_results() as $doctor ) {
-			$options[ $doctor->ID ] = $doctor->display_name;
+			$options[ $doctor->ID ] = Doctor_Name::clean( $doctor->display_name );
 		}
 
 		return $options;
@@ -2555,15 +2724,42 @@ class Appointments {
 	 * @return int[]
 	 */
 	public static function active_doctor_ids() {
+		return array_map( 'intval', array_keys( self::active_doctor_options() ) );
+	}
+
+	/**
+	 * THE definition of an "active doctor" — doctor role, account not
+	 * deactivated, registration approved (or created directly by an admin;
+	 * see public_doctor_meta_query()). Every doctor count and list (Dashboard,
+	 * Doctors page default view, homepage "Verified Doctors", Video
+	 * Consultation pricing, dropdown filters) uses this, so they always agree.
+	 * Cached for the request.
+	 *
+	 * @return array User ID => display name, ordered by name.
+	 */
+	public static function active_doctor_options() {
+		static $cache = null;
+
+		if ( null !== $cache ) {
+			return $cache;
+		}
+
 		$query = new \WP_User_Query(
 			array(
 				'role'       => Roles::DOCTOR_ROLE,
-				'fields'     => 'ID',
+				'orderby'    => 'display_name',
+				'fields'     => array( 'ID', 'display_name' ),
 				'meta_query' => self::public_doctor_meta_query(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- no better lookup available.
 			)
 		);
 
-		return array_map( 'intval', $query->get_results() );
+		$cache = array();
+
+		foreach ( $query->get_results() as $doctor ) {
+			$cache[ (int) $doctor->ID ] = Doctor_Name::clean( $doctor->display_name );
+		}
+
+		return $cache;
 	}
 
 	/**
@@ -2875,6 +3071,7 @@ class Appointments {
 	 */
 	public static function revenue_summary() {
 		$all_paid = self::all_for_admin( array( 'payment_status' => self::PAYMENT_STATUS_PAID ) );
+		$all_paid = self::without_cancelled( $all_paid );
 		$today    = current_time( 'Y-m-d' );
 		$month    = gmdate( 'Y-m', strtotime( $today ) );
 
@@ -2931,6 +3128,7 @@ class Appointments {
 				'payment_status' => self::PAYMENT_STATUS_PAID,
 			)
 		);
+		$paid = self::without_cancelled( $paid );
 
 		$totals = array();
 
@@ -2974,6 +3172,7 @@ class Appointments {
 				'payment_status' => self::PAYMENT_STATUS_PAID,
 			)
 		);
+		$all_paid = self::without_cancelled( $all_paid );
 		$today    = current_time( 'Y-m-d' ); // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- comparing against strtotime() of stored local date/time strings, not doing math that needs UTC.
 		$month    = gmdate( 'Y-m', strtotime( $today ) );
 
@@ -3027,6 +3226,7 @@ class Appointments {
 				'payment_status' => self::PAYMENT_STATUS_PAID,
 			)
 		);
+		$paid = self::without_cancelled( $paid );
 
 		$owed_by_doctor = 0.0;
 		$owed_to_doctor = 0.0;
@@ -3309,6 +3509,7 @@ class Appointments {
 			'refund_status'     => $appointment['refund_status'],
 			'refund_reason'     => $appointment['refund_reason'],
 			'refund_amount'     => $appointment['refund_amount'],
+			'cancel_reason'     => isset( $appointment['cancel_reason'] ) ? $appointment['cancel_reason'] : '',
 			'reschedulable'     => self::is_reschedulable( $appointment ),
 		);
 	}
@@ -3701,6 +3902,7 @@ class Appointments {
 			'refund_amount'       => (float) get_post_meta( $post->ID, 'doctor_ak_appointment_refund_amount', true ),
 			'refund_requested_at' => get_post_meta( $post->ID, 'doctor_ak_appointment_refund_requested_at', true ),
 			'refund_processed_at' => get_post_meta( $post->ID, 'doctor_ak_appointment_refund_processed_at', true ),
+			'cancel_reason'       => get_post_meta( $post->ID, self::CANCEL_REASON_META, true ),
 		);
 	}
 

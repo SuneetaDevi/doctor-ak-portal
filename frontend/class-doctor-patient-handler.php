@@ -133,7 +133,7 @@ class Doctor_Patient_Handler {
 			update_user_meta( $patient_id, 'doctor_ak_added_by_clinic', $clinic_id );
 		}
 
-		wp_new_user_notification( $patient_id, null, 'user' );
+		\DoctorAKPortal\Includes\Mail_Queue::new_user_notification( $patient_id );
 
 		wp_send_json_success( array( 'message' => __( 'Patient added successfully.', 'doctor-ak-portal' ) ) );
 	}

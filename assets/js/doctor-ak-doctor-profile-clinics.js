@@ -376,9 +376,87 @@
 			applyState( state );
 		}
 
+		// "Next available" follows the picker: the chosen clinic's own next
+		// slot, the next video slot, or the overall next slot when nothing
+		// specific is chosen yet (see Doctors_Directory::next_available_choices()).
+		var nextChoices = null;
+
+		try {
+			nextChoices = picker && picker.getAttribute( 'data-next-available' ) ? JSON.parse( picker.getAttribute( 'data-next-available' ) ) : null;
+		} catch ( e ) {
+			nextChoices = null;
+		}
+
+		function updateNextAvailable() {
+			if ( ! nextChoices ) {
+				return;
+			}
+
+			var type = picker ? getSelectedType() : '';
+			var clinicId = 'clinic' === type ? getSelectedClinicId() : '';
+			var text = nextChoices.any || '';
+
+			if ( 'video' === type ) {
+				text = nextChoices.video || '';
+			} else if ( 'clinic' === type ) {
+				text = clinicId && nextChoices.clinic && Object.prototype.hasOwnProperty.call( nextChoices.clinic, clinicId )
+					? nextChoices.clinic[ clinicId ]
+					: ( nextChoices.clinic_any || '' );
+			}
+
+			document.querySelectorAll( '[data-next-available-text]' ).forEach( function ( el ) {
+				el.textContent = text || 'No open slot in the next 7 days';
+			} );
+		}
+
+		// A choice without session hours can't be booked online — its button
+		// turns into "Call to book: <phone>".
+		function callToBookFor( state ) {
+			if ( ! nextChoices || ! nextChoices.bookable || ! nextChoices.phone ) {
+				return '';
+			}
+
+			var bookable = nextChoices.bookable;
+			var ok = bookable.any;
+
+			if ( state.resolved && 'video' === state.bookingType ) {
+				ok = bookable.video;
+			} else if ( state.resolved && state.clinicId && bookable.clinic && Object.prototype.hasOwnProperty.call( bookable.clinic, state.clinicId ) ) {
+				ok = bookable.clinic[ state.clinicId ];
+			}
+
+			return ok ? '' : nextChoices.phone;
+		}
+
+		ctaButtons.forEach( function ( button ) {
+			button.addEventListener( 'click', function ( event ) {
+				var href = button.getAttribute( 'data-call-href' );
+
+				if ( href ) {
+					event.preventDefault();
+					window.location.href = href;
+				}
+			} );
+		} );
+
 		function applyState( state ) {
+			updateNextAvailable();
+			var callPhone = callToBookFor( state );
+
 			ctaButtons.forEach( function ( button ) {
 				var label = button.querySelector( '.dak-profile-cta-label' );
+
+				if ( callPhone ) {
+					if ( label ) {
+						label.textContent = 'Call to book: ' + callPhone;
+					}
+
+					button.setAttribute( 'data-call-href', 'tel:' + callPhone.replace( /[^0-9+]/g, '' ) );
+					button.removeAttribute( 'data-dak-book-appointment' );
+					return;
+				}
+
+				button.removeAttribute( 'data-call-href' );
 
 				if ( state.resolved ) {
 					if ( label ) {

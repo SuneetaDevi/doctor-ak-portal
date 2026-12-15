@@ -235,6 +235,8 @@ class Admin_Dashboard {
 			return;
 		}
 
+		Assets::enqueue_ui_feedback();
+
 		wp_enqueue_style(
 			'doctor-ak-portal-auth',
 			DOCTOR_AK_PORTAL_URL . 'assets/css/doctor-ak-auth.css',
@@ -986,7 +988,7 @@ class Admin_Dashboard {
 					// "Today" in the site's scheduling timezone — the
 					// Reschedule dialog's earliest date (the browser's own
 					// clock/UTC date can be a day off).
-					'today'      => current_time( 'Y-m-d' ),
+					'today'      => Appointments::scheduling_now( 'Y-m-d' ),
 				)
 			);
 		}
@@ -1904,7 +1906,7 @@ class Admin_Dashboard {
 			wp_send_json_success( array( 'html' => $this->all_users_section_html() ) );
 		}
 
-		foreach ( array( 'status', 'specialization', 'clinic_location_id', 'search', 'sort' ) as $key ) {
+		foreach ( array( 'status', 'specialization', 'clinic_location_id', 'search', 'sort', 'sessions' ) as $key ) {
 			$_GET[ $key ] = isset( $_POST[ $key ] ) ? $_POST[ $key ] : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- nonce already verified above; users_section_html() sanitizes each value itself, same as it does for a real $_GET.
 		}
 
@@ -2219,9 +2221,12 @@ class Admin_Dashboard {
 			$range = isset( $_GET['range'] ) ? sanitize_key( wp_unslash( $_GET['range'] ) ) : 'upcoming'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
 			$range = array_key_exists( $range, Appointments::range_options() ) ? $range : 'upcoming';
 
-			// Explicit ordering. 'desc' (newest date/time first) is what this
-			// list has always used, so it stays the default.
-			$sort = isset( $_GET['sort'] ) && 'asc' === sanitize_key( wp_unslash( $_GET['sort'] ) ) ? 'asc' : 'desc'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
+			// Ordering: an explicit Newest/Oldest choice wins; otherwise
+			// ("Default") Upcoming lists soonest first and All/Past newest
+			// first — the same rule as the doctor and patient Appointments tabs.
+			$sort_choice = isset( $_GET['sort'] ) ? sanitize_key( wp_unslash( $_GET['sort'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
+			$sort_choice = in_array( $sort_choice, array( 'asc', 'desc' ), true ) ? $sort_choice : '';
+			$sort        = '' !== $sort_choice ? $sort_choice : ( 'upcoming' === $range ? 'asc' : 'desc' );
 
 			// Query bounds only — $date_from/$date_to themselves stay as
 			// whatever the admin actually typed, so the From/To fields don't
@@ -2245,13 +2250,10 @@ class Admin_Dashboard {
 			$dashboard_url     = Page_Finder::url_for_shortcode( self::SHORTCODE_TAG );
 			$appointments_url  = $dashboard_url ? add_query_arg( 'section', 'appointments', $dashboard_url ) : '';
 
-			$doctors = get_users(
-				array(
-					'role'    => Roles::DOCTOR_ROLE,
-					'orderby' => 'display_name',
-					'fields'  => array( 'ID', 'display_name' ),
-				)
-			);
+			// Filter dropdown: active doctors only (the one shared rule, see
+			// Appointments::active_doctor_options()), plus the doctor already
+			// filtered on so the chip still has a name.
+			$doctors = self::doctor_filter_options( $doctor_id );
 
 			$appointments = Appointments::all_for_admin(
 				array(
@@ -2361,7 +2363,7 @@ class Admin_Dashboard {
 						'payment_status' => $payment_status,
 						'range'          => $range,
 						'search'         => $search,
-						'sort'           => $sort,
+						'sort'           => $sort_choice,
 						'clinic'         => $clinic_filter,
 						'visit'          => $visit_filter,
 						'category'       => $category_filter,
@@ -2401,13 +2403,10 @@ class Admin_Dashboard {
 			$encounter_url    = $dashboard_url ? add_query_arg( 'section', 'encounter', $dashboard_url ) : '';
 			$filtered_patient = $patient_id > 0 ? get_userdata( $patient_id ) : false;
 
-			$doctors = get_users(
-				array(
-					'role'    => Roles::DOCTOR_ROLE,
-					'orderby' => 'display_name',
-					'fields'  => array( 'ID', 'display_name' ),
-				)
-			);
+			// Filter dropdown: active doctors only (the one shared rule, see
+			// Appointments::active_doctor_options()), plus the doctor already
+			// filtered on so the chip still has a name.
+			$doctors = self::doctor_filter_options( $doctor_id );
 
 			$encounter_rows = array_map(
 				function ( $encounter ) {
@@ -2423,7 +2422,7 @@ class Admin_Dashboard {
 						'doctor_id'  => $doctor_id,
 						'patient_id' => $patient_id,
 						'status'     => $status,
-						'number'     => 1000,
+						'number'     => 10000,
 					)
 				)
 			);
@@ -2506,9 +2505,34 @@ class Admin_Dashboard {
 				$encounter_rows = array_reverse( $encounter_rows );
 			}
 
+			// 50 a page — every filter above has already run on the server.
+			$page            = self::current_page();
+			$encounter_total = count( $encounter_rows );
+			$pagination      = self::pagination_meta( $encounter_total, $page );
+			$encounter_rows  = array_slice( $encounter_rows, ( $pagination['page'] - 1 ) * self::PER_PAGE, self::PER_PAGE );
+
 			return $this->template_loader->get_template(
 				'dashboard/partials/admin-encounters.php',
 				array(
+					'pagination'             => $pagination,
+					'page_base_url'          => $encounters_url ? add_query_arg(
+						array_filter(
+							array(
+								'date_from'      => $date_from,
+								'date_to'        => $date_to,
+								'doctor_id'      => $doctor_id > 0 ? $doctor_id : '',
+								'patient_id'     => $patient_id > 0 ? $patient_id : '',
+								'status'         => $status,
+								'search'         => $search,
+								'clinic'         => $clinic_filter > 0 ? $clinic_filter : '',
+								'visit'          => $visit_filter,
+								'service'        => $service_filter,
+								'payment_status' => $payment_status,
+								'sort'           => 'asc' === $sort ? 'asc' : '',
+							)
+						),
+						$encounters_url
+					) : '',
 					'encounters'             => $encounter_rows,
 					'encounters_url'         => $encounters_url,
 					'encounter_url'          => $encounter_url,
@@ -3221,6 +3245,12 @@ class Admin_Dashboard {
 	 * @return array
 	 */
 	private function doctor_options() {
+		static $cached = null;
+
+		if ( null !== $cached ) {
+			return $cached;
+		}
+
 		$query = new \WP_User_Query(
 			array(
 				'role'    => Roles::DOCTOR_ROLE,
@@ -3231,15 +3261,52 @@ class Admin_Dashboard {
 		$options = array();
 
 		foreach ( $query->get_results() as $doctor ) {
+			// Pending/rejected registrations were never doctors on the site.
+			if ( ! Appointments::is_public_registration_status( get_user_meta( $doctor->ID, 'doctor_ak_registration_status', true ) ) ) {
+				continue;
+			}
+
 			$display_name = trim( $doctor->first_name . ' ' . $doctor->last_name );
 
 			$options[ $doctor->ID ] = array(
-				'name'        => '' !== $display_name ? $display_name : $doctor->display_name,
+				'name'        => '' !== $display_name ? $display_name : \DoctorAKPortal\Includes\Doctor_Name::clean( $doctor->display_name ),
 				'is_disabled' => 'yes' === get_user_meta( $doctor->ID, 'doctor_ak_account_disabled', true ),
 			);
 		}
 
+		$cached = $options;
+
 		return $options;
+	}
+
+	/**
+	 * Doctor dropdown for list filters (Appointments, Encounters): active
+	 * doctors only, plus a doctor that's already being filtered on.
+	 *
+	 * @param int $selected_id Currently filtered doctor, 0 for none.
+	 * @return object[] { ID, display_name }
+	 */
+	private static function doctor_filter_options( $selected_id = 0 ) {
+		$options = Appointments::active_doctor_options();
+
+		if ( $selected_id > 0 && ! isset( $options[ $selected_id ] ) ) {
+			$user = get_userdata( $selected_id );
+
+			if ( $user && in_array( Roles::DOCTOR_ROLE, (array) $user->roles, true ) ) {
+				$options[ $selected_id ] = $user->display_name . ' ' . __( '(deactivated)', 'doctor-ak-portal' );
+			}
+		}
+
+		$rows = array();
+
+		foreach ( $options as $id => $name ) {
+			$rows[] = (object) array(
+				'ID'           => (int) $id,
+				'display_name' => $name,
+			);
+		}
+
+		return $rows;
 	}
 
 	/**
@@ -3253,7 +3320,19 @@ class Admin_Dashboard {
 		$today         = current_time( 'Y-m-d' );
 		$is_receptionist = self::is_receptionist();
 
-		$upcoming = Appointments::all_for_admin( array( 'date_from' => $today ) );
+		$upcoming = Appointments::all_for_admin( array( 'date_from' => Appointments::scheduling_now( 'Y-m-d' ) ) );
+
+		// Only bookings still ahead: not cancelled/finished, and not a slot
+		// earlier today that has already passed.
+		$upcoming = array_values(
+			array_filter(
+				$upcoming,
+				function ( $row ) {
+					return ! in_array( $row['status'], array( 'cancelled', 'completed', 'checked_in' ), true )
+						&& ! Appointments::is_past_slot( $row['date'], $row['time'] );
+				}
+			)
+		);
 
 		// Same clinic scoping as the Appointments list itself — otherwise
 		// this widget could surface a receptionist appointments at clinics
@@ -3279,7 +3358,9 @@ class Admin_Dashboard {
 		$latest_appointments = array_slice( array_reverse( $upcoming ), 0, 6 );
 
 		return array(
-			'total_doctors'        => isset( $user_counts['avail_roles'][ Roles::DOCTOR_ROLE ] ) ? (int) $user_counts['avail_roles'][ Roles::DOCTOR_ROLE ] : 0,
+			// Active doctors (the shared rule) — same number as the Doctors
+			// page, the homepage and Video Consultation.
+			'total_doctors'        => count( Appointments::active_doctor_ids() ),
 			'total_patients'       => isset( $user_counts['avail_roles'][ Roles::PATIENT_ROLE ] ) ? (int) $user_counts['avail_roles'][ Roles::PATIENT_ROLE ] : 0,
 			'total_clinics'        => Clinics::total_count(),
 			'total_appointments'   => Appointments::total_count(),
@@ -3453,13 +3534,24 @@ class Admin_Dashboard {
 		$role = isset( $_GET['role'] ) ? sanitize_key( wp_unslash( $_GET['role'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
 		$role = isset( $role_labels[ $role ] ) ? $role : '';
 
-		$query = new \WP_User_Query(
-			array(
-				'role__in' => '' !== $role ? array( $role ) : array_keys( $role_labels ),
-				'orderby'  => 'display_name',
-				'order'    => 'ASC',
-			)
+		// Searched and paged in the database, 50 accounts a page.
+		$search = isset( $_GET['search'] ) ? sanitize_text_field( wp_unslash( $_GET['search'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
+		$page   = self::current_page();
+		$roles  = '' !== $role ? array( $role ) : array_keys( $role_labels );
+		$args   = array(
+			'role__in'    => $roles,
+			'orderby'     => 'display_name',
+			'order'       => 'ASC',
+			'number'      => self::PER_PAGE,
+			'paged'       => $page,
+			'count_total' => true,
 		);
+
+		if ( '' !== trim( $search ) ) {
+			$args['include'] = self::user_ids_matching_search( $roles, trim( $search ) );
+		}
+
+		$query = new \WP_User_Query( $args );
 
 		$users = array_map(
 			function ( $user ) use ( $role_labels ) {
@@ -3502,22 +3594,6 @@ class Admin_Dashboard {
 			$query->get_results()
 		);
 
-		$search = isset( $_GET['search'] ) ? sanitize_text_field( wp_unslash( $_GET['search'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
-
-		if ( '' !== $search ) {
-			$needle = mb_strtolower( $search );
-			$users  = array_values(
-				array_filter(
-					$users,
-					function ( $row ) use ( $needle ) {
-						$haystack = mb_strtolower( $row['name'] . ' ' . $row['email'] . ' ' . $row['phone'] );
-
-						return false !== mb_strpos( $haystack, $needle );
-					}
-				)
-			);
-		}
-
 		$dashboard_url = Page_Finder::url_for_shortcode( self::SHORTCODE_TAG );
 		$section_url   = $dashboard_url ? add_query_arg( 'section', 'all-users', $dashboard_url ) : '';
 
@@ -3536,6 +3612,8 @@ class Admin_Dashboard {
 			array(
 				'users'                   => $users,
 				'section_url'             => $section_url,
+				'pagination'              => self::pagination_meta( (int) $query->get_total(), $page ),
+				'page_base_url'           => $section_url ? add_query_arg( array_filter( array( 'role' => $role, 'search' => $search ) ), $section_url ) : '',
 				'role_labels'             => $role_labels,
 				'manageable_section_urls' => $manageable_section_urls,
 				'filters'                 => array(
@@ -3544,6 +3622,132 @@ class Admin_Dashboard {
 				),
 			)
 		);
+	}
+
+	/** Rows per page on the long admin lists (see templates/dashboard/partials/pagination.php). */
+	const PER_PAGE = 50;
+
+	/**
+	 * The requested list page (?paged=N), 1 when absent.
+	 *
+	 * @return int
+	 */
+	private static function current_page() {
+		return isset( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state.
+	}
+
+	/**
+	 * Page numbers for a list of $total rows.
+	 *
+	 * @param int $total Matching rows.
+	 * @param int $page  Requested page (clamped to the last page).
+	 * @return array { total, per_page, page, pages }
+	 */
+	private static function pagination_meta( $total, $page ) {
+		$pages = max( 1, (int) ceil( (int) $total / self::PER_PAGE ) );
+
+		return array(
+			'total'    => (int) $total,
+			'per_page' => self::PER_PAGE,
+			'page'     => min( max( 1, (int) $page ), $pages ),
+			'pages'    => $pages,
+		);
+	}
+
+	/**
+	 * User IDs (in the given roles) matching a search across name, email,
+	 * username, first/last name and phone — or the patient a typed P number
+	 * ("P-041") points at. Used to page users in the database.
+	 *
+	 * @param string[] $roles  Roles to search in.
+	 * @param string   $search Search text.
+	 * @return int[] Matching IDs (array( 0 ) when nothing matches, so `include` finds none).
+	 */
+	private static function user_ids_matching_search( array $roles, $search ) {
+		$by_number = self::patient_id_from_number( $search );
+
+		if ( $by_number > 0 ) {
+			return array( $by_number );
+		}
+
+		$by_columns = get_users(
+			array(
+				'role__in'       => $roles,
+				'search'         => '*' . $search . '*',
+				'search_columns' => array( 'display_name', 'user_email', 'user_login', 'user_nicename' ),
+				'fields'         => 'ID',
+				'number'         => -1,
+			)
+		);
+
+		$by_meta = get_users(
+			array(
+				'role__in'   => $roles,
+				'fields'     => 'ID',
+				'number'     => -1,
+				'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					'relation' => 'OR',
+					array( 'key' => 'first_name', 'value' => $search, 'compare' => 'LIKE' ),
+					array( 'key' => 'last_name', 'value' => $search, 'compare' => 'LIKE' ),
+					array( 'key' => 'doctor_ak_phone_number', 'value' => $search, 'compare' => 'LIKE' ),
+				),
+			)
+		);
+
+		$ids = array_values( array_unique( array_map( 'intval', array_merge( $by_columns, $by_meta ) ) ) );
+
+		return empty( $ids ) ? array( 0 ) : $ids;
+	}
+
+	/**
+	 * WP_User_Query arguments for one page of the Patients list, with its
+	 * search, account-status and clinic filters applied in the database.
+	 *
+	 * @param string $role Role to list (patients, or archived patients).
+	 * @param int    $page Page number.
+	 * @return array
+	 */
+	private static function patients_query_args( $role, $page ) {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only navigation state.
+		$search    = isset( $_GET['search'] ) ? trim( sanitize_text_field( wp_unslash( $_GET['search'] ) ) ) : '';
+		$status    = isset( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : '';
+		$clinic_id = isset( $_GET['clinic_location_id'] ) ? absint( wp_unslash( $_GET['clinic_location_id'] ) ) : 0;
+		// phpcs:enable
+
+		$args = array(
+			'role'        => $role,
+			'orderby'     => 'registered',
+			'order'       => 'DESC',
+			'number'      => self::PER_PAGE,
+			'paged'       => max( 1, (int) $page ),
+			'count_total' => true,
+		);
+
+		if ( '' !== $search ) {
+			$args['include'] = self::user_ids_matching_search( array( $role ), $search );
+		}
+
+		$meta = array();
+
+		if ( 'disabled' === $status ) {
+			$meta[] = array( 'key' => 'doctor_ak_account_disabled', 'value' => 'yes' );
+		} elseif ( 'active' === $status ) {
+			$meta[] = array(
+				'relation' => 'OR',
+				array( 'key' => 'doctor_ak_account_disabled', 'compare' => 'NOT EXISTS' ),
+				array( 'key' => 'doctor_ak_account_disabled', 'value' => 'yes', 'compare' => '!=' ),
+			);
+		}
+
+		if ( $clinic_id > 0 ) {
+			$meta[] = array( 'key' => Clinic_Locations::PATIENT_META_KEY, 'value' => $clinic_id );
+		}
+
+		if ( ! empty( $meta ) ) {
+			$args['meta_query'] = array_merge( array( 'relation' => 'AND' ), $meta ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+		}
+
+		return $args;
 	}
 
 	/**
@@ -3555,23 +3759,32 @@ class Admin_Dashboard {
 	private function users_section_html( $section ) {
 		$role = $this->role_for_section( $section );
 
-		// Patients list newest-registered first (see the "list of patients"
-		// convention used across the portal); doctors/receptionists keep
-		// the alphabetical roster.
-		$query = new \WP_User_Query(
-			'patients' === $section
-				? array(
-					'role'    => $role,
-					'orderby' => 'registered',
-					'order'   => 'DESC',
-				)
-				: array(
+		// Patients → "Archived (deleted)" lists soft-deleted patients instead.
+		if ( 'patients' === $section && isset( $_GET['status'] ) && 'archived' === sanitize_key( wp_unslash( $_GET['status'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state.
+			$role = Roles::ARCHIVED_PATIENT_ROLE;
+		}
+
+		// Patients (the long list) are searched, filtered and paged in the
+		// database — only the 50 rows on screen are built. Doctors and
+		// receptionists (short lists, sortable by computed values like
+		// rating) are filtered here and then paged the same way.
+		$page     = self::current_page();
+		$db_paged = 'patients' === $section;
+		$total    = 0;
+
+		if ( $db_paged ) {
+			$query   = new \WP_User_Query( self::patients_query_args( $role, $page ) );
+			$results = $query->get_results();
+			$total   = (int) $query->get_total();
+		} else {
+			$query   = new \WP_User_Query(
+				array(
 					'role'    => $role,
 					'orderby' => 'display_name',
 				)
-		);
-
-		$results = $query->get_results();
+			);
+			$results = $query->get_results();
+		}
 
 		if ( 'doctors' === $section ) {
 			// Pending/rejected registrations live in the "Doctor Requests"
@@ -3617,7 +3830,15 @@ class Admin_Dashboard {
 		}
 
 		$status = isset( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
-		$status = in_array( $status, array( 'active', 'disabled' ), true ) ? $status : '';
+		$status = in_array( $status, 'patients' === $section ? array( 'active', 'disabled', 'archived' ) : array( 'active', 'disabled', 'all' ), true ) ? $status : '';
+
+		// The Doctors list opens on active doctors — the same count as the
+		// Dashboard, homepage and Video Consultation (see
+		// Appointments::active_doctor_options()); "All statuses" adds the
+		// deactivated ones back.
+		if ( $is_doctors_section && '' === $status ) {
+			$status = 'active';
+		}
 
 		$specialization = '';
 
@@ -3635,7 +3856,7 @@ class Admin_Dashboard {
 
 		$search = isset( $_GET['search'] ) ? sanitize_text_field( wp_unslash( $_GET['search'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
 
-		if ( '' !== $search ) {
+		if ( '' !== $search && ! $db_paged ) {
 			$needle     = mb_strtolower( $search );
 			$by_number  = 'patients' === $section ? self::patient_id_from_number( $search ) : 0;
 			$users      = array_values(
@@ -3659,7 +3880,7 @@ class Admin_Dashboard {
 			);
 		}
 
-		if ( '' !== $status ) {
+		if ( '' !== $status && 'archived' !== $status && 'all' !== $status && ! $db_paged ) {
 			$users = array_values(
 				array_filter(
 					$users,
@@ -3681,7 +3902,7 @@ class Admin_Dashboard {
 			);
 		}
 
-		if ( $clinic_location_id > 0 ) {
+		if ( $clinic_location_id > 0 && ! $db_paged ) {
 			$users = array_values(
 				array_filter(
 					$users,
@@ -3692,6 +3913,33 @@ class Admin_Dashboard {
 			);
 		}
 
+		// Doctors → "Session hours": who can't be booked online because no
+		// weekly session is set at any of their clinics (or for video).
+		$sessions_filter     = '';
+		$no_sessions_count   = 0;
+
+		if ( $is_doctors_section ) {
+			$sessions_filter = isset( $_GET['sessions'] ) ? sanitize_key( wp_unslash( $_GET['sessions'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
+			$sessions_filter = in_array( $sessions_filter, array( 'none', 'set' ), true ) ? $sessions_filter : '';
+
+			foreach ( $users as &$dak_doctor_row ) {
+				$dak_doctor_row['has_sessions'] = Clinics::clinics_have_sessions( isset( $clinics_by_doctor[ (int) $dak_doctor_row['id'] ] ) ? $clinics_by_doctor[ (int) $dak_doctor_row['id'] ] : array() );
+				$no_sessions_count             += $dak_doctor_row['has_sessions'] ? 0 : 1;
+			}
+			unset( $dak_doctor_row );
+
+			if ( '' !== $sessions_filter ) {
+				$users = array_values(
+					array_filter(
+						$users,
+						function ( $row ) use ( $sessions_filter ) {
+							return ( 'set' === $sessions_filter ) === $row['has_sessions'];
+						}
+					)
+				);
+			}
+		}
+
 		$sort = '';
 
 		if ( $is_doctors_section ) {
@@ -3700,8 +3948,26 @@ class Admin_Dashboard {
 			$users = self::sort_doctor_rows( $users, $sort );
 		}
 
+		if ( ! $db_paged ) {
+			$total = count( $users );
+			$users = array_slice( $users, ( $page - 1 ) * self::PER_PAGE, self::PER_PAGE );
+		}
+
 		$dashboard_url = Page_Finder::url_for_shortcode( self::SHORTCODE_TAG );
 		$section_url   = $dashboard_url ? add_query_arg( 'section', $section, $dashboard_url ) : '';
+		$page_base_url = $section_url ? add_query_arg(
+			array_filter(
+				array(
+					'search'             => $search,
+					'status'             => $is_doctors_section && 'active' === $status ? '' : $status,
+					'specialization'     => $specialization,
+					'clinic_location_id' => $clinic_location_id > 0 ? $clinic_location_id : '',
+					'sort'               => 'name_asc' !== $sort ? $sort : '',
+					'sessions'           => $sessions_filter,
+				)
+			),
+			$section_url
+		) : '';
 
 		// The Doctors directory has its own semantic-table partial; Patients
 		// and Receptionists keep the shared row template.
@@ -3729,7 +3995,11 @@ class Admin_Dashboard {
 				'specializations'    => $is_doctors_section ? Specializations::get_all() : array(),
 				'clinic_locations'   => $is_patients_section ? Clinic_Locations::get_all() : array(),
 				'sort_options'       => $is_doctors_section ? self::doctor_sort_options() : array(),
+				'no_sessions_count'  => $no_sessions_count,
+				'pagination'         => self::pagination_meta( $total, $page ),
+				'page_base_url'      => $page_base_url,
 				'filters'            => array(
+					'sessions'           => $sessions_filter,
 					'status'             => $status,
 					'specialization'     => $specialization,
 					'clinic_location_id' => $clinic_location_id,
@@ -3942,7 +4212,7 @@ class Admin_Dashboard {
 				$clinic_location = Clinic_Locations::find( $clinic_location_id );
 
 				if ( $clinic_location ) {
-					$clinic_location_label = sprintf( '%1$s — %2$s, %3$s', $clinic_location['name'], $clinic_location['area_label'], $clinic_location['city_label'] );
+					$clinic_location_label = \DoctorAKPortal\Includes\Clinic_Locations::option_label( $clinic_location );
 				}
 			}
 		}

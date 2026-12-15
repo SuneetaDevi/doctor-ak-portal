@@ -155,6 +155,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 					<p class="dak-resched-date-readout" id="dak-admin-appointment-date-readout" data-reschedule-only hidden></p>
 					<span class="dak-field-error" data-field="date"></span>
 				</div>
+				<div class="dak-field dak-record-past-field" data-edit-only>
+					<label class="dak-checkbox-label" for="dak-admin-appointment-record-past">
+						<input type="checkbox" id="dak-admin-appointment-record-past" value="1" aria-describedby="dak-admin-appointment-record-past-hint">
+						<?php esc_html_e( 'Record a past visit', 'doctor-ak-portal' ); ?>
+					</label>
+					<span class="dak-field-hint" id="dak-admin-appointment-record-past-hint"><?php esc_html_e( 'Turn on only to log a visit that already happened — this unlocks earlier dates and times that have passed.', 'doctor-ak-portal' ); ?></span>
+				</div>
 				<div class="dak-field">
 					<span class="dak-field-label" id="dak-admin-appointment-time-label" data-edit-label="<?php esc_attr_e( 'Time', 'doctor-ak-portal' ); ?>" data-reschedule-label="<?php esc_attr_e( 'Available times', 'doctor-ak-portal' ); ?>"><?php esc_html_e( 'Time', 'doctor-ak-portal' ); ?></span>
 					<input type="hidden" id="dak-admin-appointment-time">

@@ -76,6 +76,9 @@ class Appointment_Handler {
 			'status'         => isset( $_POST['status'] ) ? sanitize_key( wp_unslash( $_POST['status'] ) ) : Appointments::STATUS_CONFIRMED,
 			'payment_status' => isset( $_POST['payment_status'] ) ? sanitize_key( wp_unslash( $_POST['payment_status'] ) ) : Appointments::PAYMENT_STATUS_PENDING,
 			'payment_mode'   => isset( $_POST['payment_mode'] ) ? sanitize_key( wp_unslash( $_POST['payment_mode'] ) ) : Appointments::PAYMENT_MODE_MANUAL,
+			// The modal's "Record a past visit" switch — the only way staff can
+			// save a time that has already passed (see Appointments::is_past_slot()).
+			'record_past_visit' => ! empty( $_POST['record_past_visit'] ) && '1' === sanitize_key( wp_unslash( $_POST['record_past_visit'] ) ),
 		);
 
 		// The form's Clinic picker — required for a clinic visit, so it's
@@ -335,7 +338,39 @@ class Appointment_Handler {
 			wp_send_json_error( array( 'message' => __( 'The appointment could not be deleted. Please try again.', 'doctor-ak-portal' ) ) );
 		}
 
-		wp_send_json_success( array( 'message' => __( 'Appointment deleted.', 'doctor-ak-portal' ) ) );
+		wp_send_json_success( array( 'message' => __( 'Appointment deleted. It can be restored from WP Admin → Appointments → Trash.', 'doctor-ak-portal' ) ) );
+	}
+
+	/**
+	 * AJAX handler: admin/receptionist cancels an appointment from the
+	 * Appointments list's More menu, with an optional reason.
+	 *
+	 * @return void
+	 */
+	public function handle_admin_cancel_appointment() {
+		if ( ! check_ajax_referer( Admin_Dashboard::NONCE_ACTION, 'nonce', false ) ) {
+			wp_send_json_error( array( 'message' => __( 'Your session has expired. Please refresh the page and try again.', 'doctor-ak-portal' ) ), 403 );
+		}
+
+		if ( ! current_user_can( 'manage_options' ) && ! current_user_can( 'doctor_ak_manage_appointments' ) ) {
+			wp_send_json_error( array( 'message' => __( 'You do not have permission to do this.', 'doctor-ak-portal' ) ), 403 );
+		}
+
+		$appointment_id = isset( $_POST['appointment_id'] ) ? absint( wp_unslash( $_POST['appointment_id'] ) ) : 0;
+		$reason         = isset( $_POST['reason'] ) ? sanitize_textarea_field( wp_unslash( $_POST['reason'] ) ) : '';
+		$result         = Appointments::cancel_by_staff( $appointment_id, $reason );
+
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+		}
+
+		wp_send_json_success(
+			array(
+				'message' => $result['was_paid']
+					? __( 'Appointment cancelled. It was already paid, so the payment stays recorded until you process a refund.', 'doctor-ak-portal' )
+					: __( 'Appointment cancelled.', 'doctor-ak-portal' ),
+			)
+		);
 	}
 
 	/**

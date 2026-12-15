@@ -329,7 +329,10 @@ class Crm_Email {
 
 	private static function deliver( $to, array $composed ) {
 		self::$sending = true;
-		$ok            = Email_Template::send( $to, $composed['subject'], $composed['email'], array(), $composed['headers'] );
+		// The CRM records each send's real result, so it doesn't use the queue.
+		Email_Template::$synchronous = true;
+		$ok                          = Email_Template::send( $to, $composed['subject'], $composed['email'], array(), $composed['headers'] );
+		Email_Template::$synchronous = false;
 		self::$sending = false;
 
 		return $ok;

@@ -348,6 +348,29 @@ class Clinic_Locations {
 	}
 
 	/**
+	 * "Name — Area, City" for pickers and lists, joining only the parts
+	 * that exist (no "Name — , Karachi" when the area is blank).
+	 *
+	 * @param array $clinic_location Decoded row (name, area_label, city_label).
+	 * @return string
+	 */
+	public static function option_label( array $clinic_location ) {
+		$name  = isset( $clinic_location['name'] ) ? trim( (string) $clinic_location['name'] ) : '';
+		$place = implode(
+			', ',
+			array_filter(
+				array(
+					isset( $clinic_location['area_label'] ) ? trim( (string) $clinic_location['area_label'] ) : '',
+					isset( $clinic_location['city_label'] ) ? trim( (string) $clinic_location['city_label'] ) : '',
+				),
+				'strlen'
+			)
+		);
+
+		return implode( ' — ', array_filter( array( $name, $place ), 'strlen' ) );
+	}
+
+	/**
 	 * Every clinic-location, for the admin "Clinic" table and the "Doctor
 	 * Sessions" form's Country -> City -> Area -> Clinic picker.
 	 *

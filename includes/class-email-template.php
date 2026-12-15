@@ -95,10 +95,43 @@ class Email_Template {
 		$rendered = self::render( $subject, $email );
 		$headers  = array_merge( array( 'Content-Type: text/html; charset=UTF-8' ), self::from_headers(), $extra_headers );
 
-		self::$pending_text = $rendered['text'];
+		// Sent in the background (see Mail_Queue) so a slow or failing SMTP
+		// server never holds up the save that triggered the email. Returns
+		// true once queued; the actual send fires 'doctor_ak_email_sent'.
+		if ( ! self::$synchronous && ! Mail_Queue::send_synchronously()
+			&& Mail_Queue::enqueue( $to, $subject, $rendered['html'], $rendered['text'], $headers, $attachments )
+		) {
+			return true;
+		}
+
+		return self::deliver_now( $to, $subject, $rendered['html'], $rendered['text'], $headers, $attachments );
+	}
+
+	/**
+	 * Send immediately instead of queueing — for callers that need the real
+	 * wp_mail() result straight away (the CRM's own send log).
+	 *
+	 * @var bool
+	 */
+	public static $synchronous = false;
+
+	/**
+	 * Hands an already-rendered message to wp_mail() now, with its
+	 * plain-text alternative. Used by send() and by the background queue.
+	 *
+	 * @param string   $to          Recipient.
+	 * @param string   $subject     Subject.
+	 * @param string   $html        HTML body.
+	 * @param string   $text        Plain-text alternative.
+	 * @param string[] $headers     Headers.
+	 * @param string[] $attachments File paths.
+	 * @return bool Whether wp_mail() accepted the message.
+	 */
+	public static function deliver_now( $to, $subject, $html, $text, array $headers, array $attachments = array() ) {
+		self::$pending_text = $text;
 		add_action( 'phpmailer_init', array( __CLASS__, 'attach_text_body' ) );
 
-		$sent = wp_mail( $to, $subject, $rendered['html'], $headers, $attachments );
+		$sent = wp_mail( $to, $subject, $html, $headers, $attachments );
 
 		remove_action( 'phpmailer_init', array( __CLASS__, 'attach_text_body' ) );
 		self::$pending_text = null;

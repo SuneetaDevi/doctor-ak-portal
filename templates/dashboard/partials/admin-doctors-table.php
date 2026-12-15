@@ -55,7 +55,7 @@ endif;
 
 $dak_sort        = isset( $filters['sort'] ) && '' !== $filters['sort'] ? $filters['sort'] : 'name_asc';
 $dak_sort_options = isset( $sort_options ) ? (array) $sort_options : array();
-$dak_has_filters = '' !== $filters['status'] || '' !== $filters['specialization'] || '' !== $filters['search'] || 'name_asc' !== $dak_sort;
+$dak_has_filters = ! empty( $filters['sessions'] ) || ! in_array( $filters['status'], array( '', 'active' ), true ) || '' !== $filters['specialization'] || '' !== $filters['search'] || 'name_asc' !== $dak_sort;
 $dak_read_only   = ! empty( $read_only );
 $dak_genders     = \DoctorAKPortal\Includes\Doctor_Gender::get_all();
 $dak_live_attrs  = ' data-live-filter="doctor_ak_admin_users_filter" data-live-filter-target="#dak-admin-users-tab-content" data-live-filter-nonce="dakAdminUsers"';
@@ -86,9 +86,18 @@ $dak_live_attrs  = ' data-live-filter="doctor_ak_admin_users_filter" data-live-f
 			<div class="dak-field">
 				<label for="dak-admin-users-filter-status"><?php esc_html_e( 'Account status', 'doctor-ak-portal' ); ?></label>
 				<select id="dak-admin-users-filter-status" name="status">
-					<option value=""><?php esc_html_e( 'All statuses', 'doctor-ak-portal' ); ?></option>
 					<option value="active" <?php selected( $filters['status'], 'active' ); ?>><?php esc_html_e( 'Active', 'doctor-ak-portal' ); ?></option>
 					<option value="disabled" <?php selected( $filters['status'], 'disabled' ); ?>><?php esc_html_e( 'Deactivated', 'doctor-ak-portal' ); ?></option>
+					<option value="all" <?php selected( $filters['status'], 'all' ); ?>><?php esc_html_e( 'All statuses', 'doctor-ak-portal' ); ?></option>
+				</select>
+			</div>
+
+			<div class="dak-field">
+				<label for="dak-admin-users-filter-sessions"><?php esc_html_e( 'Session hours', 'doctor-ak-portal' ); ?></label>
+				<select id="dak-admin-users-filter-sessions" name="sessions">
+					<option value=""><?php esc_html_e( 'Any', 'doctor-ak-portal' ); ?></option>
+					<option value="none" <?php selected( $filters['sessions'] ?? '', 'none' ); ?>><?php echo esc_html( sprintf( /* translators: %d: number of doctors. */ __( 'No sessions set (%d)', 'doctor-ak-portal' ), (int) ( $no_sessions_count ?? 0 ) ) ); ?></option>
+					<option value="set" <?php selected( $filters['sessions'] ?? '', 'set' ); ?>><?php esc_html_e( 'Has sessions', 'doctor-ak-portal' ); ?></option>
 				</select>
 			</div>
 
@@ -114,7 +123,7 @@ $dak_live_attrs  = ' data-live-filter="doctor_ak_admin_users_filter" data-live-f
 
 	<section class="dak-results" aria-labelledby="dak-admin-doctors-results-title">
 	<div class="dak-results-tools">
-		<h2 class="dak-results-title" id="dak-admin-doctors-results-title"><?php esc_html_e( 'Doctors', 'doctor-ak-portal' ); ?><span class="dak-results-count"><?php echo esc_html( number_format_i18n( count( $users ) ) ); ?></span></h2>
+		<h2 class="dak-results-title" id="dak-admin-doctors-results-title"><?php esc_html_e( 'Doctors', 'doctor-ak-portal' ); ?><span class="dak-results-count"><?php echo esc_html( number_format_i18n( isset( $pagination['total'] ) ? $pagination['total'] : count( $users ) ) ); ?></span></h2>
 	</div>
 
 	<?php if ( empty( $users ) ) : ?>
@@ -185,6 +194,9 @@ $dak_live_attrs  = ' data-live-filter="doctor_ak_admin_users_filter" data-live-f
 									</span>
 									<span class="dak-cell-stack">
 										<span class="dak-cell-primary"><?php echo esc_html( $dak_doctor_name ); ?></span>
+										<?php if ( isset( $row['has_sessions'] ) && ! $row['has_sessions'] ) : ?>
+											<span class="dak-cell-note"><?php esc_html_e( 'No sessions set — not bookable online', 'doctor-ak-portal' ); ?></span>
+										<?php endif; ?>
 										<?php if ( '' !== $row['pmdc']['number'] ) : ?>
 											<span class="dak-cell-sub is-tabular"><?php echo esc_html( \DoctorAKPortal\Includes\Pmdc::label( $row['id'] ) ); ?></span>
 										<?php endif; ?>
@@ -302,6 +314,7 @@ $dak_live_attrs  = ' data-live-filter="doctor_ak_admin_users_filter" data-live-f
 													role="menuitem"
 													data-admin-delete-user
 													data-user-id="<?php echo esc_attr( $row['id'] ); ?>"
+													<?php echo \DoctorAKPortal\Includes\Dashboard_Format::confirm_delete_attrs( __( 'doctor', 'doctor-ak-portal' ), 'Dr. ' . $row['name'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside confirm_delete_attrs(). ?>
 												><?php esc_html_e( 'Delete doctor', 'doctor-ak-portal' ); ?></button>
 											<?php endif; ?>
 										</div>
@@ -401,6 +414,7 @@ $dak_live_attrs  = ' data-live-filter="doctor_ak_admin_users_filter" data-live-f
 													class="dak-button dak-button-secondary dak-button-sm is-danger"
 													data-admin-delete-user
 													data-user-id="<?php echo esc_attr( $row['id'] ); ?>"
+													<?php echo \DoctorAKPortal\Includes\Dashboard_Format::confirm_delete_attrs( __( 'doctor', 'doctor-ak-portal' ), 'Dr. ' . $row['name'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside confirm_delete_attrs(). ?>
 												><?php esc_html_e( 'Delete doctor', 'doctor-ak-portal' ); ?></button>
 											</div>
 										<?php endif; ?>
@@ -412,5 +426,6 @@ $dak_live_attrs  = ' data-live-filter="doctor_ak_admin_users_filter" data-live-f
 				</tbody>
 			</table>
 		</div>
+		<?php echo ( new \DoctorAKPortal\Includes\Template_Loader() )->get_template( 'dashboard/partials/pagination.php', array( 'pagination' => isset( $pagination ) ? $pagination : array(), 'base_url' => isset( $page_base_url ) ? $page_base_url : '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside the partial. ?>
 	<?php endif; ?>
 	</section>

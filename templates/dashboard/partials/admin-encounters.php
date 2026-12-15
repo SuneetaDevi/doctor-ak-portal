@@ -294,7 +294,7 @@ $dak_more_label = $dak_more_active > 0 ? sprintf( __( 'More filters (%d)', 'doct
 
 <section class="dak-results" id="dak-encounters-list" aria-labelledby="dak-encounters-results-title">
 	<div class="dak-results-tools">
-		<h2 class="dak-results-title" id="dak-encounters-results-title"><?php esc_html_e( 'Encounters', 'doctor-ak-portal' ); ?><span class="dak-results-count"><?php echo esc_html( number_format_i18n( count( $encounters ) ) ); ?></span></h2>
+		<h2 class="dak-results-title" id="dak-encounters-results-title"><?php esc_html_e( 'Encounters', 'doctor-ak-portal' ); ?><span class="dak-results-count"><?php echo esc_html( number_format_i18n( isset( $pagination['total'] ) ? $pagination['total'] : count( $encounters ) ) ); ?></span></h2>
 		<div class="dak-appts-sort">
 			<label for="dak-admin-encounters-sort"><?php esc_html_e( 'Sort', 'doctor-ak-portal' ); ?></label>
 			<?php // Belongs to the filter form above via form="…", so it auto-applies like every other filter. ?>
@@ -409,6 +409,7 @@ $dak_more_label = $dak_more_active > 0 ? sprintf( __( 'More filters (%d)', 'doct
 												role="menuitem"
 												data-admin-encounter-delete
 												data-encounter-id="<?php echo esc_attr( $row['id'] ); ?>"
+												<?php echo \DoctorAKPortal\Includes\Dashboard_Format::confirm_delete_attrs( __( 'encounter', 'doctor-ak-portal' ), sprintf( /* translators: %s: patient name. */ __( 'for %s', 'doctor-ak-portal' ), $dak_encounter_patient_name ), sprintf( 'ENC-%04d', $row['id'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside confirm_delete_attrs(). ?>
 											><?php esc_html_e( 'Delete encounter', 'doctor-ak-portal' ); ?></button>
 										</div>
 									</details>
@@ -419,6 +420,7 @@ $dak_more_label = $dak_more_active > 0 ? sprintf( __( 'More filters (%d)', 'doct
 				</tbody>
 			</table>
 		</div>
+		<?php echo ( new \DoctorAKPortal\Includes\Template_Loader() )->get_template( 'dashboard/partials/pagination.php', array( 'pagination' => isset( $pagination ) ? $pagination : array(), 'base_url' => isset( $page_base_url ) ? $page_base_url : '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside the partial. ?>
 	<?php endif; ?>
 </section>
 </div>

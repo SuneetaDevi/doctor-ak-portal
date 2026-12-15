@@ -267,7 +267,8 @@ class Video_Pricing {
 	public static function all_flat_for_admin() {
 		$rows = array();
 
-		foreach ( Appointments::doctor_options() as $doctor_id => $display_name ) {
+		// Active doctors only — the same list/count as everywhere else.
+		foreach ( Appointments::active_doctor_options() as $doctor_id => $display_name ) {
 			$doctor    = get_userdata( $doctor_id );
 			$full_name = $doctor ? trim( $doctor->first_name . ' ' . $doctor->last_name ) : '';
 

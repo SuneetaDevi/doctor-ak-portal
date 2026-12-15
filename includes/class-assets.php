@@ -39,4 +39,28 @@ class Assets {
 
 		return DOCTOR_AK_PORTAL_VERSION;
 	}
+
+	/**
+	 * Enqueues the shared confirmation modal + "Saved" toast helpers
+	 * (window.dakConfirm / dakConfirmGate / dakToast) used by every
+	 * dashboard's delete, cancel and save actions. Safe to call repeatedly.
+	 *
+	 * @return void
+	 */
+	public static function enqueue_ui_feedback() {
+		wp_enqueue_style(
+			'doctor-ak-portal-ui-feedback',
+			DOCTOR_AK_PORTAL_URL . 'assets/css/doctor-ak-ui-feedback.css',
+			array(),
+			self::version( 'assets/css/doctor-ak-ui-feedback.css' )
+		);
+
+		wp_enqueue_script(
+			'doctor-ak-portal-ui-feedback',
+			DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-ui-feedback.js',
+			array(),
+			self::version( 'assets/js/doctor-ak-ui-feedback.js' ),
+			true
+		);
+	}
 }

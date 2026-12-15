@@ -57,7 +57,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 							<td class="dak-col-nowrap" data-label="<?php esc_attr_e( 'Date', 'doctor-ak-portal' ); ?>">
 								<span class="dak-cell-stack">
 									<span class="is-tabular"><?php echo esc_html( \DoctorAKPortal\Includes\Dashboard_Format::date( $blog['published_at'] ? $blog['published_at'] : $blog['created_at'] ) ); ?></span>
-									<span class="dak-cell-sub"><?php echo $blog['published_at'] ? esc_html__( 'Published', 'doctor-ak-portal' ) : esc_html__( 'Created', 'doctor-ak-portal' ); ?></span>
+									<?php
+									// The Status column already says "Published" — only add a
+									// note here when the date means something else.
+									$dak_is_published = \DoctorAKPortal\Includes\Blogs::STATUS_PUBLISHED === $blog['status'];
+									$dak_date_note    = '';
+
+									if ( ! $blog['published_at'] ) {
+										$dak_date_note = __( 'Created', 'doctor-ak-portal' );
+									} elseif ( $dak_is_published && strtotime( $blog['published_at'] ) > current_time( 'timestamp' ) ) { // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- local stored time.
+										$dak_date_note = __( 'Scheduled', 'doctor-ak-portal' );
+									} elseif ( ! $dak_is_published ) {
+										$dak_date_note = __( 'Last published', 'doctor-ak-portal' );
+									}
+									?>
+									<?php if ( '' !== $dak_date_note ) : ?>
+										<span class="dak-cell-sub"><?php echo esc_html( $dak_date_note ); ?></span>
+									<?php endif; ?>
 								</span>
 							</td>
 							<td class="dak-col-status" data-label="<?php esc_attr_e( 'Status', 'doctor-ak-portal' ); ?>">
@@ -69,7 +85,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 									<details class="dak-row-menu">
 										<summary class="dak-row-menu-toggle" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: post title. */ __( 'More actions for %s', 'doctor-ak-portal' ), $blog['title'] ) ); ?>"><?php esc_html_e( 'More', 'doctor-ak-portal' ); ?></summary>
 										<div class="dak-row-menu-panel" role="menu">
-											<button type="button" class="dak-row-menu-item is-danger" role="menuitem" data-admin-blog-delete data-blog-id="<?php echo esc_attr( $blog['id'] ); ?>"><?php esc_html_e( 'Delete post', 'doctor-ak-portal' ); ?></button>
+											<button type="button" class="dak-row-menu-item is-danger" role="menuitem" data-admin-blog-delete data-blog-id="<?php echo esc_attr( $blog['id'] ); ?>"<?php echo \DoctorAKPortal\Includes\Dashboard_Format::confirm_delete_attrs( __( 'post', 'doctor-ak-portal' ), '“' . $blog['title'] . '”' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside confirm_delete_attrs(). ?>><?php esc_html_e( 'Delete post', 'doctor-ak-portal' ); ?></button>
 										</div>
 									</details>
 								</div>

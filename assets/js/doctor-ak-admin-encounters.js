@@ -17,7 +17,7 @@
 				return;
 			}
 
-			if ( ! window.confirm( window.dakAdminEncounters.confirmDelete ) ) {
+			if ( ! window.dakConfirmGate( trigger, window.dakAdminEncounters.confirmDelete ) ) {
 				return;
 			}
 
@@ -32,6 +32,7 @@
 				.then( function ( response ) { return response.json(); } )
 				.then( function ( result ) {
 					if ( result.success ) {
+						if ( window.dakToast ) { window.dakToast.flash( ( result.data && result.data.message ) || 'Saved' ); }
 						window.location.reload();
 						return;
 					}

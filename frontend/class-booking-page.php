@@ -157,7 +157,7 @@ class Booking_Page {
 				// Slot times and "today" are in the site's timezone (see
 				// Appointments::slot_statuses_for_date()), not the visitor's —
 				// shown explicitly, and used as the calendar's "today".
-				'today'               => current_time( 'Y-m-d' ),
+				'today'               => Appointments::scheduling_now( 'Y-m-d' ),
 				'timezoneLabel'       => self::timezone_label(),
 				// "Pay now" only does anything when the gateway is configured
 				// (see Swich_Payment::requires_payment()) — otherwise the

@@ -674,6 +674,55 @@ class Clinics {
 	}
 
 	/**
+	 * Whether a clinic row has at least one bookable weekly session (an
+	 * enabled period long enough for one slot).
+	 *
+	 * @param array $clinic Decoded clinic row (see get_for_doctor()).
+	 * @return bool
+	 */
+	public static function clinic_has_sessions( array $clinic ) {
+		foreach ( (array) ( $clinic['sessions'] ?? array() ) as $day ) {
+			foreach ( (array) $day as $period ) {
+				if ( ! is_array( $period ) || empty( $period['enabled'] ) ) {
+					continue;
+				}
+
+				$duration = (int) ( $period['slot_duration_minutes'] ?? 0 );
+
+				if ( $duration > 0 && self::time_to_minutes( (string) ( $period['end'] ?? '' ) ) - self::time_to_minutes( (string) ( $period['start'] ?? '' ) ) >= $duration ) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether any of these clinic rows (optionally only one type) has a
+	 * bookable session — a doctor without one can't be booked online.
+	 *
+	 * @param array  $clinics Decoded clinic rows.
+	 * @param string $type    '' (any), 'clinic' or 'video'.
+	 * @return bool
+	 */
+	public static function clinics_have_sessions( array $clinics, $type = '' ) {
+		$clinic_type = 'video' === $type ? self::TYPE_VIDEO : ( 'clinic' === $type ? self::TYPE_PHYSICAL : '' );
+
+		foreach ( $clinics as $clinic ) {
+			if ( '' !== $clinic_type && $clinic['type'] !== $clinic_type ) {
+				continue;
+			}
+
+			if ( self::clinic_has_sessions( $clinic ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Converts an 'HH:MM' time string to minutes since midnight.
 	 *
 	 * @param string $time 'HH:MM'.

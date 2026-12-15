@@ -63,6 +63,7 @@
 					saveButton.disabled = false;
 
 					if ( result.success ) {
+						if ( window.dakToast ) { window.dakToast.flash( ( result.data && result.data.message ) || 'Saved' ); }
 						window.location.reload();
 						return;
 					}

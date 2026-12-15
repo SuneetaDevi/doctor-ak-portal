@@ -231,7 +231,9 @@ class Site_Header {
 			'clinics_url'        => Page_Finder::url_for_shortcode( 'clinics_directory' ),
 			// "Book a lab test" — always linked, like Services.
 			'lab_tests_url'      => Lab_Tests_Page::public_url(),
-			'lab_cart_url'       => Lab_Checkout::compare_url(),
+			// The cart button only on lab pages (lab tests, a test / lab /
+			// category page, compare, checkout) — not across the whole site.
+			'lab_cart_url'       => Lab_Tests_Page::is_lab_request() ? Lab_Checkout::compare_url() : '',
 			'blogs_url'          => Page_Finder::url_for_shortcode( 'blogs_directory' ),
 			'doctor_specialties' => Home_Page::specialties_in_use( $directory_url ),
 			'doctor_index'       => self::doctors_for_menu(),

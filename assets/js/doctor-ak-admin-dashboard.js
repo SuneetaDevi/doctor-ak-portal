@@ -381,6 +381,7 @@
 				.then( function ( response ) { return response.json(); } )
 				.then( function ( result ) {
 					if ( result.success ) {
+						if ( window.dakToast ) { window.dakToast.flash( ( result.data && result.data.message ) || 'Saved' ); }
 						window.location.href = listUrl || window.location.href;
 						return;
 					}
@@ -410,8 +411,11 @@
 			var toggleTrigger = event.target.closest( '[data-admin-toggle-status]' );
 			var dischargeTrigger = event.target.closest( '[data-admin-toggle-discharge]' );
 			var deleteTrigger = event.target.closest( '[data-admin-delete-user]' );
+			var restoreTrigger = event.target.closest( '[data-admin-restore-user]' );
 
-			if ( toggleTrigger ) {
+			if ( restoreTrigger ) {
+				handleRestore( restoreTrigger );
+			} else if ( toggleTrigger ) {
 				handleToggleStatus( toggleTrigger );
 			} else if ( dischargeTrigger ) {
 				handleToggleDischarge( dischargeTrigger );
@@ -447,6 +451,7 @@
 			.then( function ( response ) { return response.json(); } )
 			.then( function ( result ) {
 				if ( result.success ) {
+					if ( window.dakToast ) { window.dakToast.flash( ( result.data && result.data.message ) || 'Saved' ); }
 					window.location.reload();
 					return;
 				}
@@ -521,8 +526,34 @@
 			} );
 	}
 
+	function handleRestore( trigger ) {
+		var formData = new FormData();
+		formData.append( 'action', 'doctor_ak_admin_restore_user' );
+		formData.append( 'nonce', dakAdminUsers.nonce );
+		formData.append( 'user_id', trigger.getAttribute( 'data-user-id' ) );
+		trigger.disabled = true;
+
+		fetch( dakAdminUsers.ajaxUrl, { method: 'POST', body: formData, credentials: 'same-origin' } )
+			.then( function ( response ) { return response.json(); } )
+			.then( function ( result ) {
+				if ( result.success ) {
+					if ( window.dakToast ) {
+						window.dakToast.flash( ( result.data && result.data.message ) || 'Restored' );
+					}
+					window.location.reload();
+				} else {
+					trigger.disabled = false;
+					window.alert( ( result.data && result.data.message ) || dakAdminUsers.genericError );
+				}
+			} )
+			.catch( function () {
+				trigger.disabled = false;
+				window.alert( dakAdminUsers.genericError );
+			} );
+	}
+
 	function handleDelete( trigger ) {
-		if ( ! window.confirm( dakAdminUsers.confirmDelete ) ) {
+		if ( ! window.dakConfirmGate( trigger, dakAdminUsers.confirmDelete ) ) {
 			return;
 		}
 
@@ -535,6 +566,7 @@
 			.then( function ( response ) { return response.json(); } )
 			.then( function ( result ) {
 				if ( result.success ) {
+					if ( window.dakToast ) { window.dakToast.flash( ( result.data && result.data.message ) || 'Saved' ); }
 					window.location.reload();
 				} else {
 					window.alert( ( result.data && result.data.message ) || dakAdminUsers.genericError );

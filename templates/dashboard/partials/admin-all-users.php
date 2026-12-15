@@ -75,7 +75,7 @@ $dak_live_attrs  = ' data-live-filter="doctor_ak_admin_users_filter" data-live-f
 
 	<section class="dak-results" aria-labelledby="dak-all-users-results-title">
 		<div class="dak-results-tools">
-			<h2 class="dak-results-title" id="dak-all-users-results-title"><?php esc_html_e( 'Users', 'doctor-ak-portal' ); ?><span class="dak-results-count"><?php echo esc_html( number_format_i18n( count( $users ) ) ); ?></span></h2>
+			<h2 class="dak-results-title" id="dak-all-users-results-title"><?php esc_html_e( 'Users', 'doctor-ak-portal' ); ?><span class="dak-results-count"><?php echo esc_html( number_format_i18n( isset( $pagination['total'] ) ? $pagination['total'] : count( $users ) ) ); ?></span></h2>
 		</div>
 
 		<?php if ( empty( $users ) ) : ?>
@@ -129,7 +129,7 @@ $dak_live_attrs  = ' data-live-filter="doctor_ak_admin_users_filter" data-live-f
 												<div class="dak-row-menu-panel" role="menu">
 													<button type="button" class="dak-row-menu-item" role="menuitem" data-admin-toggle-status data-user-id="<?php echo esc_attr( $row['id'] ); ?>" data-is-disabled="<?php echo $row['is_disabled'] ? '1' : '0'; ?>"><?php echo $row['is_disabled'] ? esc_html__( 'Reactivate account', 'doctor-ak-portal' ) : esc_html__( 'Deactivate account', 'doctor-ak-portal' ); ?></button>
 													<hr class="dak-row-menu-sep">
-													<button type="button" class="dak-row-menu-item is-danger" role="menuitem" data-admin-delete-user data-user-id="<?php echo esc_attr( $row['id'] ); ?>"><?php esc_html_e( 'Delete account', 'doctor-ak-portal' ); ?></button>
+													<button type="button" class="dak-row-menu-item is-danger" role="menuitem" data-admin-delete-user data-user-id="<?php echo esc_attr( $row['id'] ); ?>"<?php echo \DoctorAKPortal\Includes\Dashboard_Format::confirm_delete_attrs( __( 'account', 'doctor-ak-portal' ), $row['name'], '', \DoctorAKPortal\Frontend\Admin_User_Handler::is_archivable_patient( (int) $row['id'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside confirm_delete_attrs(). ?>><?php esc_html_e( 'Delete account', 'doctor-ak-portal' ); ?></button>
 												</div>
 											</details>
 										</div>
@@ -142,6 +142,7 @@ $dak_live_attrs  = ' data-live-filter="doctor_ak_admin_users_filter" data-live-f
 					</tbody>
 				</table>
 			</div>
+			<?php echo ( new \DoctorAKPortal\Includes\Template_Loader() )->get_template( 'dashboard/partials/pagination.php', array( 'pagination' => isset( $pagination ) ? $pagination : array(), 'base_url' => isset( $page_base_url ) ? $page_base_url : '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside the partial. ?>
 		<?php endif; ?>
 	</section>
 </div>

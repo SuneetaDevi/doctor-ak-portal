@@ -274,7 +274,7 @@ if ( ! function_exists( 'dak_profile_view_truncate' ) ) {
 							<li class="dak-dp-fact dak-dp-fact--static dak-dp-fact--next">
 								<span class="dak-dp-fact-icon" aria-hidden="true"><?php echo $dak_profile_view_icons['calendar']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
 								<span class="dak-dp-fact-text">
-									<strong><?php echo esc_html( $dak_next_available ); ?></strong>
+									<strong data-next-available-text><?php echo esc_html( $dak_next_available ); ?></strong>
 									<span><?php esc_html_e( 'Next available', 'doctor-ak-portal' ); ?></span>
 								</span>
 							</li>
@@ -366,6 +366,9 @@ if ( ! function_exists( 'dak_profile_view_truncate' ) ) {
 							id="dak-profile-picker"
 							data-doctor-id="<?php echo esc_attr( $doctor['id'] ); ?>"
 							data-doctor-name="<?php echo esc_attr( sprintf( 'Dr. %s', $doctor['name'] ) ); ?>"
+							<?php if ( ! empty( $doctor['next_available_choices'] ) ) : ?>
+								data-next-available="<?php echo esc_attr( wp_json_encode( $doctor['next_available_choices'] ) ); ?>"
+							<?php endif; ?>
 							<?php if ( ! $dak_both_types_available ) : ?>
 								data-fixed-type="<?php echo esc_attr( $doctor['video_consultation'] ? 'video' : 'clinic' ); ?>"
 							<?php endif; ?>
@@ -805,10 +808,7 @@ if ( ! function_exists( 'dak_profile_view_truncate' ) ) {
 						<p class="dak-dp-book-next">
 							<span class="dak-dp-book-next-icon" aria-hidden="true"><?php echo $dak_profile_view_icons['calendar']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
 							<span>
-								<?php
-								/* translators: %s: next open slot, e.g. "Today, 4:30 pm · Clinic". */
-								echo esc_html( sprintf( __( 'Next available: %s', 'doctor-ak-portal' ), $dak_next_available ) );
-								?>
+								<?php esc_html_e( 'Next available:', 'doctor-ak-portal' ); ?> <span data-next-available-text><?php echo esc_html( $dak_next_available ); ?></span>
 							</span>
 						</p>
 					<?php endif; ?>

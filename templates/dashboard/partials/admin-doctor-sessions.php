@@ -146,7 +146,7 @@ $dak_session_period_labels = \DoctorAKPortal\Includes\Clinics::session_periods()
 									<details class="dak-row-menu">
 										<summary class="dak-row-menu-toggle" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: doctor name. */ __( 'More actions for Dr. %s', 'doctor-ak-portal' ), $clinic['doctor']['name'] ) ); ?>"><?php esc_html_e( 'More', 'doctor-ak-portal' ); ?></summary>
 										<div class="dak-row-menu-panel" role="menu">
-											<button type="button" class="dak-row-menu-item is-danger" role="menuitem" data-admin-session-delete data-clinic-id="<?php echo esc_attr( $clinic['id'] ); ?>"><?php esc_html_e( 'Delete session', 'doctor-ak-portal' ); ?></button>
+											<button type="button" class="dak-row-menu-item is-danger" role="menuitem" data-admin-session-delete data-clinic-id="<?php echo esc_attr( $clinic['id'] ); ?>"<?php echo \DoctorAKPortal\Includes\Dashboard_Format::confirm_delete_attrs( __( 'session', 'doctor-ak-portal' ), sprintf( /* translators: 1: doctor name, 2: clinic/visit place. */ __( 'Dr. %1$s at %2$s', 'doctor-ak-portal' ), $clinic['doctor']['name'], $dak_place ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside confirm_delete_attrs(). ?>><?php esc_html_e( 'Delete session', 'doctor-ak-portal' ); ?></button>
 										</div>
 									</details>
 								</div>

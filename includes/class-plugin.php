@@ -275,6 +275,16 @@ class Plugin {
 		$this->loader->add_filter( 'wpseo_opengraph_title', $public_pages, 'filter_title', 99 );
 		$this->loader->add_filter( 'wpseo_twitter_title', $public_pages, 'filter_title', 99 );
 
+		// Dashboard pages: "<Section> – Doctor AK Portal" tab titles (not the
+		// SEO plugin's homepage title) and noindex — see Dashboard_Titles.
+		$dashboard_titles = new \DoctorAKPortal\Frontend\Dashboard_Titles();
+		foreach ( array( 'pre_get_document_title', 'wpseo_title', 'wpseo_opengraph_title', 'wpseo_twitter_title' ) as $dak_title_hook ) {
+			$this->loader->add_filter( $dak_title_hook, $dashboard_titles, 'filter_title', 100 );
+		}
+		$this->loader->add_filter( 'wp_robots', $dashboard_titles, 'filter_robots', 100 );
+		$this->loader->add_filter( 'wpseo_robots', $dashboard_titles, 'filter_yoast_robots', 100 );
+		$this->loader->add_action( 'template_redirect', $dashboard_titles, 'send_noindex_header' );
+
 		// Link previews (WhatsApp, Facebook, X…) show the site logo on every page
 		// instead of the SEO plugin's default photo — see Social_Share.
 		$social_share = new Social_Share();
@@ -314,6 +324,16 @@ class Plugin {
 		$this->loader->add_action( 'wp_ajax_nopriv_doctor_ak_swich_return', 'DoctorAKPortal\\Includes\\Swich_Payment', 'handle_return' );
 
 		$notifications = new Notifications();
+		// Doctor names without "Dr."/"Prof" titles or PMDC numbers — the site
+		// adds "Dr." itself (see Doctor_Name).
+		$this->loader->add_filter( 'get_user_metadata', 'DoctorAKPortal\\Includes\\Doctor_Name', 'filter_meta', 10, 4 );
+		$this->loader->add_filter( 'insert_user_meta', 'DoctorAKPortal\\Includes\\Doctor_Name', 'filter_insert_meta', 10, 4 );
+		$this->loader->add_filter( 'wp_pre_insert_user_data', 'DoctorAKPortal\\Includes\\Doctor_Name', 'filter_insert_data', 10, 4 );
+
+		// Notification emails are sent in the background (see Mail_Queue).
+		$this->loader->add_action( Mail_Queue::HOOK, 'DoctorAKPortal\\Includes\\Mail_Queue', 'process' );
+		$this->loader->add_action( 'wp_mail_failed', 'DoctorAKPortal\\Includes\\Mail_Queue', 'log_failure' );
+		$this->loader->add_action( Mail_Queue::NEW_USER_HOOK, 'DoctorAKPortal\\Includes\\Mail_Queue', 'process_new_user_notification' );
 		$this->loader->add_action( 'doctor_ak_appointment_created', $notifications, 'notify_created', 10, 2 );
 		$this->loader->add_action( 'doctor_ak_appointment_cancelled', $notifications, 'notify_cancelled' );
 		$this->loader->add_action( 'doctor_ak_appointment_rescheduled', $notifications, 'notify_rescheduled' );
@@ -457,6 +477,7 @@ class Plugin {
 		$admin_user_handler = new Admin_User_Handler( new Profile_Picture_Uploader() );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_save_user', $admin_user_handler, 'handle_save_user' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_delete_user', $admin_user_handler, 'handle_delete_user' );
+		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_restore_user', $admin_user_handler, 'handle_restore_user' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_toggle_status', $admin_user_handler, 'handle_toggle_status' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_toggle_discharge', $admin_user_handler, 'handle_toggle_discharge' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_upload_profile_picture', $admin_user_handler, 'handle_upload_profile_picture' );
@@ -491,6 +512,7 @@ class Plugin {
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_appointment_save', $appointment_handler, 'handle_admin_save_appointment' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_appointment_reschedule', $appointment_handler, 'handle_admin_reschedule_appointment' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_appointment_delete', $appointment_handler, 'handle_admin_delete_appointment' );
+		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_appointment_cancel', $appointment_handler, 'handle_admin_cancel_appointment' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_encounter_note_save', $appointment_handler, 'handle_admin_save_encounter_note' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_appointment_print', $appointment_handler, 'handle_print' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_invoice_download', $appointment_handler, 'handle_download_invoice' );
