@@ -8624,3 +8624,292 @@ body.dak-app-page .dak-portal .dak-encounter-lab-choice-field [hidden] {
 body.dak-app-page .dak-portal .dak-lab-picker-footer:not( :has( button:not( [hidden] ) ) ) {
 	display: none !important;
 }
+/* ==========================================================================
+   Lab tests — payment badges and Pay now (patient portal), the Paid /
+   Unpaid filter and refund form (admin Orders), booking settings and the
+   date lists (clinic holidays, a lab's closed days).
+   ========================================================================== */
+
+body.dak-app-page .dak-portal .dak-lab-pay-badge {
+	display: inline-flex !important;
+	align-self: flex-start !important;
+	margin: 2px 0 !important;
+	padding: 1px 9px !important;
+	border-radius: 999px !important;
+	background: var( --dak-tint-amber, #fdf3e1 ) !important;
+	color: var( --dak-tint-amber-text, #8a5a00 ) !important;
+	font-size: 12px !important;
+	font-weight: 700 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pay-badge.is-paid {
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+	color: var( --dak-primary, #16634b ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pay-badge.is-failed {
+	background: #fdecec !important;
+	color: #a52a2a !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pay-badge.is-refunded {
+	background: var( --dak-bg-subtle ) !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pay {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 8px 12px !important;
+	margin: 12px 0 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pay small {
+	color: var( --dak-muted ) !important;
+	font-size: 13px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pay-error {
+	flex-basis: 100% !important;
+	margin: 0 !important;
+	color: #a52a2a !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pay-error[hidden] {
+	display: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pay-filter {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 8px !important;
+	margin: 0 0 16px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pay-filter > span {
+	color: var( --dak-muted ) !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pay-filter .dak-lab-status-tab {
+	min-height: 30px !important;
+	padding: 0 12px !important;
+	font-size: 13px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pay-filter .dak-lab-status-tab.is-active,
+body.dak-app-page .dak-portal .dak-lab-pay-filter .dak-lab-status-tab[aria-current='page'] {
+	border-color: var( --dak-primary ) !important;
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+	color: var( --dak-primary ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-refund {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 6px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-refund input[type='text'] {
+	flex: 1 1 140px !important;
+	min-height: 32px !important;
+	padding: 4px 8px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: 8px !important;
+	font-size: 13px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-settings {
+	margin: 0 0 16px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: 12px !important;
+	background: var( --dak-bg-card ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-settings > summary {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: baseline !important;
+	gap: 4px 12px !important;
+	padding: 12px 16px !important;
+	cursor: pointer !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-settings > summary::-webkit-details-marker {
+	display: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-settings > summary::after {
+	content: '▾' !important;
+	margin-left: auto !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-settings[open] > summary::after {
+	content: '▴' !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-settings > summary span {
+	color: var( --dak-muted ) !important;
+	font-size: 13px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-settings-form {
+	display: grid !important;
+	gap: 14px !important;
+	padding: 0 16px 16px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-settings-form input[type='number'] {
+	max-width: 120px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-settings-form .dak-button {
+	justify-self: start !important;
+}
+
+.dak-date-list {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 6px !important;
+	margin: 4px 0 8px !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+.dak-date-list li {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 6px !important;
+	margin: 0 !important;
+	padding: 3px 4px 3px 10px !important;
+	border: 1px solid var( --dak-border, #e3e6ea ) !important;
+	border-radius: 999px !important;
+	background: var( --dak-bg-subtle, #f3f5f7 ) !important;
+	font-size: 13px !important;
+}
+
+.dak-date-list li.is-past {
+	opacity: 0.55 !important;
+}
+
+.dak-date-list-remove {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 22px !important;
+	height: 22px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: 0 !important;
+	border-radius: 50% !important;
+	background: transparent !important;
+	color: var( --dak-muted, #526273 ) !important;
+	font-size: 16px !important;
+	line-height: 1 !important;
+	cursor: pointer !important;
+}
+
+.dak-date-list-remove:hover {
+	background: #fdecec !important;
+	color: #a52a2a !important;
+}
+
+.dak-date-list-empty {
+	margin: 2px 0 6px !important;
+	color: var( --dak-muted, #526273 ) !important;
+	font-size: 13px !important;
+}
+
+.dak-date-list-empty[hidden] {
+	display: none !important;
+}
+
+.dak-date-list-add {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 8px !important;
+	align-items: center !important;
+}
+
+.dak-date-list-add input {
+	min-height: 36px !important;
+	padding: 4px 10px !important;
+	border: 1px solid var( --dak-border, #e3e6ea ) !important;
+	border-radius: 8px !important;
+	font: inherit !important;
+	font-size: 14px !important;
+}
+
+.dak-date-list-add input[type='text'] {
+	flex: 1 1 200px !important;
+}
+
+/* Lab tests → Prices: upload with a lab, column matching, preview blocks. */
+body.dak-app-page .dak-portal .dak-lab-csv-upload {
+	display: grid !important;
+	grid-template-columns: repeat( auto-fit, minmax( 220px, 1fr ) ) !important;
+	align-items: end !important;
+	gap: 12px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-csv-upload .dak-button {
+	justify-self: start !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-csv-help {
+	margin-top: 14px !important;
+	font-size: 14px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-csv-help summary {
+	cursor: pointer !important;
+	font-weight: 600 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-csv-help ul {
+	margin: 8px 0 0 18px !important;
+	color: var( --dak-muted ) !important;
+	line-height: 1.5 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-csv-downloads {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 8px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-csv-block {
+	margin: 18px 0 !important;
+	padding: 14px 16px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: 12px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-csv-block legend,
+body.dak-app-page .dak-portal .dak-lab-csv-block h3 {
+	padding: 0 6px !important;
+	font-size: 15px !important;
+	font-weight: 700 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-csv-errors {
+	border-color: #f1c4c4 !important;
+	background: #fffafa !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-csv-skipped-dl {
+	margin: 0 0 10px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-csv-map select,
+body.dak-app-page .dak-portal .dak-lab-csv-block select {
+	min-width: 220px !important;
+	max-width: 100% !important;
+}

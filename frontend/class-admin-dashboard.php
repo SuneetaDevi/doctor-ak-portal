@@ -1042,9 +1042,11 @@ class Admin_Dashboard {
 			);
 		}
 
-		// Lab Tests → Orders: staff's "Book lab test" dialog.
+		// Lab Tests → Orders: staff's "Book lab test" dialog; the date lists
+		// (clinic holidays, a lab's closed days) and the price import screen.
 		if ( Admin_Labs::SECTION === self::requested_section() && Admin_Labs::can_manage() ) {
 			Admin_Labs::enqueue_booking();
+			wp_enqueue_script( 'doctor-ak-portal-date-list', DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-date-list.js', array(), Assets::version( 'assets/js/doctor-ak-date-list.js' ), true );
 		}
 
 		if ( 'encounter' === self::requested_section() ) {

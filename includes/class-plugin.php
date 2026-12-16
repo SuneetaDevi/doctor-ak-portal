@@ -399,6 +399,10 @@ class Plugin {
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::DEMO_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_demo' );
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::LAB_DELETE_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_delete_lab' );
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::REVIEW_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_review_status' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::SETTINGS_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_booking_settings' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::CSV_MAP_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_prices_map' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::CSV_SKIPPED_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_prices_skipped' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::CSV_TEMPLATE_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_prices_template' );
 		// Staff book lab tests for a patient ("Book lab test", Patients → "Book lab").
 		$this->loader->add_action( 'wp_ajax_' . \DoctorAKPortal\Frontend\Admin_Labs::BOOK_AJAX_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_book_ajax' );
 
@@ -632,6 +636,14 @@ class Plugin {
 		$this->loader->add_action( 'wp_login', 'DoctorAKPortal\Includes\Lab_Cart', 'on_login', 10, 2 );
 		$this->loader->add_action( 'wp_logout', 'DoctorAKPortal\Includes\Lab_Cart', 'on_logout' );
 		$this->loader->add_action( 'init', 'DoctorAKPortal\Includes\Lab_Cart', 'sync_account', 20 );
+
+		// Lab tests: online payment (Pay now / Pay later) through the Swich
+		// gateway. The gateway's server-to-server callback comes in through
+		// the shared doctor_ak_swich_callback (Swich_Payment routes "DAKL…"
+		// transactions to Lab_Payments); the return page is open to anyone.
+		$this->loader->add_action( 'wp_ajax_doctor_ak_lab_pay', 'DoctorAKPortal\Includes\Lab_Payments', 'ajax_start' );
+		$this->loader->add_action( 'wp_ajax_doctor_ak_lab_pay_return', 'DoctorAKPortal\Includes\Lab_Payments', 'handle_return' );
+		$this->loader->add_action( 'wp_ajax_nopriv_doctor_ak_lab_pay_return', 'DoctorAKPortal\Includes\Lab_Payments', 'handle_return' );
 
 		$symptom_checker = new Symptom_Checker( new Template_Loader() );
 		$this->loader->add_action( 'init', $symptom_checker, 'register' );

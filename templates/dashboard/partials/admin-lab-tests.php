@@ -33,13 +33,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 $dak_notices = array(
 	'collected'  => __( 'Marked as sample collected.', 'doctor-ak-portal' ),
 	'paid'       => __( 'Payment recorded.', 'doctor-ak-portal' ),
+	'refunded'   => __( 'Refund sent through the payment gateway.', 'doctor-ak-portal' ),
+	'settings_saved' => __( 'Booking settings saved.', 'doctor-ak-portal' ),
 	'cancelled'  => __( 'Order cancelled.', 'doctor-ak-portal' ),
 	'uploaded'   => __( 'Results uploaded. The patient and doctor have been notified.', 'doctor-ak-portal' ),
 	'lab_saved'  => __( 'Lab saved.', 'doctor-ak-portal' ),
 	'test_saved' => __( 'Test saved.', 'doctor-ak-portal' ),
 	'package_saved'    => __( 'Package saved.', 'doctor-ak-portal' ),
 	'categories_saved' => __( 'Categories saved.', 'doctor-ak-portal' ),
-	'csv_preview'      => __( 'File read. Check the changes below, then import.', 'doctor-ak-portal' ),
+	'csv_read'         => __( 'File read. Check which column is which, then continue to the preview.', 'doctor-ak-portal' ),
+	'csv_preview'      => __( 'Check the changes below, choose what to do with new tests and categories, then import.', 'doctor-ak-portal' ),
 	'csv_imported'     => __( 'Prices imported.', 'doctor-ak-portal' ),
 	'demo_installed'   => __( 'Demo data installed.', 'doctor-ak-portal' ),
 	'demo_removed'     => __( 'Demo data removed.', 'doctor-ak-portal' ),
@@ -115,11 +118,26 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 		// One lab's orders (Dashboard → Labs → Bookings): keep the filter on every link.
 		$lab_filter    = isset( $lab_filter ) ? (string) $lab_filter : '';
 		$lab_filter_id = isset( $lab_filter_id ) ? (int) $lab_filter_id : 0;
+		$payment       = isset( $payment ) ? (string) $payment : '';
 		$dak_all_labs  = $urls['orders'];
 
 		if ( $lab_filter_id > 0 ) {
 			$urls['orders'] = add_query_arg( 'lab', $lab_filter_id, $urls['orders'] );
 		}
+
+		$dak_no_pay_url = $urls['orders'];
+
+		// The Paid / Unpaid filter sticks across the status tabs, search and pages.
+		if ( '' !== $payment ) {
+			$urls['orders'] = add_query_arg( 'payment', $payment, $urls['orders'] );
+		}
+
+		$dak_pay_pill = array(
+			'paid'     => 'dak-status-pill-is-active',
+			'unpaid'   => 'dak-status-pill-is-pending',
+			'failed'   => 'dak-status-pill-is-cancelled',
+			'refunded' => 'dak-status-pill-is-neutral',
+		);
 		?>
 		<?php if ( '' !== $lab_filter ) : ?>
 			<p class="dak-alert dak-alert-info">
@@ -160,6 +178,13 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 			<?php endif; ?>
 		</form>
 
+		<nav class="dak-lab-pay-filter" aria-label="<?php esc_attr_e( 'Payment', 'doctor-ak-portal' ); ?>">
+			<span><?php esc_html_e( 'Payment:', 'doctor-ak-portal' ); ?></span>
+			<?php foreach ( array( '' => __( 'All', 'doctor-ak-portal' ), 'paid' => __( 'Paid', 'doctor-ak-portal' ), 'unpaid' => __( 'Unpaid', 'doctor-ak-portal' ) ) as $dak_pay_key => $dak_pay_label ) : ?>
+				<a class="dak-lab-status-tab<?php echo $dak_pay_key === $payment ? ' is-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( array_filter( array( 'status' => $status, 'search' => $search, 'payment' => $dak_pay_key ) ), $dak_no_pay_url ) ); ?>"<?php echo $dak_pay_key === $payment ? ' aria-current="page"' : ''; ?>><?php echo esc_html( $dak_pay_label ); ?></a>
+			<?php endforeach; ?>
+		</nav>
+
 		<?php if ( empty( $orders ) ) : ?>
 			<p class="dak-empty-state">
 				<?php
@@ -180,11 +205,12 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 		<div class="dak-lab-admin-orders">
 			<?php foreach ( $orders as $order ) : ?>
 				<?php
-				$dak_hidden = function () use ( $order, $status, $search, $dak_nonce ) {
+				$dak_hidden = function () use ( $order, $status, $search, $dak_nonce, $payment ) {
 					return '<input type="hidden" name="_wpnonce" value="' . esc_attr( $dak_nonce ) . '">'
 						. '<input type="hidden" name="order_id" value="' . esc_attr( $order['id'] ) . '">'
 						. '<input type="hidden" name="return_status" value="' . esc_attr( $status ) . '">'
-						. '<input type="hidden" name="return_search" value="' . esc_attr( $search ) . '">';
+						. '<input type="hidden" name="return_search" value="' . esc_attr( $search ) . '">'
+						. '<input type="hidden" name="return_payment" value="' . esc_attr( $payment ) . '">';
 				};
 				?>
 				<article class="dak-lab-admin-order is-<?php echo esc_attr( $order['status'] ); ?>">
@@ -264,7 +290,14 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 							<?php if ( $order['share_amount'] > 0 ) : ?>
 								<span class="dak-lab-admin-sub"><?php echo esc_html( sprintf( /* translators: 1: platform share, 2: lab's share. */ __( 'Platform %1$s · Lab %2$s', 'doctor-ak-portal' ),$dak_exact( $order['share_amount'] ), $dak_exact( $order['lab_amount'] ) ) ); ?></span>
 							<?php endif; ?>
-							<span class="dak-status-pill <?php echo $order['is_paid'] ? 'dak-status-pill-is-active' : 'dak-status-pill-is-pending'; ?>"><?php echo esc_html( $order['is_paid'] ? __( 'Paid', 'doctor-ak-portal' ) : __( 'Pay at collection', 'doctor-ak-portal' ) ); ?></span>
+							<?php // Payment status, apart from the sample status below — and how it was / will be paid. ?>
+							<span class="dak-status-pill <?php echo esc_attr( isset( $dak_pay_pill[ $order['payment_status'] ] ) ? $dak_pay_pill[ $order['payment_status'] ] : 'dak-status-pill-is-pending' ); ?>"><?php echo esc_html( $order['payment_status_label'] ); ?></span>
+							<?php if ( '' !== $order['payment_method_label'] ) : ?>
+								<span class="dak-lab-admin-sub"><?php echo esc_html( $order['payment_method_label'] ); ?><?php echo '' !== $order['paid_at'] ? ' · ' . esc_html( \DoctorAKPortal\Includes\Dashboard_Format::datetime( $order['paid_at'] ) ) : ''; ?></span>
+							<?php endif; ?>
+							<?php if ( 'online' === $order['payment_method'] && '' !== $order['payment_ref'] ) : ?>
+								<span class="dak-lab-admin-sub"><?php echo esc_html( sprintf( /* translators: %s: payment reference. */ __( 'Ref %s', 'doctor-ak-portal' ), $order['payment_ref'] ) ); ?></span>
+							<?php endif; ?>
 						<?php endif; ?>
 						<span class="dak-status-pill <?php echo esc_attr( $dak_pill[ $order['status'] ] ); ?>"><?php echo esc_html( $order['status_label'] ); ?></span>
 					</div>
@@ -294,12 +327,22 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 							<a class="dak-button dak-button-secondary dak-button-sm" href="<?php echo esc_url( $order['report_url'] ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'View results', 'doctor-ak-portal' ); ?></a>
 						<?php endif; ?>
 
-						<?php if ( $order['total'] > 0 && ! $order['is_paid'] && Lab_Orders::STATUS_CANCELLED !== $order['status'] ) : ?>
+						<?php if ( $order['total'] > 0 && in_array( $order['payment_status'], array( Lab_Orders::PAYMENT_UNPAID, Lab_Orders::PAYMENT_FAILED ), true ) && ! in_array( $order['status'], array( Lab_Orders::STATUS_CANCELLED, Lab_Orders::STATUS_SUGGESTED ), true ) ) : ?>
 							<form method="post" action="<?php echo esc_url( $post_url ); ?>">
 								<input type="hidden" name="action" value="<?php echo esc_attr( $actions['order'] ); ?>">
 								<input type="hidden" name="do" value="paid">
 								<?php echo $dak_hidden(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the closure. ?>
-								<button type="submit" class="dak-button dak-button-secondary dak-button-sm"><?php esc_html_e( 'Mark paid', 'doctor-ak-portal' ); ?></button>
+								<button type="submit" class="dak-button dak-button-secondary dak-button-sm" title="<?php esc_attr_e( 'Record a cash payment', 'doctor-ak-portal' ); ?>"><?php esc_html_e( 'Mark paid (cash)', 'doctor-ak-portal' ); ?></button>
+							</form>
+						<?php endif; ?>
+
+						<?php if ( \DoctorAKPortal\Includes\Lab_Payments::can_refund( $order ) ) : ?>
+							<form method="post" action="<?php echo esc_url( $post_url ); ?>" class="dak-lab-refund" onsubmit="return window.confirm('<?php echo esc_js( sprintf( /* translators: %s: amount. */ __( 'Refund %s to the patient through the payment gateway? This can’t be undone.', 'doctor-ak-portal' ), $dak_money( $order['total'] ) ) ); ?>');">
+								<input type="hidden" name="action" value="<?php echo esc_attr( $actions['order'] ); ?>">
+								<input type="hidden" name="do" value="refund">
+								<?php echo $dak_hidden(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the closure. ?>
+								<input type="text" name="reason" maxlength="200" placeholder="<?php esc_attr_e( 'Reason (optional)', 'doctor-ak-portal' ); ?>" aria-label="<?php esc_attr_e( 'Refund reason', 'doctor-ak-portal' ); ?>">
+								<button type="submit" class="dak-button dak-button-secondary dak-button-sm"><?php esc_html_e( 'Refund online payment', 'doctor-ak-portal' ); ?></button>
 							</form>
 						<?php endif; ?>
 
@@ -347,6 +390,49 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 				<button type="submit" class="dak-button dak-button-secondary dak-button-sm"><?php echo esc_html( $demo ? __( 'Remove demo data', 'doctor-ak-portal' ) : __( 'Install demo data', 'doctor-ak-portal' ) ); ?></button>
 			</form>
 		</div>
+
+		<?php
+		// The booking calendar: how far ahead, and clinic-wide holidays.
+		$dak_booking_settings = isset( $booking_settings ) ? $booking_settings : array( 'ahead_days' => 7, 'holidays' => array() );
+		$dak_holiday_lines    = array();
+
+		foreach ( $dak_booking_settings['holidays'] as $dak_hol_date => $dak_hol_name ) {
+			$dak_holiday_lines[] = trim( $dak_hol_date . ' ' . $dak_hol_name );
+		}
+		?>
+		<details class="dak-lab-settings"<?php echo 'settings_saved' === $notice ? ' open' : ''; ?>>
+			<summary>
+				<strong><?php esc_html_e( 'Booking settings', 'doctor-ak-portal' ); ?></strong>
+				<span>
+					<?php
+					echo esc_html(
+						sprintf(
+							/* translators: 1: number of days, 2: number of holidays. */
+							_n( 'Patients book up to %1$d day ahead · %2$s', 'Patients book up to %1$d days ahead · %2$s', $dak_booking_settings['ahead_days'], 'doctor-ak-portal' ),
+							$dak_booking_settings['ahead_days'],
+							/* translators: %d: number of holidays. */
+							sprintf( _n( '%d holiday', '%d holidays', count( $dak_holiday_lines ), 'doctor-ak-portal' ), count( $dak_holiday_lines ) )
+						)
+					);
+					?>
+				</span>
+			</summary>
+			<form method="post" action="<?php echo esc_url( $post_url ); ?>" class="dak-lab-settings-form">
+				<input type="hidden" name="action" value="<?php echo esc_attr( $actions['settings'] ); ?>">
+				<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
+				<div class="dak-field">
+					<label for="dak-lab-ahead"><?php esc_html_e( 'How many days ahead can patients book?', 'doctor-ak-portal' ); ?></label>
+					<input type="number" id="dak-lab-ahead" name="ahead_days" min="0" max="<?php echo esc_attr( \DoctorAKPortal\Includes\Lab_Orders::BOOK_AHEAD_DAYS ); ?>" value="<?php echo esc_attr( $dak_booking_settings['ahead_days'] ); ?>" required aria-describedby="dak-lab-ahead-help">
+					<small id="dak-lab-ahead-help"><?php esc_html_e( 'From today up to this many days ahead (7 = today and the next 7 days). 0 = today only.', 'doctor-ak-portal' ); ?></small>
+				</div>
+				<div class="dak-field" data-dak-date-list data-with-name>
+					<label for="dak-lab-holidays"><?php esc_html_e( 'Clinic holidays — no lab takes bookings on these days', 'doctor-ak-portal' ); ?></label>
+					<textarea id="dak-lab-holidays" name="holidays" rows="4" placeholder="2026-12-25 Christmas" aria-describedby="dak-lab-holidays-help"><?php echo esc_textarea( implode( "\n", $dak_holiday_lines ) ); ?></textarea>
+					<small id="dak-lab-holidays-help"><?php esc_html_e( 'One per line: the date (YYYY-MM-DD) and an optional name. A single lab’s own closed days are set on that lab (Edit → Closed dates).', 'doctor-ak-portal' ); ?></small>
+				</div>
+				<button type="submit" class="dak-button dak-button-primary dak-button-sm"><?php esc_html_e( 'Save booking settings', 'doctor-ak-portal' ); ?></button>
+			</form>
+		</details>
 
 		<?php if ( empty( $labs ) ) : ?>
 			<div class="dak-lab-setup">
@@ -556,9 +642,10 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 					<?php endforeach; ?>
 				</select>
 			</div>
-			<div class="dak-field">
-				<label for="dak-lab-blocked"><?php esc_html_e( 'Closed dates (YYYY-MM-DD, one per line — e.g. public holidays)', 'doctor-ak-portal' ); ?></label>
-				<textarea id="dak-lab-blocked" name="blocked_dates" rows="3" placeholder="2026-12-25"><?php echo esc_textarea( $lab ? implode( "\n", $lab['blocked_dates'] ) : '' ); ?></textarea>
+			<div class="dak-field" data-dak-date-list>
+				<label for="dak-lab-blocked"><?php esc_html_e( 'Closed dates — days this lab takes no bookings', 'doctor-ak-portal' ); ?></label>
+				<textarea id="dak-lab-blocked" name="blocked_dates" rows="3" placeholder="2026-12-25" aria-describedby="dak-lab-blocked-help"><?php echo esc_textarea( $lab ? implode( "\n", $lab['blocked_dates'] ) : '' ); ?></textarea>
+				<small id="dak-lab-blocked-help"><?php esc_html_e( 'Clinic-wide holidays (Partner labs → Booking settings) apply to every lab already — add only this lab’s extra closed days here.', 'doctor-ak-portal' ); ?></small>
 			</div>
 
 			<label class="dak-lab-check">
@@ -895,71 +982,286 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 		</form>
 
 	<?php elseif ( 'prices' === $view ) : ?>
+		<?php
+		$import      = isset( $import ) && is_array( $import ) ? $import : null;
+		$import_step = isset( $import_step ) ? $import_step : 'map';
+		$dak_plan    = $import && ! empty( $import['plan'] ) && 'preview' === $import_step ? $import['plan'] : null;
+		$dak_labs_by = array_column( $labs, null, 'id' );
+		?>
 
 		<div class="dak-lab-csv">
 			<section class="dak-form-card dak-form-card-padded">
-				<h2><?php esc_html_e( 'Export prices', 'doctor-ak-portal' ); ?></h2>
-				<p class="dak-field-hint"><?php esc_html_e( 'Download every lab’s prices as a CSV file. Use it as the template for imports: edit in Excel or Google Sheets, then import it below.', 'doctor-ak-portal' ); ?></p>
-				<form method="post" action="<?php echo esc_url( $post_url ); ?>">
-					<input type="hidden" name="action" value="<?php echo esc_attr( $actions['csv_export'] ); ?>">
-					<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
-					<button type="submit" class="dak-button dak-button-secondary"><?php esc_html_e( 'Download CSV', 'doctor-ak-portal' ); ?></button>
-				</form>
-			</section>
-
-			<section class="dak-form-card dak-form-card-padded">
-				<h2><?php esc_html_e( 'Import prices', 'doctor-ak-portal' ); ?></h2>
-				<p class="dak-field-hint">
-					<?php esc_html_e( 'Columns:', 'doctor-ak-portal' ); ?>
-					<code>lab_slug, test_slug, test_name, category, aliases, price, original_price, home_sampling, active</code>.
-					<?php esc_html_e( 'A test not in the catalog yet is added when its test_name is given. Nothing is changed until you confirm, and nothing missing from the file is deleted.', 'doctor-ak-portal' ); ?>
-				</p>
-				<?php if ( ! empty( $labs ) ) : ?>
-					<p class="dak-field-hint"><?php esc_html_e( 'Lab slugs:', 'doctor-ak-portal' ); ?> <?php echo esc_html( implode( ', ', wp_list_pluck( $labs, 'slug' ) ) ); ?></p>
-				<?php endif; ?>
+				<h2><?php esc_html_e( 'Import a price list', 'doctor-ak-portal' ); ?></h2>
+				<p class="dak-field-hint"><?php esc_html_e( 'Upload the lab’s own file — CSV or Excel (.xlsx), with its own column headings. Choose the lab it’s for, and the file doesn’t need a lab column. You’ll match the columns and check every change before anything is saved; nothing missing from the file is deleted.', 'doctor-ak-portal' ); ?></p>
 				<form method="post" action="<?php echo esc_url( $post_url ); ?>" enctype="multipart/form-data" class="dak-lab-csv-upload">
 					<input type="hidden" name="action" value="<?php echo esc_attr( $actions['csv_upload'] ); ?>">
 					<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
-					<input type="file" name="csv" accept=".csv,text/csv" required aria-label="<?php esc_attr_e( 'CSV file', 'doctor-ak-portal' ); ?>">
-					<button type="submit" class="dak-button dak-button-primary"><?php esc_html_e( 'Check file', 'doctor-ak-portal' ); ?></button>
+					<div class="dak-field">
+						<label for="dak-csv-lab"><?php esc_html_e( 'Lab', 'doctor-ak-portal' ); ?></label>
+						<select id="dak-csv-lab" name="lab_id" aria-describedby="dak-csv-lab-help">
+							<option value="0"><?php esc_html_e( '— Several labs: use the file’s lab column —', 'doctor-ak-portal' ); ?></option>
+							<?php foreach ( $labs as $dak_lab ) : ?>
+								<option value="<?php echo esc_attr( $dak_lab['id'] ); ?>"<?php selected( $import ? (int) $import['lab_id'] : 0, (int) $dak_lab['id'] ); ?>><?php echo esc_html( $dak_lab['name'] ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<small id="dak-csv-lab-help"><?php esc_html_e( 'Every row is imported for this lab. Leave it on “Several labs” only if the file has a column with each row’s lab (its name or slug).', 'doctor-ak-portal' ); ?></small>
+					</div>
+					<div class="dak-field">
+						<label for="dak-csv-file"><?php esc_html_e( 'File', 'doctor-ak-portal' ); ?></label>
+						<input type="file" id="dak-csv-file" name="csv" accept=".csv,.xlsx,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+					</div>
+					<button type="submit" class="dak-button dak-button-primary"><?php esc_html_e( 'Read file', 'doctor-ak-portal' ); ?></button>
 				</form>
+
+				<details class="dak-lab-csv-help">
+					<summary><?php esc_html_e( 'What the file can contain', 'doctor-ak-portal' ); ?></summary>
+					<ul>
+						<li><?php esc_html_e( 'Needed: a test name and a price on every row (any headings — e.g. “Test Name”, “Investigation”, “Rate”, “Charges”). Prices like “Rs. 1,500/-” are fine.', 'doctor-ak-portal' ); ?></li>
+						<li><?php esc_html_e( 'Optional: original price / MRP (shown struck through), category, other names, sample type, report time, preparation, description / what it’s for, home sampling and active (yes/no).', 'doctor-ak-portal' ); ?></li>
+						<li><?php esc_html_e( 'Tests are matched by name or other names (aliases). A test we don’t have yet can be added, matched to one we have, or skipped — you choose in the preview. A new category is listed for you to confirm.', 'doctor-ak-portal' ); ?></li>
+						<li><?php esc_html_e( 'An existing test’s details are only filled in where empty — your catalog text is never overwritten.', 'doctor-ak-portal' ); ?></li>
+						<li><?php esc_html_e( 'Files: CSV (UTF-8, with or without BOM; Excel’s “Unicode text” too) or Excel .xlsx (the first sheet). Title rows above the headings are skipped.', 'doctor-ak-portal' ); ?></li>
+						<?php if ( ! empty( $labs ) ) : ?>
+							<li><?php esc_html_e( 'Lab names / slugs for a lab column:', 'doctor-ak-portal' ); ?> <?php echo esc_html( implode( ', ', array_map( function ( $dak_l ) { return $dak_l['name'] . ' (' . $dak_l['slug'] . ')'; }, $labs ) ) ); ?></li>
+						<?php endif; ?>
+					</ul>
+				</details>
+			</section>
+
+			<section class="dak-form-card dak-form-card-padded">
+				<h2><?php esc_html_e( 'Template and export', 'doctor-ak-portal' ); ?></h2>
+				<p class="dak-field-hint"><?php esc_html_e( 'The template has every column we read, with example rows. The export is every lab’s current prices in the same format — edit it in Excel or Google Sheets and import it back.', 'doctor-ak-portal' ); ?></p>
+				<p class="dak-field-hint"><code><?php echo esc_html( implode( ', ', \DoctorAKPortal\Includes\Lab_Price_Csv::COLUMNS ) ); ?></code></p>
+				<div class="dak-lab-csv-downloads">
+					<form method="post" action="<?php echo esc_url( $post_url ); ?>">
+						<input type="hidden" name="action" value="<?php echo esc_attr( $actions['csv_template'] ); ?>">
+						<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
+						<button type="submit" class="dak-button dak-button-secondary"><?php esc_html_e( 'Download template', 'doctor-ak-portal' ); ?></button>
+					</form>
+					<form method="post" action="<?php echo esc_url( $post_url ); ?>">
+						<input type="hidden" name="action" value="<?php echo esc_attr( $actions['csv_export'] ); ?>">
+						<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
+						<button type="submit" class="dak-button dak-button-secondary"><?php esc_html_e( 'Export current prices', 'doctor-ak-portal' ); ?></button>
+					</form>
+				</div>
 			</section>
 		</div>
 
-		<?php if ( ! empty( $import ) ) : ?>
-			<?php $dak_c = $import['counts']; ?>
+		<?php if ( $import && ! $dak_plan ) : ?>
+			<?php // Step 2: which column is which. ?>
 			<section class="dak-form-card dak-form-card-padded dak-lab-csv-preview">
-				<h2><?php esc_html_e( 'Ready to import', 'doctor-ak-portal' ); ?></h2>
+				<h2><?php esc_html_e( 'Match the columns', 'doctor-ak-portal' ); ?></h2>
+				<p class="dak-field-hint">
+					<?php
+					echo esc_html(
+						sprintf(
+							/* translators: 1: file name, 2: number of rows, 3: lab name or "the lab column". */
+							__( '%1$s — %2$d rows, for %3$s. We’ve guessed what each column is (and remember your choices for this lab next time). Check them, then continue to the preview.', 'doctor-ak-portal' ),
+							$import['file'],
+							count( $import['rows'] ),
+							$import['lab_id'] && isset( $dak_labs_by[ $import['lab_id'] ] ) ? $dak_labs_by[ $import['lab_id'] ]['name'] : __( 'the lab named on each row', 'doctor-ak-portal' )
+						)
+					);
+					?>
+				</p>
+				<form method="post" action="<?php echo esc_url( $post_url ); ?>">
+					<input type="hidden" name="action" value="<?php echo esc_attr( $actions['csv_map'] ); ?>">
+					<input type="hidden" name="import" value="<?php echo esc_attr( $key ); ?>">
+					<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
+					<div class="dak-data-table-wrap">
+						<table class="dak-data-table dak-lab-csv-map">
+							<thead>
+								<tr>
+									<th scope="col"><?php esc_html_e( 'Column in the file', 'doctor-ak-portal' ); ?></th>
+									<th scope="col"><?php esc_html_e( 'Example', 'doctor-ak-portal' ); ?></th>
+									<th scope="col"><?php esc_html_e( 'Import as', 'doctor-ak-portal' ); ?></th>
+								</tr>
+							</thead>
+							<tbody>
+								<?php $dak_sample = array_slice( $import['rows'], 0, 3 ); ?>
+								<?php foreach ( $import['headers'] as $dak_col => $dak_heading ) : ?>
+									<?php
+									$dak_examples = array_filter(
+										array_map(
+											function ( $dak_r ) use ( $dak_col ) {
+												return isset( $dak_r[ $dak_col ] ) ? trim( (string) $dak_r[ $dak_col ] ) : '';
+											},
+											$dak_sample
+										),
+										'strlen'
+									);
+									?>
+									<tr>
+										<th scope="row" data-label="<?php esc_attr_e( 'Column', 'doctor-ak-portal' ); ?>"><?php echo esc_html( '' !== $dak_heading ? $dak_heading : sprintf( /* translators: %d: column number. */ __( 'Column %d', 'doctor-ak-portal' ), $dak_col + 1 ) ); ?></th>
+										<td data-label="<?php esc_attr_e( 'Example', 'doctor-ak-portal' ); ?>" class="dak-lab-admin-sub"><?php echo esc_html( mb_strimwidth( implode( ' · ', $dak_examples ), 0, 80, '…' ) ); ?></td>
+										<td data-label="<?php esc_attr_e( 'Import as', 'doctor-ak-portal' ); ?>">
+											<select name="map[<?php echo esc_attr( $dak_col ); ?>]" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: column heading. */ __( 'Import “%s” as', 'doctor-ak-portal' ), $dak_heading ) ); ?>">
+												<?php foreach ( $fields as $dak_field => $dak_field_label ) : ?>
+													<?php if ( 'lab' === $dak_field && $import['lab_id'] ) { continue; } ?>
+													<option value="<?php echo esc_attr( $dak_field ); ?>"<?php selected( isset( $import['mapping'][ $dak_col ] ) ? $import['mapping'][ $dak_col ] : '', $dak_field ); ?>><?php echo esc_html( $dak_field_label ); ?></option>
+												<?php endforeach; ?>
+											</select>
+										</td>
+									</tr>
+								<?php endforeach; ?>
+							</tbody>
+						</table>
+					</div>
+					<div class="dak-lab-form-actions">
+						<button type="submit" class="dak-button dak-button-primary"><?php esc_html_e( 'Continue to preview', 'doctor-ak-portal' ); ?></button>
+						<a class="dak-button dak-button-secondary" href="<?php echo esc_url( $urls['prices'] ); ?>"><?php esc_html_e( 'Cancel', 'doctor-ak-portal' ); ?></a>
+					</div>
+				</form>
+			</section>
+		<?php elseif ( $dak_plan ) : ?>
+			<?php
+			// Step 3: the preview.
+			$dak_c       = $dak_plan['counts'];
+			$dak_changes = array_values(
+				array_filter(
+					$dak_plan['rows'],
+					function ( $row ) {
+						return 'unchanged' !== $row['change'];
+					}
+				)
+			);
+			$dak_err_groups = array();
+
+			foreach ( $dak_plan['errors'] as $dak_err ) {
+				$dak_err_groups[ $dak_err['code'] ] = isset( $dak_err_groups[ $dak_err['code'] ] ) ? $dak_err_groups[ $dak_err['code'] ] + 1 : 1;
+			}
+
+			$dak_err_labels = array(
+				'lab'       => __( 'lab not recognised', 'doctor-ak-portal' ),
+				'test'      => __( 'no test name', 'doctor-ak-portal' ),
+				'price'     => __( 'price missing or not a number', 'doctor-ak-portal' ),
+				'duplicate' => __( 'repeated rows', 'doctor-ak-portal' ),
+			);
+			?>
+			<section class="dak-form-card dak-form-card-padded dak-lab-csv-preview">
+				<h2><?php esc_html_e( 'Check and import', 'doctor-ak-portal' ); ?></h2>
 				<ul class="dak-lab-csv-counts">
 					<li><strong><?php echo esc_html( number_format_i18n( $dak_c['added'] ) ); ?></strong> <?php esc_html_e( 'new prices', 'doctor-ak-portal' ); ?></li>
 					<li><strong><?php echo esc_html( number_format_i18n( $dak_c['updated'] ) ); ?></strong> <?php esc_html_e( 'price changes', 'doctor-ak-portal' ); ?></li>
 					<li><strong><?php echo esc_html( number_format_i18n( $dak_c['unchanged'] ) ); ?></strong> <?php esc_html_e( 'unchanged', 'doctor-ak-portal' ); ?></li>
-					<li><strong><?php echo esc_html( number_format_i18n( $dak_c['new_tests'] ) ); ?></strong> <?php esc_html_e( 'new tests', 'doctor-ak-portal' ); ?></li>
-					<li class="<?php echo $dak_c['errors'] > 0 ? 'has-errors' : ''; ?>"><strong><?php echo esc_html( number_format_i18n( $dak_c['errors'] ) ); ?></strong> <?php esc_html_e( 'rows skipped', 'doctor-ak-portal' ); ?></li>
+					<li><strong><?php echo esc_html( number_format_i18n( $dak_c['new_tests'] ) ); ?></strong> <?php esc_html_e( 'tests not in the catalog', 'doctor-ak-portal' ); ?></li>
+					<li><strong><?php echo esc_html( number_format_i18n( $dak_c['new_categories'] ) ); ?></strong> <?php esc_html_e( 'new categories', 'doctor-ak-portal' ); ?></li>
+					<li class="<?php echo $dak_c['errors'] > 0 ? 'has-errors' : ''; ?>"><strong><?php echo esc_html( number_format_i18n( $dak_c['errors'] ) ); ?></strong> <?php esc_html_e( 'rows will be skipped', 'doctor-ak-portal' ); ?></li>
 				</ul>
+				<p class="dak-field-hint"><a href="<?php echo esc_url( add_query_arg( 'import', $key, $urls['prices'] ) ); ?>"><?php esc_html_e( '← Change the column matching', 'doctor-ak-portal' ); ?></a></p>
 
-				<?php if ( ! empty( $import['errors'] ) ) : ?>
-					<details class="dak-lab-csv-errors" open>
-						<summary><?php esc_html_e( 'Rows that will be skipped', 'doctor-ak-portal' ); ?></summary>
-						<ul>
-							<?php foreach ( array_slice( $import['errors'], 0, 200 ) as $dak_err ) : ?>
-								<li><?php echo esc_html( sprintf( /* translators: 1: line number, 2: problem. */ __( 'Line %1$d: %2$s', 'doctor-ak-portal' ), $dak_err['line'], $dak_err['message'] ) ); ?></li>
+				<form method="post" action="<?php echo esc_url( $post_url ); ?>" id="dak-csv-apply">
+					<input type="hidden" name="action" value="<?php echo esc_attr( $actions['csv_apply'] ); ?>">
+					<input type="hidden" name="import" value="<?php echo esc_attr( $key ); ?>">
+					<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
+
+					<?php if ( ! empty( $dak_plan['new_categories'] ) ) : ?>
+						<fieldset class="dak-lab-csv-block">
+							<legend><?php esc_html_e( 'New categories', 'doctor-ak-portal' ); ?></legend>
+							<p class="dak-field-hint"><?php esc_html_e( 'These categories aren’t in the list yet. Ticked ones are created; untick one to import its tests without a category.', 'doctor-ak-portal' ); ?></p>
+							<?php foreach ( $dak_plan['new_categories'] as $dak_slug => $dak_label ) : ?>
+								<label class="dak-lab-check">
+									<input type="hidden" name="new_category[<?php echo esc_attr( $dak_slug ); ?>]" value="0">
+									<input type="checkbox" name="new_category[<?php echo esc_attr( $dak_slug ); ?>]" value="1" checked>
+									<span><?php echo esc_html( $dak_label ); ?></span>
+								</label>
 							<?php endforeach; ?>
-						</ul>
-					</details>
+						</fieldset>
+					<?php endif; ?>
+
+					<?php if ( ! empty( $dak_plan['new_tests'] ) ) : ?>
+						<fieldset class="dak-lab-csv-block">
+							<legend><?php esc_html_e( 'Tests not in the catalog', 'doctor-ak-portal' ); ?></legend>
+							<p class="dak-field-hint"><?php esc_html_e( 'No test with these names (or other names) yet. Add each as a new test, match it to a test we already have (if it’s the same test under another name), or skip it.', 'doctor-ak-portal' ); ?></p>
+							<div class="dak-data-table-wrap">
+								<table class="dak-data-table">
+									<thead>
+										<tr>
+											<th scope="col"><?php esc_html_e( 'Name in the file', 'doctor-ak-portal' ); ?></th>
+											<th scope="col"><?php esc_html_e( 'Rows', 'doctor-ak-portal' ); ?></th>
+											<th scope="col"><?php esc_html_e( 'What to do', 'doctor-ak-portal' ); ?></th>
+										</tr>
+									</thead>
+									<tbody>
+										<?php foreach ( array_slice( $dak_plan['new_tests'], 0, 300, true ) as $dak_tkey => $dak_new ) : ?>
+											<tr>
+												<th scope="row" data-label="<?php esc_attr_e( 'Name', 'doctor-ak-portal' ); ?>"><?php echo esc_html( $dak_new['name'] ); ?><span class="dak-lab-admin-sub"> · <?php echo esc_html( implode( ', ', $dak_new['labs'] ) ); ?></span></th>
+												<td data-label="<?php esc_attr_e( 'Rows', 'doctor-ak-portal' ); ?>"><?php echo esc_html( number_format_i18n( $dak_new['rows'] ) ); ?></td>
+												<td data-label="<?php esc_attr_e( 'What to do', 'doctor-ak-portal' ); ?>">
+													<select name="new_test[<?php echo esc_attr( $dak_tkey ); ?>]" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: test name. */ __( 'What to do with “%s”', 'doctor-ak-portal' ), $dak_new['name'] ) ); ?>">
+														<option value="create"><?php esc_html_e( 'Create new test', 'doctor-ak-portal' ); ?></option>
+														<?php foreach ( $dak_new['suggestions'] as $dak_sug ) : ?>
+															<option value="<?php echo esc_attr( 'match:' . $dak_sug['id'] ); ?>"><?php echo esc_html( sprintf( /* translators: %s: existing test name. */ __( 'Same as “%s”', 'doctor-ak-portal' ), $dak_sug['name'] ) ); ?></option>
+														<?php endforeach; ?>
+														<option value="skip"><?php esc_html_e( 'Skip (don’t import)', 'doctor-ak-portal' ); ?></option>
+													</select>
+												</td>
+											</tr>
+										<?php endforeach; ?>
+									</tbody>
+								</table>
+							</div>
+							<?php if ( count( $dak_plan['new_tests'] ) > 300 ) : ?>
+								<p class="dak-field-hint"><?php echo esc_html( sprintf( /* translators: %d: count. */ __( '…and %d more, which will be created as new tests.', 'doctor-ak-portal' ), count( $dak_plan['new_tests'] ) - 300 ) ); ?></p>
+							<?php endif; ?>
+						</fieldset>
+					<?php endif; ?>
+				</form>
+
+				<?php if ( ! empty( $dak_plan['errors'] ) ) : ?>
+					<div class="dak-lab-csv-block dak-lab-csv-errors">
+						<h3><?php esc_html_e( 'Rows that will be skipped', 'doctor-ak-portal' ); ?></h3>
+						<p class="dak-field-hint">
+							<?php
+							echo esc_html(
+								implode(
+									' · ',
+									array_map(
+										function ( $dak_code, $dak_n ) use ( $dak_err_labels ) {
+											return $dak_n . ' ' . ( isset( $dak_err_labels[ $dak_code ] ) ? $dak_err_labels[ $dak_code ] : $dak_code );
+										},
+										array_keys( $dak_err_groups ),
+										$dak_err_groups
+									)
+								)
+							);
+							?>
+							— <?php esc_html_e( 'fix them in the file and import it again (rows already imported are simply left unchanged), or change the column matching above.', 'doctor-ak-portal' ); ?>
+						</p>
+						<form method="post" action="<?php echo esc_url( $post_url ); ?>" class="dak-lab-csv-skipped-dl">
+							<input type="hidden" name="action" value="<?php echo esc_attr( $actions['csv_skipped'] ); ?>">
+							<input type="hidden" name="import" value="<?php echo esc_attr( $key ); ?>">
+							<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
+							<button type="submit" class="dak-button dak-button-secondary dak-button-sm"><?php esc_html_e( 'Download skipped rows (CSV)', 'doctor-ak-portal' ); ?></button>
+						</form>
+						<div class="dak-data-table-wrap">
+							<table class="dak-data-table">
+								<thead>
+									<tr>
+										<th scope="col"><?php esc_html_e( 'Line', 'doctor-ak-portal' ); ?></th>
+										<th scope="col"><?php esc_html_e( 'Why it’s skipped', 'doctor-ak-portal' ); ?></th>
+										<th scope="col"><?php esc_html_e( 'How to fix it', 'doctor-ak-portal' ); ?></th>
+									</tr>
+								</thead>
+								<tbody>
+									<?php foreach ( array_slice( $dak_plan['errors'], 0, 200 ) as $dak_err ) : ?>
+										<tr>
+											<td data-label="<?php esc_attr_e( 'Line', 'doctor-ak-portal' ); ?>"><?php echo esc_html( $dak_err['line'] ); ?></td>
+											<td data-label="<?php esc_attr_e( 'Why', 'doctor-ak-portal' ); ?>"><?php echo esc_html( $dak_err['message'] ); ?></td>
+											<td data-label="<?php esc_attr_e( 'Fix', 'doctor-ak-portal' ); ?>" class="dak-lab-admin-sub"><?php echo esc_html( $dak_err['fix'] ); ?></td>
+										</tr>
+									<?php endforeach; ?>
+								</tbody>
+							</table>
+						</div>
+						<?php if ( count( $dak_plan['errors'] ) > 200 ) : ?>
+							<p class="dak-field-hint"><?php echo esc_html( sprintf( /* translators: %d: rows not shown. */ __( '…and %d more — download the skipped rows to see them all.', 'doctor-ak-portal' ), count( $dak_plan['errors'] ) - 200 ) ); ?></p>
+						<?php endif; ?>
+					</div>
 				<?php endif; ?>
 
-				<?php
-				$dak_changes = array_values(
-					array_filter(
-						$import['rows'],
-						function ( $row ) {
-							return 'unchanged' !== $row['change'];
-						}
-					)
-				);
-				?>
 				<?php if ( ! empty( $dak_changes ) ) : ?>
+					<h3><?php esc_html_e( 'Price changes', 'doctor-ak-portal' ); ?></h3>
 					<div class="dak-data-table-wrap">
 						<table class="dak-data-table">
 							<thead>
@@ -976,7 +1278,7 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 									<tr>
 										<td data-label="<?php esc_attr_e( 'Line', 'doctor-ak-portal' ); ?>"><?php echo esc_html( $dak_row['line'] ); ?></td>
 										<td data-label="<?php esc_attr_e( 'Lab', 'doctor-ak-portal' ); ?>"><?php echo esc_html( $dak_row['lab_name'] ); ?></td>
-										<td data-label="<?php esc_attr_e( 'Test', 'doctor-ak-portal' ); ?>"><?php echo esc_html( $dak_row['test_name'] ); ?><?php echo $dak_row['new_test'] ? ' <span class="dak-status-pill dak-status-pill-is-pending">' . esc_html__( 'New test', 'doctor-ak-portal' ) . '</span>' : ''; ?></td>
+										<td data-label="<?php esc_attr_e( 'Test', 'doctor-ak-portal' ); ?>"><?php echo esc_html( $dak_row['test_name'] ); ?><?php echo $dak_row['test_id'] ? '' : ' <span class="dak-status-pill dak-status-pill-is-pending">' . esc_html__( 'Not in catalog', 'doctor-ak-portal' ) . '</span>'; ?></td>
 										<td data-label="<?php esc_attr_e( 'Price', 'doctor-ak-portal' ); ?>"><?php echo esc_html( $dak_money( $dak_row['price'] ) ); ?><?php echo $dak_row['original_price'] > 0 ? ' <s class="dak-lab-admin-sub">' . esc_html( $dak_money( $dak_row['original_price'] ) ) . '</s>' : ''; ?></td>
 										<td data-label="<?php esc_attr_e( 'Change', 'doctor-ak-portal' ); ?>"><?php echo esc_html( 'added' === $dak_row['change'] ? __( 'New', 'doctor-ak-portal' ) : __( 'Update', 'doctor-ak-portal' ) ); ?></td>
 									</tr>
@@ -989,13 +1291,10 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 					<?php endif; ?>
 				<?php endif; ?>
 
-				<form method="post" action="<?php echo esc_url( $post_url ); ?>" class="dak-lab-form-actions">
-					<input type="hidden" name="action" value="<?php echo esc_attr( $actions['csv_apply'] ); ?>">
-					<input type="hidden" name="import" value="<?php echo esc_attr( $key ); ?>">
-					<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
-					<button type="submit" class="dak-button dak-button-primary"<?php disabled( empty( $dak_changes ) && 0 === $dak_c['new_tests'] ); ?>><?php esc_html_e( 'Import these changes', 'doctor-ak-portal' ); ?></button>
+				<div class="dak-lab-form-actions">
+					<button type="submit" form="dak-csv-apply" class="dak-button dak-button-primary"<?php disabled( empty( $dak_changes ) && 0 === $dak_c['new_tests'] && 0 === $dak_c['new_categories'] ); ?>><?php esc_html_e( 'Import', 'doctor-ak-portal' ); ?></button>
 					<a class="dak-button dak-button-secondary" href="<?php echo esc_url( $urls['prices'] ); ?>"><?php esc_html_e( 'Cancel', 'doctor-ak-portal' ); ?></a>
-				</form>
+				</div>
 			</section>
 		<?php elseif ( '' !== $key ) : ?>
 			<div class="dak-alert dak-alert-error" role="alert"><?php esc_html_e( 'That import has expired. Please upload the file again.', 'doctor-ak-portal' ); ?></div>

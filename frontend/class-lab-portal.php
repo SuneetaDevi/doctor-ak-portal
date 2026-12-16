@@ -124,6 +124,8 @@ class Lab_Portal {
 		wp_enqueue_style( 'doctor-ak-portal-dashboard', DOCTOR_AK_PORTAL_URL . 'assets/css/doctor-ak-dashboard.css', array( 'doctor-ak-portal-auth' ), Assets::version( 'assets/css/doctor-ak-dashboard.css' ) );
 		wp_enqueue_script( 'doctor-ak-portal-dashboard', DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-dashboard.js', array(), Assets::version( 'assets/js/doctor-ak-dashboard.js' ), true );
 		wp_enqueue_script( 'doctor-ak-portal-notifications', DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-notifications.js', array(), Assets::version( 'assets/js/doctor-ak-notifications.js' ), true );
+		// The lab's closed dates (Profile), picked from a calendar.
+		wp_enqueue_script( 'doctor-ak-portal-date-list', DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-date-list.js', array(), Assets::version( 'assets/js/doctor-ak-date-list.js' ), true );
 		wp_localize_script(
 			'doctor-ak-portal-notifications',
 			'dakNotifications',
@@ -346,6 +348,7 @@ class Lab_Portal {
 			'total'         => $order['total'],
 			'home_fee'      => $order['home_fee'],
 			'is_paid'       => $order['is_paid'],
+			'paid_online'   => $order['is_paid'] && Lab_Orders::METHOD_ONLINE === $order['payment_method'],
 			'report_url'    => $order['report_url'],
 		);
 	}
@@ -376,7 +379,9 @@ class Lab_Portal {
 		);
 
 		$rows   = array();
-		$totals = array( 'count' => 0, 'total' => 0.0, 'share' => 0.0, 'lab' => 0.0, 'unpaid' => 0 );
+		// online_lab: paid online — the clinic holds it and owes the lab its share.
+		// cash_share: paid to the lab — the lab owes the clinic the platform share.
+		$totals = array( 'count' => 0, 'total' => 0.0, 'share' => 0.0, 'lab' => 0.0, 'unpaid' => 0, 'online_lab' => 0.0, 'cash_share' => 0.0 );
 
 		foreach ( (array) $ids as $id ) {
 			$order = Lab_Orders::find( (int) $id );
@@ -392,6 +397,7 @@ class Lab_Portal {
 				'share'   => $order['share_amount'],
 				'lab'     => $order['lab_amount'],
 				'is_paid' => $order['is_paid'],
+				'online'  => $order['is_paid'] && Lab_Orders::METHOD_ONLINE === $order['payment_method'],
 			);
 
 			++$totals['count'];
@@ -399,6 +405,12 @@ class Lab_Portal {
 			$totals['share']  += $order['share_amount'];
 			$totals['lab']    += $order['lab_amount'];
 			$totals['unpaid'] += $order['is_paid'] ? 0 : 1;
+
+			if ( $order['is_paid'] && Lab_Orders::METHOD_ONLINE === $order['payment_method'] ) {
+				$totals['online_lab'] += $order['lab_amount'];
+			} elseif ( $order['is_paid'] ) {
+				$totals['cash_share'] += $order['share_amount'];
+			}
 		}
 
 		$months = array();

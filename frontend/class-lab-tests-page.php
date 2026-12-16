@@ -412,7 +412,7 @@ class Lab_Tests_Page {
 					'testsIn'      => __( 'Tests available in %s', 'doctor-ak-portal' ),
 					'chooseTests'  => __( 'Choose your tests', 'doctor-ak-portal' ),
 					/* translators: %d: number of labs. */
-					'compareN'     => __( 'Compare %d labs', 'doctor-ak-portal' ),
+					'compareN'     => __( 'Compare prices at %d labs', 'doctor-ak-portal' ),
 					'compareOne'   => __( 'See the lab', 'doctor-ak-portal' ),
 					/* translators: %d: number of labs. */
 					'labsCan'      => __( '%d labs nearby can do all of these.', 'doctor-ak-portal' ),
@@ -423,6 +423,9 @@ class Lab_Tests_Page {
 					/* translators: %s: e.g. "Clifton, Karachi". */
 					'located'      => __( 'Nearest area with our labs: %s. Change it if that’s not right.', 'doctor-ak-portal' ),
 					'locateFailed' => __( 'We couldn’t get your location. Please choose your city and area instead.', 'doctor-ak-portal' ),
+					// On arrival, without a click.
+					'locatingAuto'     => __( 'Finding labs near you… (allow location access, or choose your city below)', 'doctor-ak-portal' ),
+					'locateFailedAuto' => __( 'We couldn’t detect your location automatically. Please choose your city and area.', 'doctor-ak-portal' ),
 					'locateFar'    => __( 'You seem to be outside the cities we cover. Please choose the nearest city.', 'doctor-ak-portal' ),
 					'distancesOn'  => __( 'Distances are now from where you are.', 'doctor-ak-portal' ),
 					/* translators: %s: km. */
@@ -451,7 +454,7 @@ class Lab_Tests_Page {
 					'labOnly'      => __( 'Lab visit only', 'doctor-ak-portal' ),
 					/* translators: %s: comma-separated test names. */
 					'missing'      => __( 'Doesn’t offer: %s', 'doctor-ak-portal' ),
-					'noLab'        => __( 'No single lab offers all of these tests. Remove one to see labs that do.', 'doctor-ak-portal' ),
+					'noLab'        => __( 'No lab in your area offers all of these tests. Remove a test, or search other areas or cities in “Choose a lab”.', 'doctor-ak-portal' ),
 					/* translators: %s: lab name. */
 					'packageLab'   => __( 'Your package is with %s, so this booking is too.', 'doctor-ak-portal' ),
 					/* translators: %s: test or package name. */
@@ -463,7 +466,9 @@ class Lab_Tests_Page {
 					'checkoutNow'  => __( 'Checkout', 'doctor-ak-portal' ),
 					/* translators: %d: number of labs. */
 					'checkoutN'    => __( 'Checkout · %d labs', 'doctor-ak-portal' ),
-					'compareLabs'  => __( 'Compare labs', 'doctor-ak-portal' ),
+					'compareLabs'  => __( 'Compare lab prices', 'doctor-ak-portal' ),
+					/* translators: %s: lab name. */
+					'onlyLab'      => __( 'Only %s offers all your tests in this area — we’ve chosen it for you. Go straight to checkout.', 'doctor-ak-portal' ),
 					/* translators: %d: number of labs. */
 					'multiLabs'    => __( 'Your tests are with %d labs — a separate sample collection (and payment) at each.', 'doctor-ak-portal' ),
 					/* translators: %s: lab name. */
@@ -472,8 +477,8 @@ class Lab_Tests_Page {
 					'atLab'        => __( 'at %s', 'doctor-ak-portal' ),
 					'totalLabel'   => __( 'Total', 'doctor-ak-portal' ),
 					'fromLabel'    => __( 'From', 'doctor-ak-portal' ),
-					'payAtLab'     => __( 'Pay at collection', 'doctor-ak-portal' ),
-					'payEach'      => __( 'Pay each lab at collection', 'doctor-ak-portal' ),
+					'payAtLab'     => \DoctorAKPortal\Includes\Lab_Payments::is_available() ? __( 'Pay online or at collection', 'doctor-ak-portal' ) : __( 'Pay at collection', 'doctor-ak-portal' ),
+					'payEach'      => \DoctorAKPortal\Includes\Lab_Payments::is_available() ? __( 'Pay online at once, or each lab at collection', 'doctor-ak-portal' ) : __( 'Pay each lab at collection', 'doctor-ak-portal' ),
 					'compareHint'  => __( 'Lowest price nearby · compare labs next', 'doctor-ak-portal' ),
 					'free'         => __( 'Free', 'doctor-ak-portal' ),
 					'packOne'      => __( '1 health package matches — see it below.', 'doctor-ak-portal' ),

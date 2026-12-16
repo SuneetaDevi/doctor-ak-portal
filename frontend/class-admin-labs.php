@@ -10,6 +10,7 @@ namespace DoctorAKPortal\Frontend;
 
 use DoctorAKPortal\Includes\Encounter_Report_Uploader;
 use DoctorAKPortal\Includes\Lab_Demo_Data;
+use DoctorAKPortal\Includes\Lab_Hours;
 use DoctorAKPortal\Includes\Lab_Orders;
 use DoctorAKPortal\Includes\Lab_Packages;
 use DoctorAKPortal\Includes\Lab_Price_Csv;
@@ -60,6 +61,10 @@ class Admin_Labs {
 	const DEMO_ACTION       = 'doctor_ak_lab_demo';
 	const LAB_DELETE_ACTION = 'doctor_ak_lab_delete';
 	const REVIEW_ACTION     = 'doctor_ak_lab_review_status';
+	const SETTINGS_ACTION   = 'doctor_ak_lab_booking_settings';
+	const CSV_MAP_ACTION      = 'doctor_ak_lab_prices_map';
+	const CSV_SKIPPED_ACTION  = 'doctor_ak_lab_prices_skipped';
+	const CSV_TEMPLATE_ACTION = 'doctor_ak_lab_prices_template';
 	const PER_PAGE          = 20;
 
 	/**
@@ -115,7 +120,7 @@ class Admin_Labs {
 					'home'         => __( 'Home collection', 'doctor-ak-portal' ),
 					'homeFree'     => __( 'Free home collection', 'doctor-ak-portal' ),
 					'noHome'       => __( 'No home collection', 'doctor-ak-portal' ),
-					'noDays'       => __( 'No free times in the next two weeks for this option.', 'doctor-ak-portal' ),
+					'noDays'       => __( 'No free times in the coming days for this option.', 'doctor-ak-portal' ),
 					'noMatch'      => __( 'No tests or packages match.', 'doctor-ak-portal' ),
 					'onePackage'   => __( 'One health package per booking — remove the other one first.', 'doctor-ak-portal' ),
 					'pickPatient'  => __( 'Please choose the patient first.', 'doctor-ak-portal' ),
@@ -361,6 +366,8 @@ class Admin_Labs {
 		$page   = isset( $_GET['lpage'] ) ? max( 1, absint( $_GET['lpage'] ) ) : 1;
 		$import = isset( $_GET['import'] ) ? sanitize_key( wp_unslash( $_GET['import'] ) ) : '';
 		$lab_id = isset( $_GET['lab'] ) ? absint( $_GET['lab'] ) : 0; // One lab's orders (from Dashboard → Labs).
+		$pay    = isset( $_GET['payment'] ) ? sanitize_key( wp_unslash( $_GET['payment'] ) ) : ''; // Paid / Unpaid filter.
+		$pay    = in_array( $pay, array( 'paid', 'unpaid' ), true ) ? $pay : '';
 		// phpcs:enable
 
 		$view = in_array( $view, array( 'orders', 'labs', 'tests', 'lab', 'test', 'packages', 'package', 'prices', 'reviews' ), true ) ? $view : 'orders';
@@ -392,6 +399,10 @@ class Admin_Labs {
 				'demo'       => self::DEMO_ACTION,
 				'lab_delete' => self::LAB_DELETE_ACTION,
 				'review'     => self::REVIEW_ACTION,
+				'settings'   => self::SETTINGS_ACTION,
+				'csv_map'      => self::CSV_MAP_ACTION,
+				'csv_skipped'  => self::CSV_SKIPPED_ACTION,
+				'csv_template' => self::CSV_TEMPLATE_ACTION,
 			),
 			'counts'       => Lab_Orders::status_counts(),
 			'demo'         => Lab_Demo_Data::installed(),
@@ -404,10 +415,13 @@ class Admin_Labs {
 					'status'   => 'all' === $status ? '' : $status,
 					'search'   => $search,
 					'lab_id'   => $lab_id,
+					'payment'  => $pay,
 					'page'     => $page,
 					'per_page' => self::PER_PAGE,
 				)
 			);
+
+			$data['payment'] = $pay;
 
 			$filter_lab = $lab_id > 0 ? Labs::find( $lab_id ) : null;
 
@@ -464,6 +478,11 @@ class Admin_Labs {
 			$data['offered']   = Labs::offered_counts();
 			$data['discounts'] = Labs::max_discounts();
 			$data['ratings']   = Lab_Reviews::summaries();
+			// Booking window and clinic-wide holidays (the booking calendar).
+			$data['booking_settings'] = array(
+				'ahead_days' => Lab_Hours::book_ahead_days(),
+				'holidays'   => Lab_Hours::holidays(),
+			);
 		} elseif ( 'tests' === $view ) {
 			$data['tests']           = Lab_Tests::all();
 			$data['categories']      = Lab_Test_Categories::all();
@@ -529,7 +548,10 @@ class Admin_Labs {
 			);
 		} elseif ( 'prices' === $view ) {
 			$data['labs']   = Labs::all();
-			$data['import'] = '' !== $import ? Lab_Price_Csv::stored( $import ) : null;
+			// The import in progress: map columns (no plan yet), then preview.
+			$data['import']      = '' !== $import ? Lab_Price_Csv::session( $import ) : null;
+			$data['import_step'] = isset( $_GET['step'] ) && 'preview' === $_GET['step'] ? 'preview' : 'map'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- which step to show.
+			$data['fields']      = Lab_Price_Csv::fields();
 			$data['key']    = $import;
 		}
 
@@ -668,6 +690,10 @@ class Admin_Labs {
 		if ( ! empty( $_POST['return_search'] ) ) {
 			$args['search'] = sanitize_text_field( wp_unslash( $_POST['return_search'] ) );
 		}
+
+		if ( ! empty( $_POST['return_payment'] ) && in_array( $_POST['return_payment'], array( 'paid', 'unpaid' ), true ) ) {
+			$args['payment'] = sanitize_key( wp_unslash( $_POST['return_payment'] ) );
+		}
 		// phpcs:enable
 
 		return $args;
@@ -686,9 +712,18 @@ class Admin_Labs {
 		$do       = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
 		// phpcs:enable
 
+		// Cash taken at collection ("Mark paid" stays for cash).
 		if ( 'paid' === $do ) {
-			Lab_Orders::mark_paid( $order_id );
+			Lab_Orders::mark_paid( $order_id, Lab_Orders::METHOD_CASH );
 			self::back( self::return_args(), 'paid' );
+		}
+
+		// A cancelled booking paid online: refund it through the gateway.
+		if ( 'refund' === $do ) {
+			$reason = isset( $_POST['reason'] ) ? sanitize_text_field( wp_unslash( $_POST['reason'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+			$result = \DoctorAKPortal\Includes\Lab_Payments::refund_order( $order_id, $reason );
+
+			self::back( self::return_args(), is_wp_error( $result ) ? '' : 'refunded', is_wp_error( $result ) ? $result : null );
 		}
 
 		$result = Lab_Orders::set_status( $order_id, 'collected' === $do ? Lab_Orders::STATUS_COLLECTED : Lab_Orders::STATUS_CANCELLED );
@@ -800,6 +835,30 @@ class Admin_Labs {
 	}
 
 	/**
+	 * POST: the booking calendar's settings — how many days ahead patients
+	 * may book, and clinic-wide holidays.
+	 *
+	 * @return void
+	 */
+	public static function handle_booking_settings() {
+		self::guard();
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$ahead    = isset( $_POST['ahead_days'] ) ? absint( $_POST['ahead_days'] ) : Lab_Hours::DEFAULT_AHEAD_DAYS;
+		$holidays = Lab_Hours::parse_holidays( isset( $_POST['holidays'] ) ? sanitize_textarea_field( wp_unslash( $_POST['holidays'] ) ) : '' );
+		// phpcs:enable
+
+		if ( $ahead > \DoctorAKPortal\Includes\Lab_Orders::BOOK_AHEAD_DAYS ) {
+			/* translators: %d: maximum days. */
+			self::back( array( 'view' => 'labs' ), '', new \WP_Error( 'doctor_ak_lab_ahead_invalid', sprintf( __( 'Bookings can be allowed up to %d days ahead at most.', 'doctor-ak-portal' ), \DoctorAKPortal\Includes\Lab_Orders::BOOK_AHEAD_DAYS ) ) );
+		}
+
+		Lab_Hours::save_settings( $ahead, $holidays );
+
+		self::back( array( 'view' => 'labs' ), 'settings_saved' );
+	}
+
+	/**
 	 * POST: hides or shows a lab review.
 	 *
 	 * @return void
@@ -899,14 +958,62 @@ class Admin_Labs {
 	public static function handle_prices_upload() {
 		self::guard();
 
-		$file = isset( $_FILES['csv'] ) && is_array( $_FILES['csv'] ) ? $_FILES['csv'] : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- validated by the parser.
-		$plan = Lab_Price_Csv::parse( $file );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$file   = isset( $_FILES['csv'] ) && is_array( $_FILES['csv'] ) ? $_FILES['csv'] : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- validated by the reader.
+		$lab_id = isset( $_POST['lab_id'] ) ? absint( $_POST['lab_id'] ) : 0;
+		// phpcs:enable
 
-		if ( is_wp_error( $plan ) ) {
-			self::back( array( 'view' => 'prices' ), '', $plan );
+		$key = Lab_Price_Csv::start( $file, $lab_id );
+
+		if ( is_wp_error( $key ) ) {
+			self::back( array( 'view' => 'prices' ), '', $key );
 		}
 
-		self::back( array( 'view' => 'prices', 'import' => Lab_Price_Csv::store( $plan ) ), 'csv_preview' );
+		self::back( array( 'view' => 'prices', 'import' => $key ), 'csv_read' );
+	}
+
+	/**
+	 * POST: the column mapping for an uploaded file → the preview.
+	 *
+	 * @return void
+	 */
+	public static function handle_prices_map() {
+		self::guard();
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$key     = isset( $_POST['import'] ) ? sanitize_key( wp_unslash( $_POST['import'] ) ) : '';
+		$mapping = isset( $_POST['map'] ) && is_array( $_POST['map'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['map'] ) ) : array();
+		// phpcs:enable
+
+		$result = Lab_Price_Csv::set_mapping( $key, $mapping );
+
+		if ( is_wp_error( $result ) ) {
+			self::back( array( 'view' => 'prices', 'import' => $key ), '', $result );
+		}
+
+		self::back( array( 'view' => 'prices', 'import' => $key, 'step' => 'preview' ), 'csv_preview' );
+	}
+
+	/**
+	 * POST: downloads the rows an import will skip (with why / how to fix).
+	 *
+	 * @return void
+	 */
+	public static function handle_prices_skipped() {
+		self::guard();
+
+		Lab_Price_Csv::download_skipped( isset( $_POST['import'] ) ? sanitize_key( wp_unslash( $_POST['import'] ) ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+	}
+
+	/**
+	 * POST: downloads the example import file.
+	 *
+	 * @return void
+	 */
+	public static function handle_prices_template() {
+		self::guard();
+
+		Lab_Price_Csv::template();
 	}
 
 	/**
@@ -917,8 +1024,26 @@ class Admin_Labs {
 	public static function handle_prices_apply() {
 		self::guard();
 
-		$key    = isset( $_POST['import'] ) ? sanitize_key( wp_unslash( $_POST['import'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
-		$result = Lab_Price_Csv::apply( $key );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$key       = isset( $_POST['import'] ) ? sanitize_key( wp_unslash( $_POST['import'] ) ) : '';
+		$decisions = array(
+			'categories' => array(),
+			'tests'      => array(),
+		);
+
+		// New categories: a hidden 0 before each checkbox, so unticked ones are known.
+		foreach ( isset( $_POST['new_category'] ) && is_array( $_POST['new_category'] ) ? wp_unslash( $_POST['new_category'] ) : array() as $slug => $on ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- keys and values sanitized here.
+			$decisions['categories'][ sanitize_title( $slug ) ] = '1' === (string) $on;
+		}
+
+		foreach ( isset( $_POST['new_test'] ) && is_array( $_POST['new_test'] ) ? wp_unslash( $_POST['new_test'] ) : array() as $test_key => $choice ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- keys and values sanitized here.
+			$choice = sanitize_text_field( (string) $choice );
+
+			$decisions['tests'][ preg_replace( '/[^a-z0-9]/', '', (string) $test_key ) ] = preg_match( '/^(create|skip|match:\d+)$/', $choice ) ? $choice : 'create';
+		}
+		// phpcs:enable
+
+		$result = Lab_Price_Csv::apply( $key, $decisions );
 
 		if ( is_wp_error( $result ) ) {
 			self::back( array( 'view' => 'prices' ), '', $result );
@@ -929,12 +1054,15 @@ class Admin_Labs {
 			'csv_imported',
 			null,
 			sprintf(
-				/* translators: 1: new tests, 2: prices added, 3: prices updated, 4: unchanged. */
-				__( '%1$d new tests, %2$d prices added, %3$d updated, %4$d unchanged.', 'doctor-ak-portal' ),
-				$result['new_tests'],
+				/* translators: 1: prices added, 2: prices updated, 3: unchanged, 4: new tests, 5: tests matched, 6: new categories, 7: rows skipped. */
+				__( '%1$d prices added, %2$d updated, %3$d unchanged · %4$d new tests, %5$d matched to existing tests · %6$d new categories · %7$d skipped by choice.', 'doctor-ak-portal' ),
 				$result['added'],
 				$result['updated'],
-				$result['unchanged']
+				$result['unchanged'],
+				$result['new_tests'],
+				$result['matched'],
+				$result['new_categories'],
+				$result['skipped']
 			)
 		);
 	}

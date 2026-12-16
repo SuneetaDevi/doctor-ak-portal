@@ -3227,3 +3227,106 @@
 	margin: 12px 2px 0 !important;
 	font-size: 15px !important;
 }
+/* ---------------------------------------------------------------------------
+   Payment (Pay now / Pay later): badges, the Pay now box, checkout options,
+   and the "only this lab" note on the tests page.
+   ------------------------------------------------------------------------ */
+
+.dak-labs-pay-badge,
+.dak-labs-booked-facts dd .dak-labs-pay-badge {
+	display: inline-flex !important;
+	align-items: center !important;
+	align-self: flex-start !important;
+	gap: 4px !important;
+	padding: 2px 10px !important;
+	border-radius: 999px !important;
+	background: var( --dak-tint-amber, #fdf3e1 ) !important;
+	color: var( --dak-tint-amber-text, #8a5a00 ) !important;
+	font-size: 12px !important;
+	font-weight: 700 !important;
+	line-height: 1.6 !important;
+}
+
+.dak-labs-pay-badge.is-paid,
+.dak-labs-booked-facts dd .dak-labs-pay-badge.is-paid {
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+	color: var( --dak-primary, #16634b ) !important;
+}
+
+.dak-labs-pay-badge.is-failed,
+.dak-labs-booked-facts dd .dak-labs-pay-badge.is-failed {
+	background: #fdecec !important;
+	color: #a52a2a !important;
+}
+
+.dak-labs-pay-badge.is-refunded,
+.dak-labs-booked-facts dd .dak-labs-pay-badge.is-refunded {
+	background: var( --dak-bg-subtle, #f3f5f7 ) !important;
+	color: var( --dak-muted, #526273 ) !important;
+}
+
+.dak-labs-booked-partside .dak-labs-pay-badge {
+	margin-top: 4px !important;
+}
+
+.dak-labs-pay-now {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 8px 14px !important;
+	margin: 16px 0 0 !important;
+	padding: 14px 16px !important;
+	border: 1px solid var( --dak-labs-line, #e3e6ea ) !important;
+	border-radius: 12px !important;
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+}
+
+.dak-labs-pay-now small {
+	color: var( --dak-muted, #526273 ) !important;
+	font-size: 13px !important;
+}
+
+.dak-labs-pay-error {
+	flex-basis: 100% !important;
+	margin: 0 !important;
+	color: #a52a2a !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+}
+
+.dak-labs-pay-error[hidden] {
+	display: none !important;
+}
+
+.dak-labs-pay-methods {
+	grid-template-columns: repeat( auto-fit, minmax( 180px, 1fr ) ) !important;
+}
+
+.dak-labs-pay-hint {
+	display: block !important;
+	margin-top: 8px !important;
+	color: var( --dak-muted, #526273 ) !important;
+	font-size: 12px !important;
+}
+
+/* The only lab that offers everything was chosen automatically. */
+.dak-labs-labs-note.is-only {
+	padding: 10px 12px !important;
+	border-radius: 10px !important;
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+	color: var( --dak-primary, #16634b ) !important;
+	font-weight: 600 !important;
+}
+
+/* Location found automatically on arrival. */
+.dak-labs-loc-auto {
+	color: var( --dak-muted, #526273 ) !important;
+	font-size: 0.85em !important;
+	font-style: normal !important;
+	font-weight: 500 !important;
+}
+
+[data-dak-loc-form].is-locating [data-dak-loc-status] {
+	color: var( --dak-primary, #16634b ) !important;
+	font-weight: 600 !important;
+}

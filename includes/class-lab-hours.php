@@ -23,8 +23,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * `slot_minutes` cuts each range into bookable slots (start times), e.g.
  * 08:00, 09:00 … 19:00 for 08:00–20:00 in 60-minute slots.
  *
- * Booking rules: up to Lab_Orders::BOOK_AHEAD_DAYS ahead; never on the
- * lab's closed (blocked) dates; and today only slots starting at least
+ * Booking rules: from today up to book_ahead_days() ahead (an admin
+ * setting, default 7); never on a clinic-wide holiday (holidays(), also an
+ * admin setting) or the lab's own closed (blocked) dates; and today only
+ * slots starting at least
  * LEAD_MINUTES from now (longer for home collection — someone has to get
  * there).
  *
@@ -42,6 +44,180 @@ class Lab_Hours {
 	const SLOT_LENGTHS = array( 15, 20, 30, 45, 60, 90, 120 );
 
 	const DEFAULT_SLOT = 60;
+
+	// Admin → Lab Tests → Partner labs → Booking settings.
+	const OPTION_AHEAD_DAYS  = 'doctor_ak_lab_book_ahead_days';
+	const OPTION_HOLIDAYS    = 'doctor_ak_lab_holidays';
+	const DEFAULT_AHEAD_DAYS = 7;
+
+	/**
+	 * Holidays for this request (see holidays()).
+	 *
+	 * @var array|null
+	 */
+	private static $holidays = null;
+
+	/**
+	 * How many days ahead patients may book (today plus this many days).
+	 *
+	 * @return int 0 (today only) to Lab_Orders::BOOK_AHEAD_DAYS.
+	 */
+	public static function book_ahead_days() {
+		$days = get_option( self::OPTION_AHEAD_DAYS, self::DEFAULT_AHEAD_DAYS );
+
+		return max( 0, min( Lab_Orders::BOOK_AHEAD_DAYS, is_numeric( $days ) ? (int) $days : self::DEFAULT_AHEAD_DAYS ) );
+	}
+
+	/**
+	 * Clinic-wide holidays: no lab takes bookings on these days.
+	 *
+	 * @return array 'Y-m-d' => name ('' when unnamed), soonest first.
+	 */
+	public static function holidays() {
+		if ( null === self::$holidays ) {
+			$saved          = get_option( self::OPTION_HOLIDAYS, array() );
+			self::$holidays = array();
+
+			foreach ( is_array( $saved ) ? $saved : array() as $date => $name ) {
+				if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', (string) $date ) ) {
+					self::$holidays[ (string) $date ] = sanitize_text_field( (string) $name );
+				}
+			}
+
+			ksort( self::$holidays );
+		}
+
+		return self::$holidays;
+	}
+
+	/**
+	 * Reads holidays typed one per line: "2026-12-25 Christmas" (the name is
+	 * optional; "25/12/2026" works too).
+	 *
+	 * @param string $text Lines.
+	 * @return array 'Y-m-d' => name.
+	 */
+	public static function parse_holidays( $text ) {
+		$out = array();
+
+		foreach ( preg_split( '/\r\n|\r|\n/', (string) $text ) as $line ) {
+			$line = trim( $line );
+
+			if ( preg_match( '/^(\d{4})-(\d{1,2})-(\d{1,2})\s*[-–—:,]?\s*(.*)$/u', $line, $m ) ) {
+				list( , $y, $mo, $d, $name ) = $m;
+			} elseif ( preg_match( '/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})\s*[-–—:,]?\s*(.*)$/u', $line, $m ) ) {
+				list( , $d, $mo, $y, $name ) = $m;
+			} else {
+				continue;
+			}
+
+			$date = sprintf( '%04d-%02d-%02d', $y, $mo, $d );
+
+			// The same date twice: the first line (and its name) wins.
+			if ( checkdate( (int) $mo, (int) $d, (int) $y ) && ( ! isset( $out[ $date ] ) || '' === $out[ $date ] ) ) {
+				$out[ $date ] = mb_substr( sanitize_text_field( $name ), 0, 80 );
+			}
+		}
+
+		ksort( $out );
+
+		return $out;
+	}
+
+	/**
+	 * Saves the booking settings.
+	 *
+	 * @param int   $ahead_days Days ahead patients may book.
+	 * @param array $holidays   'Y-m-d' => name.
+	 * @return void
+	 */
+	public static function save_settings( $ahead_days, array $holidays ) {
+		update_option( self::OPTION_AHEAD_DAYS, max( 0, min( Lab_Orders::BOOK_AHEAD_DAYS, (int) $ahead_days ) ), false );
+		update_option( self::OPTION_HOLIDAYS, $holidays, false );
+		self::$holidays = null;
+	}
+
+	/**
+	 * Loads the booking calendar (doctor-ak-date-picker.js) with the window,
+	 * the holidays and its labels.
+	 *
+	 * @return void
+	 */
+	public static function enqueue_calendar() {
+		global $wp_locale;
+
+		if ( wp_script_is( 'doctor-ak-portal-date-picker', 'enqueued' ) ) {
+			return;
+		}
+
+		wp_enqueue_script( 'doctor-ak-portal-date-picker', DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-date-picker.js', array(), Assets::version( 'assets/js/doctor-ak-date-picker.js' ), true );
+		wp_enqueue_style( 'doctor-ak-portal-date-picker', DOCTOR_AK_PORTAL_URL . 'assets/css/doctor-ak-date-picker.css', array(), Assets::version( 'assets/css/doctor-ak-date-picker.css' ) );
+
+		$months   = array();
+		$weekdays = array();
+		$long     = array();
+
+		for ( $m = 1; $m <= 12; $m++ ) {
+			$months[] = $wp_locale ? $wp_locale->get_month( $m ) : gmdate( 'F', gmmktime( 0, 0, 0, $m, 1 ) );
+		}
+
+		// Monday first.
+		foreach ( array( 1, 2, 3, 4, 5, 6, 0 ) as $w ) {
+			$name       = $wp_locale ? $wp_locale->get_weekday( $w ) : gmdate( 'l', strtotime( 'Sunday +' . $w . ' days' ) );
+			$long[]     = $name;
+			$weekdays[] = $wp_locale ? $wp_locale->get_weekday_abbrev( $name ) : mb_substr( $name, 0, 3 );
+		}
+
+		wp_localize_script(
+			'doctor-ak-portal-date-picker',
+			'dakLabCalendar',
+			array_merge(
+				self::calendar_settings(),
+				array(
+					'labels' => array(
+						'months'       => $months,
+						'weekdays'     => $weekdays,
+						'weekdaysLong' => $long,
+						'prev'         => __( 'Previous month', 'doctor-ak-portal' ),
+						'next'         => __( 'Next month', 'doctor-ak-portal' ),
+						'day'          => __( 'Day', 'doctor-ak-portal' ),
+						'available'    => __( 'available', 'doctor-ak-portal' ),
+						'selected'     => __( 'selected', 'doctor-ak-portal' ),
+						'past'         => __( 'in the past', 'doctor-ak-portal' ),
+						'tooFar'       => __( 'too far ahead to book', 'doctor-ak-portal' ),
+						'holiday'      => __( 'holiday', 'doctor-ak-portal' ),
+						'closed'       => __( 'closed or fully booked', 'doctor-ak-portal' ),
+						'closedShort'  => __( 'Not available', 'doctor-ak-portal' ),
+						'holidaysNote' => __( 'Closed for holidays:', 'doctor-ak-portal' ),
+					),
+				)
+			)
+		);
+	}
+
+	/**
+	 * What the booking calendar needs besides each lab's bookable days: the
+	 * window (today … last bookable day) and the holidays' names in it.
+	 *
+	 * @return array { start 'Y-m-d', end 'Y-m-d', holidays: { 'Y-m-d': name } }.
+	 */
+	public static function calendar_settings() {
+		$start = current_time( 'Y-m-d' );
+		$end   = gmdate( 'Y-m-d', strtotime( $start . ' 00:00:00 UTC +' . self::book_ahead_days() . ' days' ) );
+		$hols  = array();
+
+		foreach ( self::holidays() as $date => $name ) {
+			if ( $date >= $start && $date <= $end ) {
+				$hols[ $date ] = '' !== $name ? $name : __( 'Holiday', 'doctor-ak-portal' );
+			}
+		}
+
+		return array(
+			'start'    => $start,
+			'end'      => $end,
+			'holidays' => (object) $hols,
+		);
+	}
 
 	/** How soon a slot can start today, minutes from now, per method. */
 	const LEAD_MINUTES = array(
@@ -340,7 +516,8 @@ class Lab_Hours {
 
 		$day = (int) gmdate( 'N', $time );
 
-		if ( ! isset( $hours[ $day ] ) || in_array( $date, isset( $lab['blocked_dates'] ) ? (array) $lab['blocked_dates'] : array(), true ) ) {
+		// Closed that weekday, a clinic-wide holiday, or one of the lab's own closed dates.
+		if ( ! isset( $hours[ $day ] ) || isset( self::holidays()[ $date ] ) || in_array( $date, isset( $lab['blocked_dates'] ) ? (array) $lab['blocked_dates'] : array(), true ) ) {
 			return array();
 		}
 
@@ -369,10 +546,10 @@ class Lab_Hours {
 	 *
 	 * @param array  $lab    Lab.
 	 * @param string $method Method.
-	 * @param int    $limit  At most this many days.
+	 * @param int    $limit  At most this many days (0 = every bookable day in the window).
 	 * @return array List of { value 'Y-m-d', label, isToday, slots: [ { value, label } ] }.
 	 */
-	public static function days( array $lab, $method, $limit = 7 ) {
+	public static function days( array $lab, $method, $limit = 0 ) {
 		$today  = current_time( 'Y-m-d' );
 		$now    = (int) current_time( 'G' ) * 60 + (int) current_time( 'i' );
 		$length = self::slot_length( $lab );
@@ -382,7 +559,10 @@ class Lab_Hours {
 			return $days;
 		}
 
-		for ( $offset = 0; $offset <= Lab_Orders::BOOK_AHEAD_DAYS && count( $days ) < $limit; $offset++ ) {
+		$ahead = self::book_ahead_days();
+		$limit = (int) $limit > 0 ? (int) $limit : PHP_INT_MAX;
+
+		for ( $offset = 0; $offset <= $ahead && count( $days ) < $limit; $offset++ ) {
 			$time  = strtotime( $today . ' 00:00:00 UTC +' . $offset . ' days' );
 			$date  = gmdate( 'Y-m-d', $time );
 			$slots = self::slots_on( $lab, $method, $date, 0 === $offset ? $now : null );
@@ -436,7 +616,7 @@ class Lab_Hours {
 			return new \WP_Error( 'doctor_ak_lab_time_invalid', __( 'Please choose a time.', 'doctor-ak-portal' ) );
 		}
 
-		foreach ( self::days( $lab, $method, 99 ) as $day ) {
+		foreach ( self::days( $lab, $method ) as $day ) {
 			if ( $day['value'] === $date ) {
 				return in_array( self::clean_time( $slot ), wp_list_pluck( $day['slots'], 'value' ), true )
 					? true

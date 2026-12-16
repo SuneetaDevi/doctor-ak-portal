@@ -345,7 +345,7 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 									<?php if ( '' !== $dak_row['visit_next'] ) : ?>
 										<strong><?php echo esc_html( sprintf( /* translators: %s: e.g. "Today, 3 – 4 pm". */ __( 'Next: %s', 'doctor-ak-portal' ), $dak_row['visit_next'] ) ); ?></strong>
 									<?php else : ?>
-										<span class="dak-labs-muted"><?php esc_html_e( 'No times in the next two weeks', 'doctor-ak-portal' ); ?></span>
+										<span class="dak-labs-muted"><?php esc_html_e( 'No times in the coming days', 'doctor-ak-portal' ); ?></span>
 									<?php endif; ?>
 									<?php foreach ( $dak_row['visit_hours'] as $dak_hours ) : ?>
 										<span><?php echo esc_html( $dak_hours ); ?></span>

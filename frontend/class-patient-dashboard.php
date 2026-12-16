@@ -245,8 +245,15 @@ class Patient_Dashboard {
 			true
 		);
 
-		// Lab tests tab: booking suggested tests, cancelling a booking.
+		// Lab tests tab: booking suggested tests, cancelling a booking, paying online.
 		if ( 'lab-tests' === self::requested_tab() ) {
+			if ( \DoctorAKPortal\Includes\Lab_Payments::is_available() ) {
+				\DoctorAKPortal\Includes\Lab_Payments::enqueue_script();
+			}
+
+			// Booking suggested tests: the day is picked from a calendar.
+			\DoctorAKPortal\Includes\Lab_Hours::enqueue_calendar();
+
 			wp_enqueue_script(
 				'doctor-ak-portal-patient-labs',
 				DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-patient-labs.js',
@@ -266,7 +273,7 @@ class Patient_Dashboard {
 					'booking'       => __( 'Booking…', 'doctor-ak-portal' ),
 					'sending'       => __( 'Sending…', 'doctor-ak-portal' ),
 					'pickRating'    => __( 'Please choose 1 to 5 stars.', 'doctor-ak-portal' ),
-					'noTimes'       => __( 'No free times in the next two weeks for this option.', 'doctor-ak-portal' ),
+					'noTimes'       => __( 'No free times in the coming days for this option.', 'doctor-ak-portal' ),
 					// Tests split across several labs.
 					'split'         => array(
 						'noLab'    => __( 'Not available online', 'doctor-ak-portal' ),
@@ -276,7 +283,7 @@ class Patient_Dashboard {
 						'noHome'   => __( 'No home collection', 'doctor-ak-portal' ),
 						'day'      => __( 'Day', 'doctor-ak-portal' ),
 						'time'     => __( 'Time', 'doctor-ak-portal' ),
-						'noDays'   => __( 'No free times in the next two weeks for this option.', 'doctor-ak-portal' ),
+						'noDays'   => __( 'No free times in the coming days for this option.', 'doctor-ak-portal' ),
 						'payOne'   => __( 'Pay at collection', 'doctor-ak-portal' ),
 						'payEach'  => __( 'Pay each lab at collection', 'doctor-ak-portal' ),
 						'labs'     => __( 'labs', 'doctor-ak-portal' ),

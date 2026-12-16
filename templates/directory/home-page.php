@@ -864,7 +864,7 @@ if ( $dak_help_clinics_url && $stats['clinics_count'] > 0 ) {
 				<ul class="dak-home-labs-tests" aria-label="<?php esc_attr_e( 'Popular tests', 'doctor-ak-portal' ); ?>">
 					<?php foreach ( $lab_promo['popular'] as $dak_test ) : ?>
 						<li>
-							<a class="dak-home-labs-test" href="<?php echo esc_url( add_query_arg( 'tests', $dak_test['id'], $lab_tests_url ) . '#dak-labs-book' ); ?>">
+							<a class="dak-home-labs-test" href="<?php echo esc_url( add_query_arg( 'tests', $dak_test['id'], $lab_tests_url ) . '#dak-labs-picker' ); ?>">
 								<span class="dak-home-labs-test-name"><?php echo esc_html( $dak_test['name'] ); ?></span>
 								<span class="dak-home-labs-test-meta"><?php echo esc_html( implode( ' · ', array_filter( array( $dak_test['sample'], $dak_test['report'] ? sprintf( /* translators: %s: e.g. "Same day". */ __( 'Report: %s', 'doctor-ak-portal' ), $dak_test['report'] ) : '' ) ) ) ); ?></span>
 								<span class="dak-home-labs-test-foot">

@@ -322,7 +322,7 @@ $dak_phone = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone
 							$dak_first_days  = isset( $dak_first['methods']['lab'] ) ? $dak_first['methods']['lab'] : array();
 							$dak_first_slots = $dak_first_days ? $dak_first_days[0]['slots'] : array();
 							?>
-							<p class="dak-lab-hint" data-lab-nodays<?php echo $dak_first_days ? ' hidden' : ''; ?>><?php esc_html_e( 'No free times in the next two weeks for this option.', 'doctor-ak-portal' ); ?></p>
+							<p class="dak-lab-hint" data-lab-nodays<?php echo $dak_first_days ? ' hidden' : ''; ?>><?php esc_html_e( 'No free times in the coming days for this option.', 'doctor-ak-portal' ); ?></p>
 							<div class="dak-lab-days" role="radiogroup" aria-label="<?php esc_attr_e( 'Day', 'doctor-ak-portal' ); ?>" data-lab-days>
 								<?php foreach ( $dak_first_days as $dak_day_index => $day ) : ?>
 									<label class="dak-lab-day">
@@ -389,9 +389,40 @@ $dak_phone = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone
 					</div>
 					<div>
 						<dt><?php esc_html_e( 'Total', 'doctor-ak-portal' ); ?></dt>
-						<dd><?php echo esc_html( $dak_money( $order['total'] ) ); ?><span><?php echo esc_html( $order['is_paid'] ? __( 'Paid', 'doctor-ak-portal' ) : __( 'Pay at collection', 'doctor-ak-portal' ) ); ?></span></dd>
+						<dd>
+							<?php echo esc_html( $dak_money( $order['total'] ) ); ?>
+							<span class="dak-lab-pay-badge is-<?php echo esc_attr( $order['payment_status'] ); ?>"><?php echo esc_html( $order['payment_status_label'] ); ?></span>
+							<span>
+								<?php
+								if ( 'paid' === $order['payment_status'] ) {
+									echo esc_html( 'online' === $order['payment_method'] ? __( 'Paid online', 'doctor-ak-portal' ) : __( 'Paid at collection', 'doctor-ak-portal' ) );
+								} elseif ( 'refunded' === $order['payment_status'] ) {
+									esc_html_e( 'Refunded', 'doctor-ak-portal' );
+								} elseif ( $order['pay_amount'] > 0 ) {
+									esc_html_e( 'Pay online now, or at collection', 'doctor-ak-portal' );
+								} else {
+									esc_html_e( 'Pay at collection', 'doctor-ak-portal' );
+								}
+								?>
+							</span>
+						</dd>
 					</div>
 				</dl>
+
+				<?php if ( $order['pay_amount'] > 0 ) : ?>
+					<div class="dak-lab-pay" data-dak-lab-pay-box>
+						<button type="button" class="dak-button dak-button-primary" data-dak-lab-pay="<?php echo esc_attr( $order['id'] ); ?>" data-nonce="<?php echo esc_attr( $pay_nonce ); ?>" data-ajax="<?php echo esc_url( $ajax_url ); ?>" data-busy="<?php esc_attr_e( 'Opening secure payment…', 'doctor-ak-portal' ); ?>">
+							<?php
+							/* translators: %s: amount. */
+							echo esc_html( sprintf( __( 'Pay now — %s', 'doctor-ak-portal' ), $dak_money( $order['pay_amount'] ) ) );
+							?>
+						</button>
+						<?php if ( $order['pay_amount'] > $order['total'] + 0.009 ) : ?>
+							<small><?php esc_html_e( 'Pays every unpaid lab in this booking at once.', 'doctor-ak-portal' ); ?></small>
+						<?php endif; ?>
+						<p class="dak-lab-pay-error" data-dak-lab-pay-error role="alert" hidden></p>
+					</div>
+				<?php endif; ?>
 
 				<div class="dak-alert dak-alert-error dak-hidden" data-lab-error role="alert"></div>
 

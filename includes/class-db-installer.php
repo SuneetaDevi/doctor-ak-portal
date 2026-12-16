@@ -285,7 +285,7 @@ class Db_Installer {
 	 * @var string
 	 */
 	const LABS_DB_VERSION_OPTION = 'dak_labs_db_version';
-	const LABS_DB_VERSION        = '1.5.0'; // 1.5.0: labs.area, order items' chosen lab, orders' group_ref / booked_by.
+	const LABS_DB_VERSION        = '1.6.0'; // 1.5.0: labs.area, order items' chosen lab, orders' group_ref / booked_by. 1.6.0: order payment status/method, online payments table.
 
 	/**
 	 * Doctor change requests: clinic/session/service/video-price edits a
@@ -1080,6 +1080,10 @@ class Db_Installer {
 			share_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
 			group_ref VARCHAR(20) NOT NULL DEFAULT '',
 			booked_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			payment_status VARCHAR(20) NOT NULL DEFAULT 'unpaid',
+			payment_method VARCHAR(20) NOT NULL DEFAULT '',
+			paid_at DATETIME NULL,
+			payment_ref VARCHAR(64) NOT NULL DEFAULT '',
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
@@ -1150,6 +1154,35 @@ class Db_Installer {
 		// Labs made before 1.3.0 get walk-in / home-collection hours from their
 		// old open days and time windows.
 		Labs::backfill_hours();
+
+		// 1.6.0: online payment (Pay now / Pay later). One row per payment
+		// attempt sent to the gateway; the orders it pays are listed in
+		// order_ids. The amount is worked out on the server when the attempt
+		// starts — the gateway's callback must match it.
+		dbDelta(
+			'CREATE TABLE ' . Lab_Payments::table_name() . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			txn_id VARCHAR(64) NOT NULL,
+			order_ids VARCHAR(255) NOT NULL DEFAULT '',
+			patient_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+			status VARCHAR(20) NOT NULL DEFAULT 'pending',
+			gateway VARCHAR(20) NOT NULL DEFAULT 'swich',
+			gateway_order_id VARCHAR(64) NOT NULL DEFAULT '',
+			bill_reference VARCHAR(40) NOT NULL DEFAULT '',
+			refund_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+			note VARCHAR(255) NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY txn_id (txn_id),
+			KEY patient_id (patient_id),
+			KEY status (status)
+		) {$charset_collate};"
+		);
+
+		// Orders paid before 1.6.0 were paid in cash at collection.
+		Lab_Payments::backfill_order_payment_columns();
 
 		// Labs made before 1.5.0 get their main branch's area from their address.
 		Labs::backfill_area();

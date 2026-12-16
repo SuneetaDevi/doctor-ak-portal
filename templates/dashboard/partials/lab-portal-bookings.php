@@ -112,7 +112,7 @@ foreach ( array( 'booked', 'collected', 'ready', 'cancelled' ) as $dak_s ) {
 				<div class="dak-lab-admin-col dak-lab-admin-money">
 					<?php if ( $order['total'] > 0 ) : ?>
 						<strong><?php echo esc_html( $dak_money( $order['total'] ) ); ?></strong>
-						<span class="dak-status-pill <?php echo $order['is_paid'] ? 'dak-status-pill-is-active' : 'dak-status-pill-is-pending'; ?>"><?php echo esc_html( $order['is_paid'] ? __( 'Paid', 'doctor-ak-portal' ) : __( 'Pay at collection', 'doctor-ak-portal' ) ); ?></span>
+						<span class="dak-status-pill <?php echo $order['is_paid'] ? 'dak-status-pill-is-active' : 'dak-status-pill-is-pending'; ?>"><?php echo esc_html( $order['is_paid'] ? ( ! empty( $order['paid_online'] ) ? __( 'Paid online — nothing to collect', 'doctor-ak-portal' ) : __( 'Paid', 'doctor-ak-portal' ) ) : __( 'Collect payment', 'doctor-ak-portal' ) ); ?></span>
 					<?php endif; ?>
 					<span class="dak-status-pill <?php echo esc_attr( isset( $dak_pill[ $order['status'] ] ) ? $dak_pill[ $order['status'] ] : 'dak-status-pill-is-neutral' ); ?>"><?php echo esc_html( $order['status_label'] ); ?></span>
 				</div>

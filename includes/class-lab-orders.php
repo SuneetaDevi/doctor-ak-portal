@@ -40,12 +40,25 @@ class Lab_Orders {
 	const STATUS_READY     = 'ready';
 	const STATUS_CANCELLED = 'cancelled';
 
+	// Payment, kept apart from the sample status above.
+	const PAYMENT_UNPAID   = 'unpaid';
+	const PAYMENT_PAID     = 'paid';
+	const PAYMENT_FAILED   = 'failed';   // Last online attempt failed; still payable.
+	const PAYMENT_REFUNDED = 'refunded';
+
+	// How the patient chose to pay / how it was paid.
+	const METHOD_COLLECTION = 'collection'; // Pay at collection (cash at the lab / to the collector).
+	const METHOD_LATER      = 'later';      // Booked unpaid, to pay online later.
+	const METHOD_ONLINE     = 'online';     // Paid through the gateway.
+	const METHOD_CASH       = 'cash';       // Staff recorded a cash payment.
+
 	/**
-	 * How many days ahead a patient may book.
+	 * The most days ahead the booking-window setting may allow (see
+	 * Lab_Hours::book_ahead_days(), default 7).
 	 *
 	 * @var int
 	 */
-	const BOOK_AHEAD_DAYS = 14;
+	const BOOK_AHEAD_DAYS = 60;
 
 	/**
 	 * User meta remembering the patient's last home-collection address.
@@ -89,6 +102,47 @@ class Lab_Orders {
 			self::STATUS_READY     => __( 'Results ready', 'doctor-ak-portal' ),
 			self::STATUS_CANCELLED => __( 'Cancelled', 'doctor-ak-portal' ),
 		);
+	}
+
+	/**
+	 * Payment statuses, slug => label.
+	 *
+	 * @return array
+	 */
+	public static function payment_statuses() {
+		return array(
+			self::PAYMENT_UNPAID   => __( 'Unpaid', 'doctor-ak-portal' ),
+			self::PAYMENT_PAID     => __( 'Paid', 'doctor-ak-portal' ),
+			self::PAYMENT_FAILED   => __( 'Payment failed', 'doctor-ak-portal' ),
+			self::PAYMENT_REFUNDED => __( 'Refunded', 'doctor-ak-portal' ),
+		);
+	}
+
+	/**
+	 * Payment methods, slug => label.
+	 *
+	 * @return array
+	 */
+	public static function payment_methods() {
+		return array(
+			self::METHOD_COLLECTION => __( 'Pay at collection', 'doctor-ak-portal' ),
+			self::METHOD_LATER      => __( 'Pay later (online)', 'doctor-ak-portal' ),
+			self::METHOD_ONLINE     => __( 'Online', 'doctor-ak-portal' ),
+			self::METHOD_CASH       => __( 'Cash', 'doctor-ak-portal' ),
+		);
+	}
+
+	/**
+	 * Whether an order can be paid online now: booked (or further), has an
+	 * amount, and isn't paid or refunded.
+	 *
+	 * @param array $order Decoded order.
+	 * @return bool
+	 */
+	public static function is_payable( array $order ) {
+		return $order['total'] > 0
+			&& in_array( $order['status'], array( self::STATUS_BOOKED, self::STATUS_COLLECTED, self::STATUS_READY ), true )
+			&& in_array( $order['payment_status'], array( self::PAYMENT_UNPAID, self::PAYMENT_FAILED ), true );
 	}
 
 	/**
@@ -422,6 +476,7 @@ class Lab_Orders {
 				'total'          => $quote['subtotal'] + $home_fee,
 				'share_amount'   => $share['total'],
 				'booked_at'      => $now,
+				'payment_method' => self::METHOD_COLLECTION,
 				'updated_at'     => $now,
 			),
 			array( 'id' => $order['id'] )
@@ -455,6 +510,12 @@ class Lab_Orders {
 			return new \WP_Error( 'doctor_ak_lab_order_not_cancellable', __( 'The sample has already been collected, so this booking can’t be cancelled here. Please call us.', 'doctor-ak-portal' ) );
 		}
 
+		// Paid: the money has to be refunded by staff, so the booking isn't
+		// silently reset to "to book" here.
+		if ( self::PAYMENT_PAID === $order['payment_status'] ) {
+			return new \WP_Error( 'doctor_ak_lab_order_paid', __( 'This booking is already paid, so it can’t be cancelled here. Please call us and we’ll cancel it and arrange your refund.', 'doctor-ak-portal' ) );
+		}
+
 		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			self::table_name(),
 			array(
@@ -469,6 +530,8 @@ class Lab_Orders {
 				'total'          => 0,
 				'share_amount'   => 0,
 				'booked_at'      => null,
+				'payment_status' => self::PAYMENT_UNPAID,
+				'payment_method' => '',
 				// One lab's part of a multi-lab booking comes out of the group: it's to book again on its own.
 				'group_ref'      => '',
 				'updated_at'     => current_time( 'mysql' ),
@@ -516,15 +579,100 @@ class Lab_Orders {
 	}
 
 	/**
-	 * Records payment taken at collection.
+	 * Records a payment: cash taken at collection (staff "Mark paid") or an
+	 * online payment confirmed by the gateway. Safe to call twice — only an
+	 * unpaid / failed order changes, so a repeated gateway callback (even two
+	 * at once) does nothing the second time.
+	 *
+	 * @param int    $order_id Order ID.
+	 * @param string $method   self::METHOD_CASH or self::METHOD_ONLINE.
+	 * @param string $ref      Gateway reference (online), or ''.
+	 * @return bool Whether this call marked it paid.
+	 */
+	public static function mark_paid( $order_id, $method = self::METHOD_CASH, $ref = '' ) {
+		global $wpdb;
+
+		$now    = current_time( 'mysql' );
+		$method = self::METHOD_ONLINE === $method ? self::METHOD_ONLINE : self::METHOD_CASH;
+
+		$changed = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				'UPDATE ' . self::table_name() . ' SET is_paid = 1, payment_status = %s, payment_method = %s, paid_at = %s, payment_ref = %s, updated_at = %s WHERE id = %d AND payment_status IN (%s, %s)', // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
+				self::PAYMENT_PAID,
+				$method,
+				$now,
+				mb_substr( (string) $ref, 0, 64 ),
+				$now,
+				(int) $order_id,
+				self::PAYMENT_UNPAID,
+				self::PAYMENT_FAILED
+			)
+		);
+
+		if ( $changed ) {
+			/**
+			 * Fires once when a lab order becomes paid.
+			 *
+			 * @param int    $order_id Order ID.
+			 * @param string $method   'cash' or 'online'.
+			 */
+			do_action( 'doctor_ak_lab_order_paid', (int) $order_id, $method );
+		}
+
+		return (bool) $changed;
+	}
+
+	/**
+	 * A failed online attempt: shown as "Payment failed" (still payable).
+	 * Never overrides an order that's already paid.
 	 *
 	 * @param int $order_id Order ID.
 	 * @return void
 	 */
-	public static function mark_paid( $order_id ) {
+	public static function mark_payment_failed( $order_id ) {
 		global $wpdb;
 
-		$wpdb->update( self::table_name(), array( 'is_paid' => 1, 'updated_at' => current_time( 'mysql' ) ), array( 'id' => (int) $order_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare( 'UPDATE ' . self::table_name() . ' SET payment_status = %s, updated_at = %s WHERE id = %d AND payment_status = %s', self::PAYMENT_FAILED, current_time( 'mysql' ), (int) $order_id, self::PAYMENT_UNPAID ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
+		);
+	}
+
+	/**
+	 * A refunded online payment.
+	 *
+	 * @param int $order_id Order ID.
+	 * @return void
+	 */
+	public static function mark_refunded( $order_id ) {
+		global $wpdb;
+
+		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare( 'UPDATE ' . self::table_name() . ' SET payment_status = %s, is_paid = 0, updated_at = %s WHERE id = %d AND payment_status = %s', self::PAYMENT_REFUNDED, current_time( 'mysql' ), (int) $order_id, self::PAYMENT_PAID ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
+		);
+	}
+
+	/**
+	 * Records how the patient chose to pay at booking. Only an unpaid order
+	 * changes.
+	 *
+	 * @param int    $order_id Order ID.
+	 * @param string $method   self::METHOD_COLLECTION or self::METHOD_LATER.
+	 * @return void
+	 */
+	public static function set_payment_method( $order_id, $method ) {
+		global $wpdb;
+
+		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			self::table_name(),
+			array(
+				'payment_method' => self::METHOD_LATER === $method ? self::METHOD_LATER : self::METHOD_COLLECTION,
+				'updated_at'     => current_time( 'mysql' ),
+			),
+			array(
+				'id'             => (int) $order_id,
+				'payment_status' => self::PAYMENT_UNPAID,
+			)
+		);
 	}
 
 	/**
@@ -749,6 +897,16 @@ class Lab_Orders {
 			$params[] = $args['status'];
 		}
 
+		// Paid / unpaid (unpaid includes a failed online attempt).
+		if ( ! empty( $args['payment'] ) && 'paid' === $args['payment'] ) {
+			$where[]  = 'o.payment_status = %s';
+			$params[] = self::PAYMENT_PAID;
+		} elseif ( ! empty( $args['payment'] ) && 'unpaid' === $args['payment'] ) {
+			$where[]  = 'o.payment_status IN (%s, %s) AND o.total > 0';
+			$params[] = self::PAYMENT_UNPAID;
+			$params[] = self::PAYMENT_FAILED;
+		}
+
 		// One lab's orders (the lab portal; the Labs tab's "Bookings" link).
 		if ( ! empty( $args['lab_id'] ) ) {
 			$where[]  = 'o.lab_id = %d';
@@ -827,6 +985,21 @@ class Lab_Orders {
 	}
 
 	/**
+	 * A raw row's payment status (rows without the 1.6.0 column fall back
+	 * to is_paid).
+	 *
+	 * @param array $row Raw row.
+	 * @return string
+	 */
+	private static function raw_payment_status( array $row ) {
+		if ( isset( $row['payment_status'] ) && '' !== (string) $row['payment_status'] ) {
+			return (string) $row['payment_status'];
+		}
+
+		return ! empty( $row['is_paid'] ) ? self::PAYMENT_PAID : self::PAYMENT_UNPAID;
+	}
+
+	/**
 	 * Casts a raw row and attaches its items.
 	 *
 	 * @param array $row Raw row.
@@ -863,6 +1036,13 @@ class Lab_Orders {
 			'home_fee'          => (float) $row['home_fee'],
 			'total'             => (float) $row['total'],
 			'is_paid'           => ! empty( $row['is_paid'] ),
+			// Payment, apart from the sample status (see payment_statuses()).
+			'payment_status'    => self::raw_payment_status( $row ),
+			'payment_status_label' => self::payment_statuses()[ self::raw_payment_status( $row ) ] ?? self::raw_payment_status( $row ),
+			'payment_method'    => isset( $row['payment_method'] ) ? (string) $row['payment_method'] : '',
+			'payment_method_label' => isset( $row['payment_method'], self::payment_methods()[ $row['payment_method'] ] ) ? self::payment_methods()[ $row['payment_method'] ] : '',
+			'paid_at'           => ! empty( $row['paid_at'] ) ? (string) $row['paid_at'] : '',
+			'payment_ref'       => isset( $row['payment_ref'] ) ? (string) $row['payment_ref'] : '',
 			'report_attachment_id' => $report,
 			'report_url'        => $report > 0 ? (string) wp_get_attachment_url( $report ) : '',
 			'booked_at'         => $row['booked_at'] ? (string) $row['booked_at'] : '',

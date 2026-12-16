@@ -358,6 +358,7 @@ class Lab_Bookings {
 		$where    = 'home' === $order['collection'] ? __( 'Home sample collection', 'doctor-ak-portal' ) : __( 'Lab visit', 'doctor-ak-portal' );
 		$total    = Lab_Catalog::money( $order['total'] );
 		$link     = Lab_Checkout::booking_url( $order['booking_ref'] );
+		$pay_note = Lab_Group_Bookings::payment_note( array( $order ) );
 
 		if ( $user && Notifications::user_wants( $user->ID, 'booking' ) ) {
 			$names = array();
@@ -378,7 +379,7 @@ class Lab_Bookings {
 			}
 
 			$details[] = array( __( 'Tests', 'doctor-ak-portal' ), implode( ', ', $names ) );
-			$details[] = array( __( 'Total', 'doctor-ak-portal' ), $total . ' — ' . __( 'pay at collection', 'doctor-ak-portal' ) );
+			$details[] = array( __( 'Total', 'doctor-ak-portal' ), $total . ' — ' . $pay_note );
 
 			$preparation = array();
 
@@ -402,8 +403,8 @@ class Lab_Bookings {
 					/* translators: %s: first name. */
 					'greeting'      => '' !== $first ? sprintf( __( 'Hi %s,', 'doctor-ak-portal' ), $first ) : __( 'Hello,', 'doctor-ak-portal' ),
 					'paragraphs'    => array(
-						/* translators: %s: phone number. */
-						sprintf( __( 'Thanks for booking with us. The lab may call you on %s to confirm the time. You pay at collection.', 'doctor-ak-portal' ), $order['phone'] ),
+						/* translators: 1: phone number, 2: amount, 3: payment status. */
+						sprintf( __( 'Thanks for booking with us. The lab may call you on %1$s to confirm the time. Amount: %2$s (%3$s).', 'doctor-ak-portal' ), $order['phone'], $total, $pay_note ),
 						__( 'Your results will be in your patient portal as soon as they’re ready.', 'doctor-ak-portal' ),
 					),
 					'details'       => $details,
@@ -433,7 +434,7 @@ class Lab_Bookings {
 							array( __( 'Where', 'doctor-ak-portal' ), $where ),
 							/* translators: %d: number of tests. */
 							array( __( 'Tests', 'doctor-ak-portal' ), sprintf( _n( '%d test', '%d tests', count( $order['items'] ), 'doctor-ak-portal' ), count( $order['items'] ) ) ),
-							array( __( 'Total', 'doctor-ak-portal' ), $total ),
+							array( __( 'Total', 'doctor-ak-portal' ), $total . ' — ' . $pay_note ),
 						),
 						'button'      => '' !== $staff_link ? array( 'label' => __( 'Open lab bookings', 'doctor-ak-portal' ), 'url' => $staff_link ) : array(),
 						'footer_note' => __( 'Sent to the site’s administrators.', 'doctor-ak-portal' ),
@@ -443,8 +444,8 @@ class Lab_Bookings {
 		}
 
 		if ( '' !== $order['phone'] ) {
-			/* translators: 1: booking number, 2: lab name, 3: day and time. */
-			$sms = sprintf( __( 'Lab booking %1$s at %2$s for %3$s is confirmed. Pay at collection.', 'doctor-ak-portal' ), $order['booking_ref'], $lab_name, $when );
+			/* translators: 1: booking number, 2: lab name, 3: day and time, 4: amount, 5: payment status. */
+			$sms = sprintf( __( 'Lab booking %1$s at %2$s for %3$s is confirmed. Amount %4$s (%5$s).', 'doctor-ak-portal' ), $order['booking_ref'], $lab_name, $when, $total, $pay_note );
 
 			/**
 			 * Fires after an online lab booking so an SMS gateway can text the

@@ -178,8 +178,8 @@ $dak_dates  = $dak_val( 'blocked_dates', implode( ',', $lab['blocked_dates'] ) )
 				<?php endforeach; ?>
 			</select>
 		</div>
-		<div class="dak-field">
-			<label for="dak-lp-blocked"><?php esc_html_e( 'Closed dates (YYYY-MM-DD, one per line)', 'doctor-ak-portal' ); ?></label>
+		<div class="dak-field" data-dak-date-list>
+			<label for="dak-lp-blocked"><?php esc_html_e( 'Closed dates — days you take no bookings', 'doctor-ak-portal' ); ?></label>
 			<textarea id="dak-lp-blocked" name="blocked_dates" rows="2" placeholder="2026-12-25"><?php echo esc_textarea( str_replace( ',', "\n", (string) $dak_dates ) ); ?></textarea>
 		</div>
 	</div>

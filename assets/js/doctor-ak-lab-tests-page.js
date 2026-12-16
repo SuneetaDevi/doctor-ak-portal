@@ -142,41 +142,93 @@
 				}
 			}
 
-			citySelect.addEventListener( 'change', filterAreas );
+			// The patient picked something themselves: a late automatic
+			// location never overrides it.
+			var touched = false;
+
+			citySelect.addEventListener( 'change', function () {
+				touched = true;
+				filterAreas();
+			} );
+			areaSelect.addEventListener( 'change', function () {
+				touched = true;
+			} );
 			filterAreas();
+
+			/**
+			 * The device location → the nearest area we cover. Automatic (on
+			 * arrival): saves it straight away and shows the tests and labs
+			 * there. From the button: fills the form to confirm.
+			 *
+			 * @param {boolean} auto Started by the page, not the patient.
+			 */
+			function locate( auto ) {
+				if ( ! navigator.geolocation ) {
+					return;
+				}
+
+				say( auto ? labels.locatingAuto || labels.locating : labels.locating );
+				form.classList.add( 'is-locating' );
+
+				if ( gps ) {
+					gps.disabled = true;
+				}
+
+				navigator.geolocation.getCurrentPosition(
+					function ( position ) {
+						var lat = position.coords.latitude;
+						var lng = position.coords.longitude;
+						var near = Loc.nearestArea( cities, lat, lng );
+
+						form.classList.remove( 'is-locating' );
+
+						if ( gps ) {
+							gps.disabled = false;
+						}
+
+						Loc.setPos( lat, lng );
+
+						// More than ~60 km from any area we know: probably another city.
+						if ( ! near || near.km > 60 ) {
+							say( labels.locateFar );
+							return;
+						}
+
+						if ( auto && touched ) {
+							say( '' );
+							return;
+						}
+
+						citySelect.value = near.city.key;
+						filterAreas();
+						areaSelect.value = near.area.key;
+
+						if ( auto ) {
+							say( '' );
+							Loc.set( near.city.key, near.area.key );
+							done( Loc.get(), true );
+							return;
+						}
+
+						say( fill( labels.located, near.area.name + ', ' + near.city.name ) );
+					},
+					function () {
+						form.classList.remove( 'is-locating' );
+
+						if ( gps ) {
+							gps.disabled = false;
+						}
+
+						say( auto ? labels.locateFailedAuto || labels.locateFailed : labels.locateFailed );
+					},
+					{ enableHighAccuracy: false, timeout: auto ? 8000 : 10000, maximumAge: 300000 }
+				);
+			}
 
 			if ( gps && navigator.geolocation ) {
 				gps.hidden = false;
 				gps.addEventListener( 'click', function () {
-					say( labels.locating );
-					gps.disabled = true;
-
-					navigator.geolocation.getCurrentPosition(
-						function ( position ) {
-							var lat = position.coords.latitude;
-							var lng = position.coords.longitude;
-							var near = Loc.nearestArea( cities, lat, lng );
-
-							gps.disabled = false;
-							Loc.setPos( lat, lng );
-
-							// More than ~60 km from any area we know: probably another city.
-							if ( ! near || near.km > 60 ) {
-								say( labels.locateFar );
-								return;
-							}
-
-							citySelect.value = near.city.key;
-							filterAreas();
-							areaSelect.value = near.area.key;
-							say( fill( labels.located, near.area.name + ', ' + near.city.name ) );
-						},
-						function () {
-							gps.disabled = false;
-							say( labels.locateFailed );
-						},
-						{ enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
-					);
+					locate( false );
 				} );
 			}
 
@@ -200,6 +252,28 @@
 						citySelect.value = location.city;
 						filterAreas();
 						areaSelect.value = location.area || '';
+					}
+				},
+				// On arrival without a saved location: use the device's,
+				// unless the patient has already said no to sharing it.
+				autoLocate: function () {
+					if ( ! navigator.geolocation || ( 'isSecureContext' in window && ! window.isSecureContext ) ) {
+						return;
+					}
+
+					if ( navigator.permissions && navigator.permissions.query ) {
+						navigator.permissions.query( { name: 'geolocation' } ).then(
+							function ( status ) {
+								if ( 'denied' !== status.state ) {
+									locate( true );
+								}
+							},
+							function () {
+								locate( true );
+							}
+						);
+					} else {
+						locate( true );
 					}
 				},
 			};
@@ -424,14 +498,21 @@
 		/* Location step ------------------------------------------------ */
 
 		var form = locBox ? locBox.querySelector( '[data-dak-loc-form]' ) : null;
-		var formApi = form ? Loc.bindForm( form, cities, function ( loc ) {
+		var autoNote = locBox ? locBox.querySelector( '[data-dak-loc-auto]' ) : null;
+		var formApi = form ? Loc.bindForm( form, cities, function ( loc, auto ) {
 			location = validLocation( loc );
 			applyLocation();
 			sync();
 
+			if ( autoNote ) {
+				autoNote.hidden = ! auto;
+			}
+
 			var picker = document.getElementById( 'dak-labs-picker' );
 
-			if ( picker ) {
+			// Found automatically: only bring the tests into view if the
+			// patient hasn't started scrolling the page themselves.
+			if ( picker && ( ! auto || window.pageYOffset < 40 ) ) {
 				picker.scrollIntoView( { behavior: 'smooth', block: 'start' } );
 			}
 		} ) : null;
@@ -842,8 +923,67 @@
 			return ok && plan.count ? plan : null;
 		}
 
+		/*
+		 * Exactly one lab nearby offers every test in the cart: choose it, so
+		 * the patient can go straight to checkout (with a note saying so).
+		 * Only a lab chosen this way is changed again later — when the cart
+		 * changes and it's no longer the only one (or no longer offers
+		 * everything) — never a lab the patient picked themselves.
+		 */
+		var AUTO_KEY = 'dakLabAutoLab';
+
+		function autoLab() {
+			try {
+				return parseInt( window.sessionStorage.getItem( AUTO_KEY ), 10 ) || 0;
+			} catch ( e ) {
+				return 0;
+			}
+		}
+
+		function rememberAutoLab( id ) {
+			try {
+				window.sessionStorage.setItem( AUTO_KEY, String( id || 0 ) );
+			} catch ( e ) {
+				// Not essential.
+			}
+		}
+
+		/**
+		 * @return {boolean} True when it changed the cart's lab (a new sync follows).
+		 */
+		function autoPickLab() {
+			var cart = cartApi.get();
+			var auto = autoLab();
+			var empty = ! picked().length || currentPackage() || ! location;
+
+			if ( Object.keys( cart.pins || {} ).length ) {
+				return false; // Tests at several labs: the patient arranged that.
+			}
+
+			var found = empty ? [] : quotes();
+			var only = 1 === found.length ? found[0].lab.id : 0;
+
+			if ( only && ( ! cart.lab || ( cart.lab === auto && cart.lab !== only ) ) ) {
+				rememberAutoLab( only );
+				cartApi.setLab( only );
+				return true;
+			}
+
+			if ( ! only && cart.lab && cart.lab === auto ) {
+				rememberAutoLab( 0 );
+				cartApi.setLab( 0 );
+				return true;
+			}
+
+			return false;
+		}
+
 		// Everything that depends on what's in the cart.
 		function sync() {
+			if ( autoPickLab() ) {
+				return; // The cart changed; its change event syncs again.
+			}
+
 			renderLabPick();
 
 			var list = picked();
@@ -913,8 +1053,10 @@
 				} );
 
 				var only = labs[ Object.keys( plan.labs )[0] ];
+				var picked1 = 1 === plan.count && only && parseInt( only.id, 10 ) === autoLab() && ! pack;
 
-				choices.textContent = plan.count > 1 ? fill( labels.multiLabs, plan.count ) : fill( labels.withLab, only ? only.name : '' );
+				choices.textContent = plan.count > 1 ? fill( labels.multiLabs, plan.count ) : fill( picked1 ? labels.onlyLab : labels.withLab, only ? only.name : '' );
+				choices.classList.toggle( 'is-only', !! picked1 );
 				choices.classList.remove( 'is-problem' );
 				choices.classList.toggle( 'is-multi', plan.count > 1 );
 				total.textContent = money( plan.total );
@@ -987,12 +1129,27 @@
 
 			if ( toggle ) {
 				var id = parseInt( toggle.getAttribute( 'data-dak-labs-toggle' ), 10 );
+				// Stay put: whatever the cart, lab list or mobile cart bar does to
+				// the layout, the button just clicked stays where it was on screen.
+				var before = toggle.getBoundingClientRect().top;
+
+				event.preventDefault();
 
 				if ( cartApi.has( id ) ) {
 					cartApi.removeTest( id );
 				} else {
 					cartApi.addTest( id, 0 );
 				}
+
+				window.requestAnimationFrame( function () {
+					if ( toggle.isConnected ) {
+						var shift = toggle.getBoundingClientRect().top - before;
+
+						if ( Math.abs( shift ) > 1 ) {
+							window.scrollBy( 0, shift );
+						}
+					}
+				} );
 
 				return;
 			}
@@ -1062,7 +1219,15 @@
 		applyLocation();
 		sync();
 
-		// Arrived from a Book link: the cart step only shows now, so scroll to it.
+		// "Book lab test" with no location saved yet: find the patient
+		// automatically and show the tests and labs near them.
+		if ( ! location && formApi ) {
+			formApi.autoLocate();
+		}
+
+		// Arrived from "Edit my cart" (the compare page): the cart step only
+		// shows now, so scroll to it. "Book" links land on the tests list
+		// instead (#dak-labs-picker), so more tests can be added first.
 		if ( ! book.hidden && '#dak-labs-book' === window.location.hash ) {
 			window.requestAnimationFrame( function () {
 				book.scrollIntoView( { block: 'start' } );
@@ -1085,9 +1250,10 @@
 		var form = root.querySelector( '[data-dak-loc-form]' );
 
 		if ( form ) {
+			// No location yet: find it automatically (then the page reloads with labs).
 			Loc.bindForm( form, Loc.formCities( form ), function () {
 				window.location.href = settings.compareUrl || window.location.pathname;
-			} );
+			} ).autoLocate();
 		}
 
 		var dataEl = document.getElementById( 'dak-compare-data' );
@@ -1311,6 +1477,26 @@
 
 				phoneField.value = option ? option.getAttribute( 'data-phone' ) || '' : '';
 			} );
+		}
+
+		// "Pay now": the button says it'll go on to payment.
+		var paySubmit = root.querySelector( '[data-dak-co-submit]' );
+
+		if ( form && paySubmit && paySubmit.getAttribute( 'data-label-pay' ) ) {
+			var plainLabel = paySubmit.textContent;
+			var payLabel = function () {
+				var choice = form.querySelector( 'input[name="payment"]:checked' );
+
+				paySubmit.textContent = choice && 'now' === choice.value ? paySubmit.getAttribute( 'data-label-pay' ) : plainLabel;
+			};
+
+			form.addEventListener( 'change', function ( event ) {
+				if ( 'payment' === event.target.name ) {
+					payLabel();
+				}
+			} );
+
+			payLabel();
 		}
 
 		if ( ! form || ! dataEl ) {

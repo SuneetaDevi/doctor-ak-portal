@@ -109,7 +109,9 @@ class Lab_Browse {
 			$args['lab'] = (int) $lab_id;
 		}
 
-		return add_query_arg( $args, self::landing_url() ) . '#dak-labs-book';
+		// Onto the tests list (the test already in the cart), so more can be
+		// added before choosing a lab — not straight to the cart step.
+		return add_query_arg( $args, self::landing_url() ) . '#dak-labs-picker';
 	}
 
 	/**

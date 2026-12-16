@@ -12,6 +12,7 @@ use DoctorAKPortal\Includes\Lab_Geo;
 use DoctorAKPortal\Includes\Lab_Group_Bookings;
 use DoctorAKPortal\Includes\Lab_Hours;
 use DoctorAKPortal\Includes\Lab_Orders;
+use DoctorAKPortal\Includes\Lab_Payments;
 use DoctorAKPortal\Includes\Lab_Reviews;
 use DoctorAKPortal\Includes\Lab_Tests;
 use DoctorAKPortal\Includes\Labs;
@@ -193,6 +194,11 @@ class Patient_Lab_Handler {
 
 			// Booked by the clinic's staff for the patient.
 			$order['booked_by_clinic'] = $order['booked_by'] > 0 && get_userdata( $order['booked_by'] );
+
+			// "Pay now": this order and the rest of its booking that's unpaid.
+			$order['pay_amount'] = Lab_Payments::is_available() && Lab_Orders::is_payable( $order )
+				? Lab_Payments::amount_for( Lab_Payments::orders_to_pay( $order['id'], $patient_id, true ) )
+				: 0.0;
 		}
 		unset( $order );
 
@@ -201,6 +207,8 @@ class Patient_Lab_Handler {
 			// The parts of a booking made with several labs, shown together.
 			'groups'        => Lab_Group_Bookings::group( $orders ),
 			'saved_address' => (string) get_user_meta( $patient_id, Lab_Orders::ADDRESS_META_KEY, true ),
+			'pay_nonce'     => wp_create_nonce( Lab_Payments::NONCE_ACTION ),
+			'ajax_url'      => admin_url( 'admin-ajax.php' ),
 		);
 	}
 

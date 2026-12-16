@@ -141,6 +141,58 @@ class Swich_Payment {
 	}
 
 	/**
+	 * The Swich hosted payment page URL for any payment (lab orders use
+	 * this; appointments build theirs in build_payment_url()). The amount is
+	 * part of the checksum signed with our secret key, so it can't be
+	 * changed in the browser.
+	 *
+	 * @param array $args { txn_id, item, amount (float), description, name, email, msisdn, bill_reference, return_url }.
+	 * @return string|\WP_Error
+	 */
+	public static function hosted_page_url( array $args ) {
+		if ( ! self::is_configured() ) {
+			return new \WP_Error( 'doctor_ak_swich_not_configured', __( 'Online payment is not set up yet. Please contact the site administrator.', 'doctor-ak-portal' ) );
+		}
+
+		$msisdn = self::normalize_msisdn( isset( $args['msisdn'] ) ? $args['msisdn'] : '' );
+
+		if ( '' === $msisdn ) {
+			return new \WP_Error( 'doctor_ak_swich_missing_phone', __( 'A valid mobile number (e.g. 03xxxxxxxxx) is required for online payment.', 'doctor-ak-portal' ) );
+		}
+
+		$config = self::config();
+		$amount = number_format( (float) $args['amount'], 2, '.', '' );
+		$item   = '' !== (string) $args['item'] ? (string) $args['item'] : 'LabTests';
+
+		$params = array(
+			'clientId'              => $config['client_id'],
+			'customerTransactionId' => (string) $args['txn_id'],
+			'item'                  => $item,
+			'amount'                => $amount,
+			'channel'               => 0,
+			'description'           => (string) $args['description'],
+			'PayeeName'             => (string) $args['name'],
+			'Email'                 => (string) $args['email'],
+			'MSISDN'                => $msisdn,
+			'currency'              => 'PKR',
+			'checksum'              => hash_hmac( 'sha256', 'Swich:' . $args['txn_id'] . ':' . $item . ':' . $amount, $config['pwa_secret_key'] ),
+			'billReferenceNo'       => (string) $args['bill_reference'],
+			'successRedirectUrl'    => (string) $args['return_url'],
+		);
+
+		return self::pwa_landing_url() . '?' . http_build_query( $params, '', '&', PHP_QUERY_RFC3986 );
+	}
+
+	/**
+	 * The host of the hosted payment page, for wp_safe_redirect()'s allowed hosts.
+	 *
+	 * @return string
+	 */
+	public static function hosted_page_host() {
+		return (string) wp_parse_url( self::pwa_landing_url(), PHP_URL_HOST );
+	}
+
+	/**
 	 * A new bill reference in Swich's example format: "PK", the date and
 	 * time (YmdHis, site time zone), then 4 digits — here the last 4 of the
 	 * appointment number, so two payments started in the same second never
@@ -181,6 +233,13 @@ class Swich_Payment {
 		if ( ! hash_equals( $expected, $checksum ) ) {
 			status_header( 401 );
 			wp_send_json( array( 'status' => 'failed' ) );
+		}
+
+		// Lab-test payments share this one callback URL (it's set once in the
+		// Swich dashboard); they're told apart by their transaction prefix.
+		if ( Lab_Payments::owns( $customer_transaction_id ) ) {
+			Lab_Payments::apply_result( $customer_transaction_id, $status, $order_id, $amount );
+			wp_send_json( array( 'status' => 'success' ) );
 		}
 
 		$appointment_id = self::find_appointment_id( $customer_transaction_id );

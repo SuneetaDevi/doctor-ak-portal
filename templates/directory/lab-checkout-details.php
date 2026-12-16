@@ -43,5 +43,42 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<textarea id="dak-co-notes" name="notes" rows="2" maxlength="500" placeholder="<?php esc_attr_e( 'e.g. a landmark, or the best time to call', 'doctor-ak-portal' ); ?>"><?php echo esc_textarea( $values['notes'] ); ?></textarea>
 	</div>
 </fieldset>
+
+<?php
+// Payment: at collection, or online now / later (only when the gateway is set up).
+$dak_pay_options = array(
+	'collection' => array( $icons['wallet'], __( 'Pay at collection', 'doctor-ak-portal' ), __( 'Pay the lab in cash when your sample is taken.', 'doctor-ak-portal' ) ),
+);
+
+if ( ! empty( $online_payment ) ) {
+	if ( empty( $staff_booking ) ) {
+		$dak_pay_options = array_merge(
+			array( 'now' => array( $icons['lock'], __( 'Pay now', 'doctor-ak-portal' ), __( 'Pay securely online (card, mobile wallet or bank) — nothing to pay at collection.', 'doctor-ak-portal' ) ) ),
+			$dak_pay_options
+		);
+	}
+
+	$dak_pay_options['later'] = array( $icons['file'], __( 'Pay later', 'doctor-ak-portal' ), empty( $staff_booking ) ? __( 'Book now and pay online from your patient portal before your collection.', 'doctor-ak-portal' ) : __( 'The patient pays online from their portal (or at collection).', 'doctor-ak-portal' ) );
+}
+
+$dak_pay_value = isset( $dak_pay_options[ $values['payment'] ] ) ? $values['payment'] : array_key_first( $dak_pay_options );
+?>
+<fieldset class="dak-labs-step dak-labs-co-payment" data-dak-co-payment>
+	<legend><span class="dak-labs-num"><?php echo esc_html( $dak_details_step + 1 ); ?></span><?php esc_html_e( 'Payment', 'doctor-ak-portal' ); ?></legend>
+	<div class="dak-labs-methods dak-labs-pay-methods">
+		<?php foreach ( $dak_pay_options as $dak_pay_key => $dak_pay ) : ?>
+			<label class="dak-labs-method">
+				<input type="radio" name="payment" value="<?php echo esc_attr( $dak_pay_key ); ?>"<?php checked( $dak_pay_value, $dak_pay_key ); ?>>
+				<span class="dak-labs-method-body">
+					<span class="dak-labs-method-title"><?php echo $dak_pay[0]; ?><?php echo esc_html( $dak_pay[1] ); ?></span>
+					<span class="dak-labs-method-meta"><?php echo esc_html( $dak_pay[2] ); ?></span>
+				</span>
+			</label>
+		<?php endforeach; ?>
+	</div>
+	<?php if ( ! empty( $online_payment ) && empty( $staff_booking ) ) : ?>
+		<small class="dak-labs-pay-hint"><?php esc_html_e( 'Online payment needs a valid Pakistani mobile number (03xx…) above.', 'doctor-ak-portal' ); ?></small>
+	<?php endif; ?>
+</fieldset>
 <?php
 // phpcs:enable

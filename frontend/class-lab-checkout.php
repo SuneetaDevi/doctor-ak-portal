@@ -16,6 +16,7 @@ use DoctorAKPortal\Includes\Lab_Compare;
 use DoctorAKPortal\Includes\Lab_Geo;
 use DoctorAKPortal\Includes\Lab_Hours;
 use DoctorAKPortal\Includes\Lab_Orders;
+use DoctorAKPortal\Includes\Lab_Payments;
 use DoctorAKPortal\Includes\Lab_Tests;
 use DoctorAKPortal\Includes\Labs;
 use DoctorAKPortal\Includes\Page_Finder;
@@ -355,7 +356,7 @@ class Lab_Checkout {
 					),
 					Lab_Hours::HOME  => array(
 						'available' => ! empty( $home ),
-						'reason'    => ! $lab['home'] ? __( 'This lab doesn’t collect samples at home.', 'doctor-ak-portal' ) : ( ! $group['home'] ? __( 'Some of these tests can’t be sampled at home at this lab.', 'doctor-ak-portal' ) : __( 'No home-collection times in the next two weeks.', 'doctor-ak-portal' ) ),
+						'reason'    => ! $lab['home'] ? __( 'This lab doesn’t collect samples at home.', 'doctor-ak-portal' ) : ( ! $group['home'] ? __( 'Some of these tests can’t be sampled at home at this lab.', 'doctor-ak-portal' ) : __( 'No home-collection times in the coming days.', 'doctor-ak-portal' ) ),
 						'days'      => $home,
 						'fee'       => (float) $lab['home_collection_fee'],
 						'serves'    => $location ? Lab_Geo::serves_area( $lab, $location['area'] ) : null,
@@ -452,6 +453,7 @@ class Lab_Checkout {
 			'expected_subtotal' => isset( $_POST['expected_subtotal'] ) ? sanitize_text_field( wp_unslash( $_POST['expected_subtotal'] ) ) : '',
 			'token'             => isset( $_POST['token'] ) ? sanitize_key( wp_unslash( $_POST['token'] ) ) : '',
 			'patient_id'        => isset( $_POST['patient_id'] ) ? absint( $_POST['patient_id'] ) : 0,
+			'payment'           => isset( $_POST['payment'] ) ? sanitize_key( wp_unslash( $_POST['payment'] ) ) : 'collection',
 			'schedule'          => array(),
 		);
 
@@ -499,6 +501,9 @@ class Lab_Checkout {
 
 		Lab_Bookings::count_attempt( $user_id );
 
+		// How the patient pays: at collection, now (online), or later (online).
+		$posted['payment'] = self::payment_choice( $posted['payment'], $staff_id );
+
 		// Several labs: one order per lab, tied together as one booking.
 		$quote = Lab_Cart::quote( Lab_Cart::current() );
 
@@ -513,6 +518,9 @@ class Lab_Checkout {
 			self::$state['error'] = $order->get_error_message();
 			return;
 		}
+
+		Lab_Orders::set_payment_method( $order['id'], 'collection' === $posted['payment'] ? Lab_Orders::METHOD_COLLECTION : Lab_Orders::METHOD_LATER );
+		$order = Lab_Orders::find( $order['id'] );
 
 		if ( $staff_id ) {
 			global $wpdb;
@@ -539,7 +547,51 @@ class Lab_Checkout {
 			Lab_Bookings::notify( $order );
 		}
 
-		wp_safe_redirect( self::booking_url( $order['booking_ref'] ) );
+		self::redirect_after_booking( array( $order ), $posted['payment'], $order['booking_ref'] );
+	}
+
+	/**
+	 * The payment choice to use: 'now' and 'later' need the online gateway;
+	 * clinic staff booking for a patient can't pay online on their behalf
+	 * ('now' becomes 'later' — the patient can pay from their portal).
+	 *
+	 * @param string $choice   Posted choice.
+	 * @param int    $staff_id Staff member booking (0 = the patient).
+	 * @return string 'collection', 'now' or 'later'.
+	 */
+	private static function payment_choice( $choice, $staff_id ) {
+		if ( ! in_array( $choice, array( 'now', 'later' ), true ) || ! Lab_Payments::is_available() ) {
+			return 'collection';
+		}
+
+		return $staff_id && 'now' === $choice ? 'later' : $choice;
+	}
+
+	/**
+	 * After a booking is saved: on to the gateway for "Pay now", else the
+	 * confirmation page. If the payment can't start (e.g. no valid mobile
+	 * number), the booking stands unpaid and the page says so.
+	 *
+	 * @param array  $orders The booked orders.
+	 * @param string $choice payment_choice().
+	 * @param string $ref    Booking number for the confirmation page.
+	 * @return void
+	 */
+	private static function redirect_after_booking( array $orders, $choice, $ref ) {
+		if ( 'now' === $choice ) {
+			$url = Lab_Payments::start( $orders );
+
+			if ( ! is_wp_error( $url ) ) {
+				wp_redirect( $url ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- the payment gateway's hosted page, built on the server (Swich_Payment::hosted_page_url()).
+				exit;
+			}
+
+			set_transient( 'dak_lab_pay_error_' . get_current_user_id(), $url->get_error_message(), 10 * MINUTE_IN_SECONDS );
+			wp_safe_redirect( add_query_arg( 'dak_pay', 'unstarted', self::booking_url( $ref ) ) );
+			exit;
+		}
+
+		wp_safe_redirect( self::booking_url( $ref ) );
 		exit;
 	}
 
@@ -587,6 +639,7 @@ class Lab_Checkout {
 				'notes'      => $posted['notes'],
 				'booked_by'  => $staff_id,
 				'source'     => $staff_id ? \DoctorAKPortal\Includes\Lab_Group_Bookings::SOURCE_STAFF : Lab_Bookings::SOURCE_ONLINE,
+				'payment_method' => 'collection' === $posted['payment'] ? Lab_Orders::METHOD_COLLECTION : Lab_Orders::METHOD_LATER,
 			)
 		);
 
@@ -609,8 +662,7 @@ class Lab_Checkout {
 		Lab_Cart::clear( $user_id );
 		\DoctorAKPortal\Includes\Lab_Group_Bookings::notify_booked( $orders );
 
-		wp_safe_redirect( self::booking_url( $ref ) );
-		exit;
+		self::redirect_after_booking( $orders, $posted['payment'], $ref );
 	}
 
 	/**
@@ -781,7 +833,7 @@ class Lab_Checkout {
 					// Why not: the lab doesn't do it, or not for these tests.
 					'reason'    => ! $lab['home']
 						? __( 'This lab doesn’t collect samples at home.', 'doctor-ak-portal' )
-						: ( ! $quote['home'] ? __( 'Some of your tests can’t be sampled at home at this lab.', 'doctor-ak-portal' ) : __( 'No home-collection times in the next two weeks.', 'doctor-ak-portal' ) ),
+						: ( ! $quote['home'] ? __( 'Some of your tests can’t be sampled at home at this lab.', 'doctor-ak-portal' ) : __( 'No home-collection times in the coming days.', 'doctor-ak-portal' ) ),
 					'days'      => $home_days,
 					'hours'     => $quote['home'] ? Lab_Hours::summary_lines( Lab_Hours::for_method( $lab, Lab_Hours::HOME ) ) : array(),
 					'fee'       => (float) $lab['home_collection_fee'],
@@ -797,6 +849,11 @@ class Lab_Checkout {
 		// Staff: the patient's details, filled in when they pick the patient — never their own.
 		$saved_phone  = $user->ID && ! $staff ? (string) get_user_meta( $user->ID, 'doctor_ak_phone_number', true ) : '';
 		$saved_addr   = $user->ID && ! $staff ? (string) get_user_meta( $user->ID, Lab_Orders::ADDRESS_META_KEY, true ) : '';
+
+		// The day is picked from a calendar (the window and holidays come with it).
+		if ( $user->ID && ( $lab || $multi ) ) {
+			Lab_Hours::enqueue_calendar();
+		}
 
 		if ( $staff ) {
 			// The searchable patient picker (as on the dashboard).
@@ -829,7 +886,10 @@ class Lab_Checkout {
 					'notes'      => isset( $posted['notes'] ) ? $posted['notes'] : '',
 					'patient_id' => isset( $posted['patient_id'] ) ? (int) $posted['patient_id'] : 0,
 					'schedule'   => isset( $posted['schedule'] ) ? (array) $posted['schedule'] : array(),
+					'payment'    => isset( $posted['payment'] ) ? $posted['payment'] : ( Lab_Payments::is_available() && ! $staff ? 'now' : 'collection' ),
 				),
+				// Pay now / Pay later need the online gateway (set up under Settings → Swich Payments).
+				'online_payment' => Lab_Payments::is_available(),
 				'multi'         => $multi,
 				'groups'        => $groups,
 				'staff_booking' => $staff,
@@ -883,6 +943,25 @@ class Lab_Checkout {
 		$dashboard = Page_Finder::url_for_shortcode( 'patient_dashboard' );
 		$login_url = Page_Finder::url_for_shortcode( 'doctor_login' );
 
+		// Coming back from the payment gateway (Lab_Payments::handle_return()),
+		// or a "Pay now" that couldn't start.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only; the payment state itself comes from the database.
+		$pay_result = isset( $_GET['dak_pay'] ) ? sanitize_key( wp_unslash( $_GET['dak_pay'] ) ) : '';
+		$pay_result = in_array( $pay_result, array( 'paid', 'failed', 'pending', 'unstarted' ), true ) ? $pay_result : '';
+		$pay_error  = '';
+
+		if ( 'unstarted' === $pay_result && $user_id ) {
+			$pay_error = (string) get_transient( 'dak_lab_pay_error_' . $user_id );
+			delete_transient( 'dak_lab_pay_error_' . $user_id );
+		}
+
+		// What's still due online for this booking (every lab's part), for "Pay now".
+		$to_pay = $order && $order['patient_id'] === $user_id ? Lab_Payments::orders_to_pay( $order['id'], $user_id, true ) : array();
+
+		if ( $to_pay && Lab_Payments::is_available() ) {
+			Lab_Payments::enqueue_script();
+		}
+
 		return $loader->get_template(
 			'directory/lab-booking.php',
 			array(
@@ -896,6 +975,12 @@ class Lab_Checkout {
 				'portal_url'    => $dashboard && $order && $order['patient_id'] === $user_id ? add_query_arg( 'tab', 'lab-tests', $dashboard ) : '',
 				'login_url'     => $login_url ? add_query_arg( 'redirect_to', rawurlencode( self::booking_url( $ref ) ), $login_url ) : '',
 				'landing_url'   => Lab_Browse::landing_url(),
+				'pay_result'    => $pay_result,
+				'pay_error'     => $pay_error,
+				'can_pay'       => Lab_Payments::is_available() && ! empty( $to_pay ),
+				'pay_amount'    => Lab_Payments::amount_for( $to_pay ),
+				'pay_nonce'     => wp_create_nonce( Lab_Payments::NONCE_ACTION ),
+				'ajax_url'      => admin_url( 'admin-ajax.php' ),
 				'phone'         => \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone'],
 				'icons'         => Lab_Browse::icons(),
 				'money'         => array( Lab_Catalog::class, 'money' ),

@@ -220,6 +220,7 @@ class Lab_Group_Bookings {
 	 *     @type string $phone      Contact number (falls back to the patient's saved one).
 	 *     @type string $notes      Notes for the lab(s).
 	 *     @type bool   $paid       Payment already received (staff only).
+	 *     @type string $payment_method Lab_Orders::METHOD_COLLECTION (default) or METHOD_LATER (pay online later / now).
 	 *     @type int    $booked_by  Staff member booking for the patient (0 = the patient).
 	 *     @type string $source     orders.source.
 	 *     @type int    $order_id   A "to book" order (a doctor's suggestion) this books, or 0.
@@ -391,6 +392,7 @@ class Lab_Group_Bookings {
 		$notes     = isset( $args['notes'] ) ? mb_substr( trim( (string) $args['notes'] ), 0, 500 ) : '';
 		$booked_by = isset( $args['booked_by'] ) ? (int) $args['booked_by'] : 0;
 		$paid      = ! empty( $args['paid'] );
+		$method    = $paid ? Lab_Orders::METHOD_CASH : ( isset( $args['payment_method'] ) && Lab_Orders::METHOD_LATER === $args['payment_method'] ? Lab_Orders::METHOD_LATER : Lab_Orders::METHOD_COLLECTION );
 		$items_by  = array();
 		$order_ids = array();
 
@@ -419,6 +421,9 @@ class Lab_Group_Bookings {
 				'home_fee'       => $home_fee,
 				'total'          => array_sum( $plan['prices'] ) + ( $pkg ? (float) $pkg['price'] : 0.0 ) + $home_fee,
 				'is_paid'        => $paid ? 1 : 0,
+				'payment_status' => $paid ? Lab_Orders::PAYMENT_PAID : Lab_Orders::PAYMENT_UNPAID,
+				'payment_method' => $method,
+				'paid_at'        => $paid ? $now : null,
 				'share_amount'   => $share['total'],
 				'booked_at'      => $now,
 				'source'         => $source,
@@ -679,7 +684,6 @@ class Lab_Group_Bookings {
 		$total     = 0.0;
 		$lines     = array();
 		$sms_parts = array();
-		$paid      = true;
 
 		foreach ( $orders as $order ) {
 			$lab   = Labs::find( $order['lab_id'] );
@@ -690,7 +694,6 @@ class Lab_Group_Bookings {
 				: __( 'Lab visit', 'doctor-ak-portal' ) . ( $lab && '' !== Labs::place_label( $lab ) ? ' — ' . Labs::place_label( $lab ) : '' );
 
 			$total += (float) $order['total'];
-			$paid   = $paid && $order['is_paid'];
 
 			$lines[] = array(
 				'order' => $order,
@@ -734,7 +737,7 @@ class Lab_Group_Bookings {
 
 		$ref      = '' !== $first['group_ref'] ? $first['group_ref'] : $first['booking_ref'];
 		$money    = Lab_Catalog::money( $total );
-		$pay_note = $paid ? __( 'Paid', 'doctor-ak-portal' ) : __( 'Pay at collection', 'doctor-ak-portal' );
+		$pay_note = self::payment_note( $orders );
 		$labs_txt = implode( '; ', wp_list_pluck( $lines, 'lab' ) );
 
 		// Portal notification (the bell).
@@ -774,7 +777,7 @@ class Lab_Group_Bookings {
 			$details[] = array( __( 'Tests', 'doctor-ak-portal' ), $line['tests'] . ( count( $lines ) > 1 ? ' — ' . Lab_Catalog::money( $line['order']['total'] ) : '' ) );
 		}
 
-		$details[] = array( __( 'Amount', 'doctor-ak-portal' ), $money . ' — ' . ( $paid ? __( 'paid', 'doctor-ak-portal' ) : __( 'pay at collection', 'doctor-ak-portal' ) ) );
+		$details[] = array( __( 'Amount', 'doctor-ak-portal' ), $money . ' — ' . $pay_note );
 
 		self::email_patient(
 			$patient,
@@ -942,7 +945,7 @@ class Lab_Group_Bookings {
 	 * @param array    $content Email_Template content.
 	 * @return void
 	 */
-	private static function email_patient( \WP_User $patient, $subject, array $content ) {
+	public static function email_patient( \WP_User $patient, $subject, array $content ) {
 		$first  = trim( (string) $patient->first_name );
 		$portal = Page_Finder::url_for_shortcode( \DoctorAKPortal\Frontend\Patient_Dashboard::SHORTCODE_TAG );
 
@@ -962,11 +965,36 @@ class Lab_Group_Bookings {
 	}
 
 	/**
+	 * How a booking is paid, for messages: "Paid", "Pay at collection", or
+	 * unpaid to pay online.
+	 *
+	 * @param array $orders Orders of one booking.
+	 * @return string
+	 */
+	public static function payment_note( array $orders ) {
+		$paid  = true;
+		$later = false;
+
+		foreach ( $orders as $order ) {
+			$paid  = $paid && Lab_Orders::PAYMENT_PAID === $order['payment_status'];
+			$later = $later || Lab_Orders::METHOD_LATER === $order['payment_method'];
+		}
+
+		if ( $paid ) {
+			return __( 'Paid', 'doctor-ak-portal' );
+		}
+
+		return $later
+			? __( 'Unpaid — pay online from your patient portal, or at collection', 'doctor-ak-portal' )
+			: __( 'Pay at collection', 'doctor-ak-portal' );
+	}
+
+	/**
 	 * The clinic's name for email subjects.
 	 *
 	 * @return string
 	 */
-	private static function site_name() {
+	public static function site_name() {
 		$name = get_option( \DoctorAKPortal\Frontend\Site_Footer::OPTION_CLINIC_NAME, '' );
 
 		return '' !== $name ? $name : Email_Template::site_name();

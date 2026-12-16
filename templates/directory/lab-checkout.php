@@ -74,7 +74,7 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 		<div class="dak-labs-head-text">
 			<span class="dak-labs-kicker"><?php echo $icons['cart']; ?><?php esc_html_e( 'Lab tests', 'doctor-ak-portal' ); ?></span>
 			<h1><?php esc_html_e( 'Checkout', 'doctor-ak-portal' ); ?></h1>
-			<p><?php esc_html_e( 'Choose how to give your sample and when, and confirm. You pay at collection.', 'doctor-ak-portal' ); ?></p>
+			<p><?php echo esc_html( ! empty( $online_payment ) ? __( 'Choose how to give your sample and when, then pay now online, later, or at collection.', 'doctor-ak-portal' ) : __( 'Choose how to give your sample and when, and confirm. You pay at collection.', 'doctor-ak-portal' ) ); ?></p>
 		</div>
 		<ol class="dak-labs-progress" aria-label="<?php esc_attr_e( 'Booking steps', 'doctor-ak-portal' ); ?>">
 			<li class="is-done"><span><?php echo $icons['check']; ?></span><?php esc_html_e( 'Location', 'doctor-ak-portal' ); ?></li>
@@ -129,7 +129,7 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 							<?php endif; ?>
 						</div>
 						<?php if ( ! $quote['package'] && '' !== $compare_url ) : ?>
-							<a class="dak-button dak-button-secondary dak-button-sm" href="<?php echo esc_url( $compare_url ); ?>"><?php esc_html_e( 'Change lab', 'doctor-ak-portal' ); ?></a>
+							<a class="dak-button dak-button-secondary dak-button-sm" href="<?php echo esc_url( $compare_url ); ?>"><?php esc_html_e( 'Compare prices for these tests at other labs', 'doctor-ak-portal' ); ?></a>
 						<?php endif; ?>
 					</section>
 				<?php endif; ?>
@@ -161,7 +161,7 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 							<?php echo $icons['flask']; ?>
 							<span>
 								<strong><?php echo esc_html( sprintf( /* translators: %d: number of labs. */ _n( 'You’re booking with %d lab', 'You’re booking with %d labs', count( $groups ), 'doctor-ak-portal' ), count( $groups ) ) ); ?></strong>
-								<?php esc_html_e( 'Each lab collects its own sample, so choose how and when for each one. It’s one booking — a separate visit (or home collection) and payment at each lab.', 'doctor-ak-portal' ); ?>
+								<?php echo esc_html( ! empty( $online_payment ) ? __( 'Each lab collects its own sample, so choose how and when for each one. It’s one booking — a separate visit (or home collection) at each lab; pay online for all of it at once, or each lab at collection.', 'doctor-ak-portal' ) : __( 'Each lab collects its own sample, so choose how and when for each one. It’s one booking — a separate visit (or home collection) and payment at each lab.', 'doctor-ak-portal' ) ); ?>
 							</span>
 						</p>
 
@@ -194,7 +194,7 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 										</span>
 									</label>
 								</div>
-								<p class="dak-labs-nolab" data-dak-co-nodays<?php echo $dak_g_days ? ' hidden' : ''; ?>><?php esc_html_e( 'No free times in the next two weeks for this option. Please choose the other option, or call us.', 'doctor-ak-portal' ); ?></p>
+								<p class="dak-labs-nolab" data-dak-co-nodays<?php echo $dak_g_days ? ' hidden' : ''; ?>><?php esc_html_e( 'No free times in the coming days for this option. Please choose the other option, or call us.', 'doctor-ak-portal' ); ?></p>
 								<div class="dak-labs-pills dak-labs-days" data-dak-co-days role="radiogroup" aria-label="<?php esc_attr_e( 'Day', 'doctor-ak-portal' ); ?>">
 									<?php foreach ( $dak_g_days as $dak_i => $dak_day ) : ?>
 										<label class="dak-labs-pill"><input type="radio" name="<?php echo esc_attr( $dak_g_name ); ?>[date]" value="<?php echo esc_attr( $dak_day['value'] ); ?>"<?php checked( 0, $dak_i ); ?>><span><?php echo esc_html( $dak_day['label'] ); ?></span></label>
@@ -270,7 +270,7 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 
 						<fieldset class="dak-labs-step">
 							<legend><span class="dak-labs-num">2</span><?php esc_html_e( 'When', 'doctor-ak-portal' ); ?></legend>
-							<p class="dak-labs-nolab" data-dak-co-nodays<?php echo $dak_days ? ' hidden' : ''; ?>><?php esc_html_e( 'No free times in the next two weeks for this option. Please choose the other option, another lab, or call us.', 'doctor-ak-portal' ); ?></p>
+							<p class="dak-labs-nolab" data-dak-co-nodays<?php echo $dak_days ? ' hidden' : ''; ?>><?php esc_html_e( 'No free times in the coming days for this option. Please choose the other option, another lab, or call us.', 'doctor-ak-portal' ); ?></p>
 							<div class="dak-labs-pills dak-labs-days" data-dak-co-days role="radiogroup" aria-label="<?php esc_attr_e( 'Day', 'doctor-ak-portal' ); ?>">
 								<?php foreach ( $dak_days as $dak_day ) : ?>
 									<label class="dak-labs-pill"><input type="radio" name="date" value="<?php echo esc_attr( $dak_day['value'] ); ?>"<?php checked( $dak_day['value'], $dak_date ); ?>><span><?php echo esc_html( $dak_day['label'] ); ?></span></label>
@@ -373,13 +373,13 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 				</dl>
 
 				<?php if ( ! $guest && ! empty( $multi ) ) : ?>
-					<button type="submit" form="dak-checkout-form" class="dak-button dak-button-primary dak-labs-co-submit" data-dak-co-submit><?php echo esc_html( sprintf( /* translators: %d: number of labs. */ _n( 'Confirm booking with %d lab', 'Confirm booking with %d labs', count( $groups ), 'doctor-ak-portal' ), count( $groups ) ) ); ?></button>
+					<button type="submit" form="dak-checkout-form" class="dak-button dak-button-primary dak-labs-co-submit" data-dak-co-submit data-label-pay="<?php esc_attr_e( 'Confirm & pay now', 'doctor-ak-portal' ); ?>"><?php echo esc_html( sprintf( /* translators: %d: number of labs. */ _n( 'Confirm booking with %d lab', 'Confirm booking with %d labs', count( $groups ), 'doctor-ak-portal' ), count( $groups ) ) ); ?></button>
 				<?php elseif ( ! $guest && $lab ) : ?>
-					<button type="submit" form="dak-checkout-form" class="dak-button dak-button-primary dak-labs-co-submit" data-dak-co-submit<?php disabled( ! $dak_days ); ?>><?php esc_html_e( 'Confirm booking', 'doctor-ak-portal' ); ?></button>
+					<button type="submit" form="dak-checkout-form" class="dak-button dak-button-primary dak-labs-co-submit" data-dak-co-submit data-label-pay="<?php esc_attr_e( 'Confirm & pay now', 'doctor-ak-portal' ); ?>"<?php disabled( ! $dak_days ); ?>><?php esc_html_e( 'Confirm booking', 'doctor-ak-portal' ); ?></button>
 				<?php endif; ?>
 
 				<ul class="dak-labs-co-assure">
-					<li><?php echo $icons['wallet']; ?><?php esc_html_e( 'Pay at collection — nothing to pay now.', 'doctor-ak-portal' ); ?></li>
+					<li><?php echo $icons['wallet']; ?><?php echo esc_html( ! empty( $online_payment ) ? __( 'Pay online now or later — or at collection.', 'doctor-ak-portal' ) : __( 'Pay at collection — nothing to pay now.', 'doctor-ak-portal' ) ); ?></li>
 					<li><?php echo $icons['file']; ?><?php esc_html_e( 'Results in your patient portal.', 'doctor-ak-portal' ); ?></li>
 					<li><?php echo $icons['lock']; ?><?php esc_html_e( 'Your details go only to the lab doing your tests.', 'doctor-ak-portal' ); ?></li>
 				</ul>

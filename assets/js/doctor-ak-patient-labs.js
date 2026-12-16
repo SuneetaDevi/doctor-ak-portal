@@ -393,6 +393,7 @@
 
 				var daysBox = document.createElement( 'div' );
 				daysBox.className = 'dak-lab-days';
+				daysBox.setAttribute( 'data-dak-cal-days', '' ); // Shown as a calendar (doctor-ak-date-picker.js).
 				daysBox.setAttribute( 'role', 'radiogroup' );
 				daysBox.setAttribute( 'aria-label', ( labels.day || 'Day' ) + ' — ' + lab.name );
 
@@ -405,7 +406,7 @@
 				if ( ! days.length ) {
 					var none = document.createElement( 'p' );
 					none.className = 'dak-lab-hint';
-					none.textContent = labels.noDays || 'No free times in the next two weeks for this option.';
+					none.textContent = labels.noDays || 'No free times in the coming days for this option.';
 					section.appendChild( none );
 				}
 

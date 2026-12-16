@@ -147,6 +147,48 @@ class Lab_Tests {
 	}
 
 	/**
+	 * Fills a test's empty details from an import (category, sample type,
+	 * report time, preparation, description, aliases) — never overwrites
+	 * what's already there, so curated catalog text stays.
+	 *
+	 * @param int   $id     Test ID.
+	 * @param array $fields Any of category, sample_type, report_time, preparation, description, keywords.
+	 * @return bool Whether anything changed.
+	 */
+	public static function fill_blanks( $id, array $fields ) {
+		global $wpdb;
+
+		$test = self::find( $id );
+
+		if ( ! $test ) {
+			return false;
+		}
+
+		$raw    = $wpdb->get_row( $wpdb->prepare( 'SELECT category, sample_type, report_time, preparation, description, keywords FROM ' . self::table_name() . ' WHERE id = %d', (int) $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$update = array();
+
+		foreach ( array( 'category', 'sample_type', 'report_time', 'preparation', 'description', 'keywords' ) as $key ) {
+			$value = isset( $fields[ $key ] ) ? trim( (string) $fields[ $key ] ) : '';
+
+			// "other" is the sample type's own default, so it counts as blank.
+			$blank = '' === trim( (string) $raw[ $key ] ) || ( 'sample_type' === $key && 'other' === $raw[ $key ] );
+
+			if ( '' !== $value && $blank ) {
+				$update[ $key ] = $value;
+			}
+		}
+
+		if ( ! $update ) {
+			return false;
+		}
+
+		$update['updated_at'] = current_time( 'mysql' );
+		$wpdb->update( self::table_name(), $update, array( 'id' => (int) $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+
+		return true;
+	}
+
+	/**
 	 * Whether another test already has this name (case-insensitive).
 	 *
 	 * @param string $name       Name.

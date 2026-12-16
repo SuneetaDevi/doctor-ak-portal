@@ -1,0 +1,172 @@
+/*
+ * Doctor AK Portal — lab-test booking calendar (doctor-ak-date-picker.js).
+ * The day radios it replaces stay in the form, visually hidden.
+ */
+
+.dak-cal-source {
+	position: absolute !important;
+	width: 1px !important;
+	height: 1px !important;
+	margin: -1px !important;
+	padding: 0 !important;
+	overflow: hidden !important;
+	clip: rect( 0 0 0 0 ) !important;
+	white-space: nowrap !important;
+	border: 0 !important;
+}
+
+.dak-cal {
+	max-width: 340px !important;
+	margin: 4px 0 14px !important;
+	padding: 12px !important;
+	border: 1px solid var( --dak-labs-line, var( --dak-border, #e3e6ea ) ) !important;
+	border-radius: 12px !important;
+	background: var( --dak-bg-card, #ffffff ) !important;
+	color: var( --dak-text, #182b3a ) !important;
+	box-sizing: border-box !important;
+}
+
+.dak-cal-head {
+	display: flex !important;
+	align-items: center !important;
+	justify-content: space-between !important;
+	gap: 8px !important;
+	margin: 0 0 8px !important;
+}
+
+.dak-cal-head strong {
+	flex: 1 1 auto !important;
+	font-size: 0.95rem !important;
+	font-weight: 700 !important;
+	text-align: center !important;
+}
+
+.dak-cal-nav {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 32px !important;
+	height: 32px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: 1px solid var( --dak-labs-line, var( --dak-border, #e3e6ea ) ) !important;
+	border-radius: 8px !important;
+	background: transparent !important;
+	color: var( --dak-text, #182b3a ) !important;
+	font-size: 1.25rem !important;
+	line-height: 1 !important;
+	cursor: pointer !important;
+}
+
+.dak-cal-nav[hidden] {
+	visibility: hidden !important;
+	display: inline-flex !important;
+}
+
+.dak-cal-nav:disabled {
+	opacity: 0.35 !important;
+	cursor: default !important;
+}
+
+.dak-cal-grid {
+	display: grid !important;
+	grid-template-columns: repeat( 7, minmax( 0, 1fr ) ) !important;
+	gap: 4px !important;
+}
+
+.dak-cal-wd {
+	padding: 2px 0 4px !important;
+	color: var( --dak-muted, #526273 ) !important;
+	font-size: 0.72rem !important;
+	font-weight: 600 !important;
+	text-align: center !important;
+	text-transform: uppercase !important;
+}
+
+.dak-cal-day {
+	position: relative !important;
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 100% !important;
+	min-width: 0 !important;
+	height: 38px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: 1px solid var( --dak-primary, #16634b ) !important;
+	border-radius: 8px !important;
+	background: var( --dak-bg-card, #ffffff ) !important;
+	color: var( --dak-primary, #16634b ) !important;
+	font: inherit !important;
+	font-size: 0.9rem !important;
+	font-weight: 600 !important;
+	cursor: pointer !important;
+	box-shadow: none !important;
+}
+
+.dak-cal-day:hover:not( :disabled ) {
+	background: var( --dak-primary-tint, #eaf4ef ) !important;
+}
+
+.dak-cal-day:focus-visible {
+	outline: 2px solid var( --dak-primary, #16634b ) !important;
+	outline-offset: 2px !important;
+}
+
+.dak-cal-day.is-selected {
+	background: var( --dak-primary, #16634b ) !important;
+	color: #ffffff !important;
+}
+
+.dak-cal-day.is-today::after {
+	content: '' !important;
+	position: absolute !important;
+	bottom: 4px !important;
+	left: 50% !important;
+	width: 4px !important;
+	height: 4px !important;
+	margin-left: -2px !important;
+	border-radius: 50% !important;
+	background: currentColor !important;
+}
+
+.dak-cal-day:disabled {
+	border-color: transparent !important;
+	background: transparent !important;
+	color: var( --dak-muted, #526273 ) !important;
+	font-weight: 400 !important;
+	opacity: 0.45 !important;
+	cursor: not-allowed !important;
+}
+
+.dak-cal-day.is-closed {
+	text-decoration: line-through !important;
+}
+
+.dak-cal-day.is-holiday {
+	border-color: transparent !important;
+	background: var( --dak-tint-amber, #fdf3e1 ) !important;
+	color: var( --dak-tint-amber-text, #8a5a00 ) !important;
+	opacity: 0.85 !important;
+}
+
+.dak-cal-note {
+	margin: 10px 0 0 !important;
+	color: var( --dak-tint-amber-text, #8a5a00 ) !important;
+	font-size: 0.8rem !important;
+	line-height: 1.4 !important;
+}
+
+.dak-cal-note[hidden] {
+	display: none !important;
+}
+
+@media ( max-width: 480px ) {
+	.dak-cal {
+		max-width: none !important;
+	}
+
+	.dak-cal-day {
+		height: 40px !important;
+	}
+}

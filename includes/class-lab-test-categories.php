@@ -100,6 +100,27 @@ class Lab_Test_Categories {
 	}
 
 	/**
+	 * Adds categories (from a price import), keeping the existing ones.
+	 *
+	 * @param array $new slug => label.
+	 * @return void
+	 */
+	public static function add( array $new ) {
+		$list = self::all();
+
+		foreach ( $new as $slug => $label ) {
+			$slug  = sanitize_title( $slug );
+			$label = mb_substr( sanitize_text_field( $label ), 0, 60 );
+
+			if ( '' !== $slug && '' !== $label && ! isset( $list[ $slug ] ) ) {
+				$list[ $slug ] = $label;
+			}
+		}
+
+		update_option( self::OPTION, $list, false );
+	}
+
+	/**
 	 * The list as editable text, "slug | Label" per line.
 	 *
 	 * @return string
