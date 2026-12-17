@@ -486,6 +486,95 @@
 			return cart.package && packages[ cart.package ] ? packages[ cart.package ] : null;
 		}
 
+		// The labs offering a package, as numbers.
+		function packLabs( pack ) {
+			return Object.keys( pack.offers || {} ).map( Number );
+		}
+
+		/*
+		 * The lab the cart's package is booked at: the cart's lab when it
+		 * offers the package, else the only lab offering it; 0 while the
+		 * patient still has to choose (Lab_Cart::quote() decides the same).
+		 */
+		function packLab() {
+			var pack = currentPackage();
+			var cart = cartApi.get();
+			var all;
+
+			if ( ! pack ) {
+				return 0;
+			}
+
+			if ( cart.lab && undefined !== pack.offers[ cart.lab ] ) {
+				return cart.lab;
+			}
+
+			all = packLabs( pack );
+
+			return 1 === all.length ? all[0] : 0;
+		}
+
+		// A package card's offers at this city's labs, lab_id => [ price, save% ].
+		function cardCityOffers( card ) {
+			var offers = {};
+			var out = {};
+
+			try {
+				offers = JSON.parse( card.getAttribute( 'data-dak-pack-offers' ) || '{}' ) || {};
+			} catch ( e ) {
+				offers = {};
+			}
+
+			Object.keys( offers ).forEach( function ( labId ) {
+				if ( -1 !== cityLabs.indexOf( parseInt( labId, 10 ) ) ) {
+					out[ labId ] = offers[ labId ];
+				}
+			} );
+
+			return out;
+		}
+
+		function packInCity( card ) {
+			return Object.keys( cardCityOffers( card ) ).length > 0;
+		}
+
+		// A package card for this city: "from" its labs' lowest price, how
+		// many of them, the best saving — and, when only one lab here offers
+		// it, "Add to cart" books it there.
+		function cityPackCard( card ) {
+			var offers = cardCityOffers( card );
+			var ids = Object.keys( offers );
+			var from = card.querySelector( '[data-dak-pack-from]' );
+			var count = card.querySelector( '[data-dak-pack-count]' );
+			var save = card.querySelector( '[data-dak-pack-save]' );
+			var add = card.querySelector( '[data-dak-cart-add="package"]' );
+			var prices = ids.map( function ( id ) {
+				return offers[ id ][0];
+			} );
+			var best = Math.max.apply( null, ids.map( function ( id ) {
+				return offers[ id ][1] || 0;
+			} ).concat( [ 0 ] ) );
+
+			if ( ! ids.length || ! from ) {
+				return; // Not offered here (hidden), or a one-lab card.
+			}
+
+			from.textContent = 1 === ids.length ? money( prices[0] ) : fill( labels.packFrom || 'from %s', money( Math.min.apply( null, prices ) ) );
+
+			if ( count ) {
+				count.textContent = 1 === ids.length ? ( labels.packOneLab || 'Offered by 1 lab' ) : fill( labels.packNLabs || 'Offered by %d labs', ids.length );
+			}
+
+			if ( save ) {
+				save.hidden = best <= 0;
+				save.textContent = fill( 1 === ids.length ? ( labels.packSaveOne || '' ) : ( labels.packSaveUpTo || '' ), best );
+			}
+
+			if ( add ) {
+				add.setAttribute( 'data-lab', 1 === ids.length ? ids[0] : '0' );
+			}
+		}
+
 		// Tests in the cart outside its package (only ones this page knows).
 		function picked() {
 			var pack = currentPackage();
@@ -593,12 +682,15 @@
 
 			setVisible( noCity, 0 === shown );
 
+			// Packages: "from" the lowest price at this city's labs.
+			Array.prototype.forEach.call( root.querySelectorAll( '[data-dak-pack-offers]' ), cityPackCard );
+
 			// Packages and partner labs: this city's, six at most.
-			[ [ '[data-dak-pack-lab]', 'data-dak-pack-lab', '[data-dak-labs-packages]' ], [ '.dak-labs-labcard[data-city]', null, '[data-dak-labs-partners]' ] ].forEach( function ( spec ) {
+			[ [ '[data-dak-pack-labs]', 'pack', '[data-dak-labs-packages]' ], [ '.dak-labs-labcard[data-city]', null, '[data-dak-labs-partners]' ] ].forEach( function ( spec ) {
 				var visible = 0;
 
 				Array.prototype.forEach.call( root.querySelectorAll( spec[0] ), function ( item ) {
-					var on = spec[1] ? -1 !== cityLabs.indexOf( parseInt( item.getAttribute( spec[1] ), 10 ) ) : item.getAttribute( 'data-city' ) === location.city;
+					var on = spec[1] ? packInCity( item ) : item.getAttribute( 'data-city' ) === location.city;
 
 					on = on && visible < 6;
 					item.hidden = ! on;
@@ -638,12 +730,23 @@
 		function quotes( fromPool ) {
 			var pack = currentPackage();
 			var list = picked();
-			var pool = pack ? [ pack.lab ] : ( fromPool || cityLabs );
+			var pool = fromPool || cityLabs;
+
+			// A package: only labs offering it (all of them when none here does).
+			if ( pack ) {
+				pool = pool.filter( function ( id ) {
+					return undefined !== pack.offers[ id ];
+				} );
+
+				if ( ! pool.length && ! fromPool ) {
+					pool = packLabs( pack );
+				}
+			}
 
 			return pool.filter( function ( id ) {
 				return labs[ id ];
 			} ).map( function ( id ) {
-				var subtotal = pack ? pack.price : 0;
+				var subtotal = pack ? pack.offers[ id ] : 0;
 				var covers = true;
 
 				list.forEach( function ( testId ) {
@@ -896,15 +999,24 @@
 
 			var cart = cartApi.get();
 			var pack = currentPackage();
-			var plan = { total: pack ? pack.price : 0, labs: {}, at: {}, url: next.url, count: 0 };
+			var packAt = packLab();
+			var plan = { total: pack && packAt ? pack.offers[ packAt ] : 0, labs: {}, at: {}, url: next.url, count: 0 };
 			var ok = true;
 
-			if ( pack ) {
-				plan.labs[ pack.lab ] = true;
+			// The package's lab isn't settled yet: compare first.
+			if ( pack && ! packAt ) {
+				return null;
 			}
 
+			if ( pack ) {
+				plan.labs[ packAt ] = true;
+			}
+
+			// Nothing pinned: the whole cart is with the package's lab.
+			var usual = pack && ! Object.keys( cart.pins || {} ).length ? packAt : ( cart.lab || packAt );
+
 			picked().forEach( function ( id ) {
-				var at = ( cart.pins || {} )[ id ] || cart.lab;
+				var at = ( cart.pins || {} )[ id ] || usual;
 				var price = at ? tests[ id ].prices[ at ] : undefined;
 
 				plan.at[ id ] = at;
@@ -954,7 +1066,7 @@
 		function autoPickLab() {
 			var cart = cartApi.get();
 			var auto = autoLab();
-			var empty = ! picked().length || currentPackage() || ! location;
+			var empty = ( ! picked().length && ! currentPackage() ) || ! location;
 
 			if ( Object.keys( cart.pins || {} ).length ) {
 				return false; // Tests at several labs: the patient arranged that.
@@ -1030,10 +1142,11 @@
 			} );
 
 			if ( packageNote ) {
-				var packLab = pack ? labs[ pack.lab ] : null;
+				var packHere = pack ? labs[ packLab() ] : null;
+				var packChoices = pack && ! packHere ? quotes().length : 0;
 
-				packageNote.hidden = ! packLab;
-				packageNote.textContent = packLab ? fill( labels.packageLab, packLab.name ) : '';
+				packageNote.hidden = ! packHere && ! packChoices;
+				packageNote.textContent = packHere ? fill( labels.packageLab, packHere.name ) : ( packChoices ? fill( labels.packageChoose || '%d labs offer your package — compare them to choose one.', packChoices ) : '' );
 			}
 
 			// A lab already chosen (a lab's page, the compare page, a package):
@@ -1094,7 +1207,9 @@
 
 			// Nobody does it all: "from" the cheapest of each test here.
 			if ( ! found.length ) {
-				from = pack ? pack.price : 0;
+				from = pack ? Math.min.apply( null, packLabs( pack ).map( function ( id ) {
+					return pack.offers[ id ];
+				} ) ) : 0;
 
 				list.forEach( function ( id ) {
 					var prices = cityPrices( tests[ id ] );
@@ -1190,9 +1305,9 @@
 
 				if ( packSection ) {
 					if ( words.length ) {
-						Array.prototype.forEach.call( packSection.querySelectorAll( '[data-dak-pack-lab]' ), function ( card ) {
+						Array.prototype.forEach.call( packSection.querySelectorAll( '[data-dak-pack-labs]' ), function ( card ) {
 							var text = card.getAttribute( 'data-search' ) || '';
-							var inCity = -1 !== cityLabs.indexOf( parseInt( card.getAttribute( 'data-dak-pack-lab' ), 10 ) );
+							var inCity = packInCity( card );
 							var on = inCity && words.every( function ( word ) {
 								return -1 !== text.indexOf( word );
 							} );

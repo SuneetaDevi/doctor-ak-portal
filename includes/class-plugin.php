@@ -368,6 +368,15 @@ class Plugin {
 		$this->loader->add_action( 'admin_post_' . Review_Requests::SUBMIT_ACTION, 'DoctorAKPortal\Includes\Review_Requests', 'handle_submit' );
 		$this->loader->add_action( 'admin_post_nopriv_' . Review_Requests::SUBMIT_ACTION, 'DoctorAKPortal\Includes\Review_Requests', 'handle_submit' );
 
+		// "How was your lab test?" — the hourly job emails patients whose lab
+		// results were uploaded (or whose sample was collected a week ago with
+		// no results here); the links land on the booking's page, where the
+		// form's own POST saves the review.
+		$this->loader->add_action( Notifications::CRON_HOOK, 'DoctorAKPortal\Includes\Lab_Review_Requests', 'sweep', 25 );
+		$this->loader->add_action( 'template_redirect', 'DoctorAKPortal\Includes\Lab_Review_Requests', 'handle_landing', 1 );
+		$this->loader->add_action( 'admin_post_' . Lab_Review_Requests::SUBMIT_ACTION, 'DoctorAKPortal\Includes\Lab_Review_Requests', 'handle_submit' );
+		$this->loader->add_action( 'admin_post_nopriv_' . Lab_Review_Requests::SUBMIT_ACTION, 'DoctorAKPortal\Includes\Lab_Review_Requests', 'handle_submit' );
+
 		// A doctor's shareable review link (Dashboard → Reviews): anyone can
 		// send a review from it, saved as 'pending' until an admin publishes it.
 		$this->loader->add_action( 'admin_post_' . Review_Links::SUBMIT_ACTION, 'DoctorAKPortal\Includes\Review_Links', 'handle_submit' );
@@ -392,6 +401,9 @@ class Plugin {
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::LAB_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_save_lab' );
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::TEST_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_save_test' );
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::PACKAGE_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_save_package' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::PACKAGE_DUPLICATE_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_duplicate_package' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::PACKAGE_ACTIVE_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_package_active' );
+		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::PACKAGE_MIGRATE_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_migrate_packages' );
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::CATEGORIES_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_save_categories' );
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::CSV_EXPORT_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_prices_export' );
 		$this->loader->add_action( 'admin_post_' . \DoctorAKPortal\Frontend\Admin_Labs::CSV_UPLOAD_ACTION, 'DoctorAKPortal\Frontend\Admin_Labs', 'handle_prices_upload' );

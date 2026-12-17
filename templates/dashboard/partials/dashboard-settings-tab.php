@@ -86,7 +86,7 @@ $notify_review_request = isset( $notify_review_request ) ? $notify_review_reques
 		<div class="dak-settings-row">
 			<div class="dak-settings-row-text">
 				<strong><?php esc_html_e( 'Review requests', 'doctor-ak-portal' ); ?></strong>
-				<p><?php esc_html_e( 'After a completed appointment, email me once to ask how it went.', 'doctor-ak-portal' ); ?></p>
+				<p><?php esc_html_e( 'After a completed appointment or lab test, email me once to ask how it went.', 'doctor-ak-portal' ); ?></p>
 			</div>
 			<label class="dak-toggle-switch">
 				<input type="checkbox" id="dak-notify-review-request" aria-label="<?php esc_attr_e( 'Review requests', 'doctor-ak-portal' ); ?>" <?php checked( $notify_review_request ); ?>>

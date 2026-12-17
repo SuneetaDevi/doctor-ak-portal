@@ -237,14 +237,12 @@ class Lab_Catalog {
 			}
 		}
 
-		// Packages at bookable labs.
+		// Packages, each with the bookable labs offering it (cheapest first),
+		// what its tests cost separately there, and the cheapest lab's price
+		// on the package itself (the "from" price).
 		$packages = array();
 
 		foreach ( Lab_Packages::all( array( 'active_only' => true ) ) as $package ) {
-			if ( ! isset( $labs[ $package['lab_id'] ] ) ) {
-				continue;
-			}
-
 			$names = array();
 
 			foreach ( $package['test_ids'] as $test_id ) {
@@ -257,10 +255,60 @@ class Lab_Catalog {
 				continue;
 			}
 
-			$package['lab_name']   = $labs[ $package['lab_id'] ]['name'];
-			$package['lab_slug']   = $labs[ $package['lab_id'] ]['slug'];
-			$package['test_names'] = $names;
-			$packages[]            = $package;
+			$offers = array();
+
+			foreach ( $package['offers'] as $offer ) {
+				if ( ! isset( $labs[ $offer['lab_id'] ] ) ) {
+					continue;
+				}
+
+				$lab      = $labs[ $offer['lab_id'] ];
+				$prices   = isset( $offers_by_lab[ $lab['id'] ] ) ? wp_list_pluck( $offers_by_lab[ $lab['id'] ], 'price' ) : array();
+				$separate = Lab_Packages::separate_total( $package['test_ids'], $prices, $offer['price'] );
+
+				$offers[ $lab['id'] ] = array_merge(
+					$offer,
+					array(
+						'home_sampling' => $offer['home_sampling'] && $lab['home_collection'],
+						'lab_name'      => $lab['name'],
+						'lab_slug'      => $lab['slug'],
+						'place'         => $lab['place'],
+						'city'          => $lab['city'],
+						'home_fee'      => (float) $lab['home_collection_fee'],
+						'separate'      => $separate['total'],
+						'missing'       => $separate['missing'],
+						'save_percent'  => $separate['save_percent'],
+					)
+				);
+			}
+
+			if ( ! $offers ) {
+				continue;
+			}
+
+			uasort(
+				$offers,
+				function ( $a, $b ) {
+					return $a['price'] === $b['price'] ? strcasecmp( $a['lab_name'], $b['lab_name'] ) : ( $a['price'] < $b['price'] ? -1 : 1 );
+				}
+			);
+
+			$prices = wp_list_pluck( $offers, 'price' );
+			$card   = array_merge(
+				$package,
+				array(
+					'test_names' => $names,
+					'offers'     => $offers,
+					'lab_ids'    => array_keys( $offers ),
+					'labs'       => count( $offers ),
+					'from'       => min( $prices ),
+					'to'         => max( $prices ),
+					'max_save'   => max( wp_list_pluck( $offers, 'save_percent' ) ),
+					'home'       => in_array( true, wp_list_pluck( $offers, 'home_sampling' ), true ),
+				)
+			);
+
+			$packages[ $package['id'] ] = self::with_offer( $card, reset( $offers ) );
 		}
 
 		$by_slug = array(
@@ -281,6 +329,7 @@ class Lab_Catalog {
 			'labs'       => $labs,
 			'categories' => $cats,
 			'packages'   => $packages,
+			'merged'     => Lab_Packages::merged_map(),
 			'by_slug'    => $by_slug,
 		);
 
@@ -388,7 +437,12 @@ class Lab_Catalog {
 	}
 
 	/**
-	 * Active packages at bookable labs, cheapest first.
+	 * Bookable packages (switched on, offered by at least one bookable lab),
+	 * cheapest "from" price first. Each has offers (lab_id => offer with
+	 * lab_name, place, city, separate, missing, save_percent), lab_ids,
+	 * labs, from, to, max_save, test_names — and the cheapest lab's lab_id,
+	 * lab_name, price, original_price, discount_percent and home_sampling.
+	 * With lab_id, only packages that lab offers, with its price on them.
 	 *
 	 * @param array $args { lab_id?: int, test_id?: int (packages including it) }.
 	 * @return array
@@ -397,18 +451,74 @@ class Lab_Catalog {
 		$out = array();
 
 		foreach ( self::data()['packages'] as $package ) {
-			if ( ! empty( $args['lab_id'] ) && (int) $args['lab_id'] !== $package['lab_id'] ) {
+			if ( ! empty( $args['test_id'] ) && ! in_array( (int) $args['test_id'], $package['test_ids'], true ) ) {
 				continue;
 			}
 
-			if ( ! empty( $args['test_id'] ) && ! in_array( (int) $args['test_id'], $package['test_ids'], true ) ) {
-				continue;
+			if ( ! empty( $args['lab_id'] ) ) {
+				$package = self::package_at( $package, (int) $args['lab_id'] );
+
+				if ( ! $package ) {
+					continue;
+				}
 			}
 
 			$out[] = $package;
 		}
 
+		usort(
+			$out,
+			function ( $a, $b ) {
+				return $a['price'] === $b['price'] ? strcasecmp( $a['name'], $b['name'] ) : ( $a['price'] < $b['price'] ? -1 : 1 );
+			}
+		);
+
 		return $out;
+	}
+
+	/**
+	 * One bookable package (an ID merged into another follows it), or null.
+	 *
+	 * @param int $id Package ID.
+	 * @return array|null
+	 */
+	public static function package( $id ) {
+		$data = self::data();
+		$id   = (int) $id;
+		$id   = isset( $data['merged'][ $id ] ) ? $data['merged'][ $id ] : $id;
+
+		return isset( $data['packages'][ $id ] ) ? $data['packages'][ $id ] : null;
+	}
+
+	/**
+	 * A package as offered by one lab (that lab's price etc. on it), or null
+	 * when the lab doesn't offer it.
+	 *
+	 * @param array $package Catalog package.
+	 * @param int   $lab_id  Lab ID.
+	 * @return array|null
+	 */
+	public static function package_at( array $package, $lab_id ) {
+		return isset( $package['offers'][ (int) $lab_id ] ) ? self::with_offer( $package, $package['offers'][ (int) $lab_id ] ) : null;
+	}
+
+	/**
+	 * A catalog package with one offer's fields on it.
+	 *
+	 * @param array $package Catalog package.
+	 * @param array $offer   One of its offers.
+	 * @return array
+	 */
+	private static function with_offer( array $package, array $offer ) {
+		return array_merge(
+			Lab_Packages::at_offer( $package, $offer ),
+			array(
+				'lab_name'     => $offer['lab_name'],
+				'lab_slug'     => $offer['lab_slug'],
+				'separate'     => $offer['separate'],
+				'save_percent' => $offer['save_percent'],
+			)
+		);
 	}
 
 	/**

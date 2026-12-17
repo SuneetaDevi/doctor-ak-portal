@@ -123,7 +123,7 @@ $dak_phone = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone
 							· <?php if ( '' !== $dak_booking_url ) : ?><a href="<?php echo esc_url( $dak_booking_url ); ?>"><?php echo esc_html( $order['booking_ref'] ); ?></a><?php else : ?><?php echo esc_html( $order['booking_ref'] ); ?><?php endif; ?>
 						<?php endif; ?>
 						<?php if ( '' !== $order['package_name'] ) : ?>
-							<br><?php echo esc_html( sprintf( /* translators: %s: package name. */ __( 'Package: %s', 'doctor-ak-portal' ), $order['package_name'] ) ); ?>
+							<br><?php echo esc_html( sprintf( /* translators: 1: package name, 2: price booked at. */ __( 'Package: %1$s (Rs. %2$s)', 'doctor-ak-portal' ), $order['package_name'], number_format_i18n( (float) $order['package_price'] ) ) ); ?>
 						<?php endif; ?>
 					</p>
 				</div>

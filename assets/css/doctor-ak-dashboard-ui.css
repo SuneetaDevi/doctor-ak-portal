@@ -8913,3 +8913,106 @@ body.dak-app-page .dak-portal .dak-lab-csv-block select {
 	min-width: 220px !important;
 	max-width: 100% !important;
 }
+
+/* Lab Tests → Packages: list actions, the labs offering a package, and
+   the migration preview. */
+body.dak-app-page .dak-portal .dak-lab-pack-legacy {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	justify-content: space-between !important;
+	gap: 10px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-actions {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	justify-content: flex-end !important;
+	gap: 6px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-actions form,
+body.dak-app-page .dak-portal .dak-lab-pack-dup {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 6px !important;
+	margin: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-dup label {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 4px !important;
+	white-space: nowrap !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-warn {
+	margin-left: 4px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-offers select {
+	width: 100% !important;
+	min-width: 180px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-offers input[type="number"] {
+	width: 110px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-info {
+	display: flex !important;
+	flex-direction: column !important;
+	align-items: flex-start !important;
+	gap: 2px !important;
+	margin-top: 6px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-info:empty {
+	display: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-info .is-good {
+	color: var( --dak-success, #15803d ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-info button {
+	padding: 0 !important;
+	border: 0 !important;
+	background: none !important;
+	color: var( --dak-primary ) !important;
+	font-size: 12px !important;
+	font-weight: 600 !important;
+	text-align: left !important;
+	text-decoration: underline !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-missing {
+	margin-top: 4px !important;
+	font-size: 12px !important;
+	color: var( --dak-danger, #b91c1c ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-rules,
+body.dak-app-page .dak-portal .dak-lab-pack-members {
+	margin: 6px 0 14px 18px !important;
+	padding: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-members li {
+	margin: 0 0 4px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-singles {
+	margin: 10px 0 16px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-singles summary {
+	font-weight: 600 !important;
+	cursor: pointer !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-pack-run {
+	margin-top: 18px !important;
+}

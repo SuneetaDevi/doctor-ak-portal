@@ -48,8 +48,9 @@
 			tests[ test.id ] = test;
 		} );
 
+		// One entry per lab offering a package ("12-3": package 12 at lab 3).
 		data.packages.forEach( function ( pack ) {
-			packages[ pack.id ] = pack;
+			packages[ pack.key ] = pack;
 		} );
 
 		data.labs.forEach( function ( lab ) {
@@ -203,7 +204,7 @@
 
 				button.type = 'button';
 				button.className = 'dak-lab-book-result';
-				button.setAttribute( 'data-add-' + hit.type, hit.item.id );
+				button.setAttribute( 'data-add-' + hit.type, 'package' === hit.type ? hit.item.key : hit.item.id );
 				name.textContent = hit.item.name;
 
 				if ( 'package' === hit.type ) {
@@ -266,7 +267,7 @@
 			if ( addPack ) {
 				var chosen = packages[ addPack.getAttribute( 'data-add-package' ) ];
 
-				if ( pack && pack.id !== chosen.id ) {
+				if ( pack && pack.key !== chosen.key ) {
 					showError( labels.onePackage );
 					return;
 				}
@@ -693,6 +694,7 @@
 			if ( booking ) {
 				if ( pack ) {
 					body.append( 'package_id', pack.id );
+					body.append( 'package_lab_id', pack.lab_id );
 				}
 
 				usedLabs().forEach( function ( labId ) {

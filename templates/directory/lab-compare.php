@@ -124,7 +124,7 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 		<div class="dak-alert dak-alert-info dak-labs-co-alert" role="status"><?php esc_html_e( 'Something in your cart can no longer be booked online, so we took it out.', 'doctor-ak-portal' ); ?></div>
 	<?php endif; ?>
 
-	<?php if ( ! $location && ! $quote['package'] ) : ?>
+	<?php if ( ! $location && ( ! $quote['package'] || $quote['package_labs'] > 1 ) ) : ?>
 		<section class="dak-labs-card dak-labs-loc dak-labs-loc-compare" aria-labelledby="dak-cmp-loc-title">
 			<h2 id="dak-cmp-loc-title"><span class="dak-labs-num"><?php echo $icons['pin']; ?></span><?php esc_html_e( 'Where are you?', 'doctor-ak-portal' ); ?></h2>
 			<p class="dak-labs-co-hint"><?php esc_html_e( 'We’ll show the labs in your city, and how far each one is.', 'doctor-ak-portal' ); ?></p>
@@ -191,7 +191,7 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 		</section>
 
 		<?php if ( $compare['outside'] ) : ?>
-			<div class="dak-alert dak-alert-info dak-labs-co-alert" role="status"><?php esc_html_e( 'Your health package is from a lab outside your city — it’s the only lab that can take this booking.', 'doctor-ak-portal' ); ?></div>
+			<div class="dak-alert dak-alert-info dak-labs-co-alert" role="status"><?php esc_html_e( 'No lab in your city offers this health package yet — these labs elsewhere do.', 'doctor-ak-portal' ); ?></div>
 		<?php endif; ?>
 
 		<?php if ( ! $dak_covering ) : ?>
@@ -285,6 +285,17 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 									<strong><?php echo esc_html( Lab_Catalog::money( $dak_row['subtotal'] ) ); ?></strong>
 									<?php if ( $dak_row['savings'] > 0 ) : ?>
 										<span class="dak-labs-off"><?php echo esc_html( sprintf( /* translators: %s: amount. */ __( 'You save %s', 'doctor-ak-portal' ), Lab_Catalog::money( $dak_row['savings'] ) ) ); ?></span>
+									<?php endif; ?>
+									<?php if ( null !== $dak_row['package_price'] ) : ?>
+										<span class="dak-labs-cmp-pack">
+											<?php
+											/* translators: 1: package name, 2: price. */
+											echo esc_html( sprintf( __( '%1$s: %2$s', 'doctor-ak-portal' ), $quote['package']['name'], Lab_Catalog::money( $dak_row['package_price'] ) ) );
+											?>
+											<?php if ( $dak_row['package_original'] > 0 ) : ?>
+												<s><?php echo esc_html( Lab_Catalog::money( $dak_row['package_original'] ) ); ?></s>
+											<?php endif; ?>
+										</span>
 									<?php endif; ?>
 								</dd>
 							</div>

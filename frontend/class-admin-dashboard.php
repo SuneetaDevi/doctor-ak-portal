@@ -1046,6 +1046,7 @@ class Admin_Dashboard {
 		// (clinic holidays, a lab's closed days) and the price import screen.
 		if ( Admin_Labs::SECTION === self::requested_section() && Admin_Labs::can_manage() ) {
 			Admin_Labs::enqueue_booking();
+			Admin_Labs::enqueue_package_form();
 			wp_enqueue_script( 'doctor-ak-portal-date-list', DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-date-list.js', array(), Assets::version( 'assets/js/doctor-ak-date-list.js' ), true );
 		}
 

@@ -17,6 +17,7 @@ use DoctorAKPortal\Includes\Lab_Geo;
 use DoctorAKPortal\Includes\Lab_Hours;
 use DoctorAKPortal\Includes\Lab_Orders;
 use DoctorAKPortal\Includes\Lab_Payments;
+use DoctorAKPortal\Includes\Lab_Review_Requests;
 use DoctorAKPortal\Includes\Lab_Tests;
 use DoctorAKPortal\Includes\Labs;
 use DoctorAKPortal\Includes\Page_Finder;
@@ -633,6 +634,7 @@ class Lab_Checkout {
 				'patient_id' => $patient_id,
 				'lines'      => $lines,
 				'package_id' => $quote['package'] ? $quote['package']['id'] : 0,
+				'package_lab_id' => $quote['package'] ? $quote['package']['lab_id'] : 0,
 				'schedule'   => $posted['schedule'],
 				'address'    => $posted['address'],
 				'phone'      => $posted['phone'],
@@ -962,9 +964,23 @@ class Lab_Checkout {
 			Lab_Payments::enqueue_script();
 		}
 
+		// Arrived from a "How was your lab test?" email: the review form
+		// (works without logging in — the link's token is the credential).
+		$review = Lab_Review_Requests::page_context( $ref );
+
 		return $loader->get_template(
 			'directory/lab-booking.php',
 			array(
+				'review'        => $review,
+				'review_html'   => null !== $review
+					? $loader->get_template(
+						'directory/lab-review-request-panel.php',
+						array(
+							'review'    => $review,
+							'login_url' => $login_url ? add_query_arg( 'redirect_to', rawurlencode( self::booking_url( $ref ) ), $login_url ) : '',
+						)
+					)
+					: '',
 				'state'         => $state,
 				'order'         => $order,
 				'lab'           => $lab,

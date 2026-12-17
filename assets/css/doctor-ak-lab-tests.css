@@ -3330,3 +3330,166 @@
 	color: var( --dak-primary, #16634b ) !important;
 	font-weight: 600 !important;
 }
+
+/* "How was your lab test?" — the review form from the email, on the booking page. */
+.dak-labs-review-request {
+	display: grid !important;
+	gap: 12px !important;
+	margin: 0 0 20px !important;
+	border-color: var( --dak-primary, #16634b ) !important;
+	scroll-margin-top: calc( var( --dak-site-header-offset, 76px ) + 16px );
+}
+
+.dak-labs-review-request:focus {
+	outline: none;
+}
+
+.dak-labs-card.dak-labs-review-request h2 {
+	margin: 0 !important;
+}
+
+.dak-labs-review-request p {
+	margin: 0 !important;
+	line-height: 1.6 !important;
+}
+
+.dak-labs-review-request-summary,
+.dak-labs-review-request-hint {
+	color: var( --dak-muted, #526273 ) !important;
+	font-size: 0.9rem !important;
+}
+
+.dak-labs-review-request-form {
+	display: grid !important;
+	gap: 12px !important;
+}
+
+.dak-labs-review-request-rating {
+	min-width: 0;
+	margin: 0 !important;
+	padding: 0 !important;
+	border: 0 !important;
+}
+
+.dak-labs-review-request-rating legend,
+.dak-labs-review-request-label {
+	margin: 0 0 6px !important;
+	padding: 0 !important;
+	font-weight: 700 !important;
+	color: var( --dak-text ) !important;
+}
+
+.dak-labs-review-request-stars {
+	display: flex !important;
+	gap: 4px !important;
+}
+
+.dak-labs-review-request-stars input {
+	position: absolute !important;
+	width: 1px !important;
+	height: 1px !important;
+	margin: -1px !important;
+	padding: 0 !important;
+	overflow: hidden !important;
+	clip: rect( 0, 0, 0, 0 ) !important;
+	border: 0 !important;
+}
+
+.dak-labs-review-request-stars label {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 44px !important;
+	height: 44px !important;
+	border-radius: 10px !important;
+	font-size: 2rem !important;
+	line-height: 1 !important;
+	color: var( --dak-labs-line ) !important;
+	cursor: pointer;
+	transition: color 0.1s ease;
+}
+
+.dak-labs-review-request-stars:has( input:checked ) label,
+.dak-labs-review-request-stars input:checked + label,
+.dak-labs-review-request-stars label:hover {
+	color: #e0a100 !important;
+}
+
+.dak-labs-review-request-stars input:checked + label ~ label {
+	color: var( --dak-labs-line ) !important;
+}
+
+.dak-labs-review-request-stars input:focus-visible + label {
+	outline: 2px solid var( --dak-primary, #16634b );
+	outline-offset: 2px;
+}
+
+.dak-labs-review-request .dak-visually-hidden {
+	position: absolute !important;
+	width: 1px !important;
+	height: 1px !important;
+	margin: -1px !important;
+	padding: 0 !important;
+	overflow: hidden !important;
+	clip: rect( 0, 0, 0, 0 ) !important;
+	white-space: nowrap !important;
+	border: 0 !important;
+}
+
+.dak-labs-review-request textarea {
+	width: 100% !important;
+	padding: 10px 12px !important;
+	border: 1px solid var( --dak-labs-line ) !important;
+	border-radius: 10px !important;
+	background: var( --dak-bg-card, #fff ) !important;
+	color: var( --dak-text ) !important;
+	font: inherit !important;
+	resize: vertical;
+}
+
+.dak-labs-review-request textarea:focus {
+	outline: 2px solid var( --dak-primary, #16634b );
+	outline-offset: 1px;
+}
+
+.dak-labs-review-request .dak-button {
+	justify-self: start !important;
+}
+
+.dak-labs-review-request-login {
+	margin: 0 0 20px !important;
+	color: var( --dak-muted, #526273 ) !important;
+	font-size: 0.9rem !important;
+}
+
+.dak-labs-review-request-login a {
+	color: var( --dak-primary, #16634b ) !important;
+	font-weight: 700 !important;
+}
+/* Health packages offered by several labs: lab count, saving, and the
+   compare page's per-lab package price. */
+.dak-labs-package-labs {
+	font-size: 13px !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-page .dak-labs-package-save {
+	margin: 0 !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+	color: var( --dak-success, #15803d ) !important;
+}
+
+.dak-labs-page .dak-labs-package-save[hidden] {
+	display: none !important;
+}
+
+.dak-labs-cmp-pack {
+	display: block !important;
+	font-size: 12px !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-labs-cmp-pack s {
+	margin-left: 4px !important;
+}

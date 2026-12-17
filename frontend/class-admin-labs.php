@@ -65,6 +65,9 @@ class Admin_Labs {
 	const CSV_MAP_ACTION      = 'doctor_ak_lab_prices_map';
 	const CSV_SKIPPED_ACTION  = 'doctor_ak_lab_prices_skipped';
 	const CSV_TEMPLATE_ACTION = 'doctor_ak_lab_prices_template';
+	const PACKAGE_DUPLICATE_ACTION = 'doctor_ak_lab_package_duplicate';
+	const PACKAGE_ACTIVE_ACTION    = 'doctor_ak_lab_package_active';
+	const PACKAGE_MIGRATE_ACTION   = 'doctor_ak_lab_packages_migrate';
 	const PER_PAGE          = 20;
 
 	/**
@@ -137,6 +140,42 @@ class Admin_Labs {
 	}
 
 	/**
+	 * Enqueues the Add/Edit package form's script (the labs offering it:
+	 * separate totals, a suggested price, tests a lab doesn't list).
+	 *
+	 * @return void
+	 */
+	public static function enqueue_package_form() {
+		wp_enqueue_script( 'doctor-ak-portal-admin-lab-packages', DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-admin-lab-packages.js', array(), \DoctorAKPortal\Includes\Assets::version( 'assets/js/doctor-ak-admin-lab-packages.js' ), true );
+
+		wp_localize_script(
+			'doctor-ak-portal-admin-lab-packages',
+			'dakLabPackages',
+			array(
+				'discount' => 15,
+				'labels'   => array(
+					/* translators: 1: total, 2: number of tests. */
+					'separate'     => __( 'Separately at this lab: %1$s for the %2$d tests.', 'doctor-ak-portal' ),
+					/* translators: 1: total, 2: number of tests it lists. */
+					'separatePart' => __( 'Separately at this lab: %1$s for the %2$d tests it lists.', 'doctor-ak-portal' ),
+					/* translators: 1: suggested price, 2: percent off, 3: separate total. */
+					'use'          => __( 'Use suggested price %1$s (%2$d%% off), was %3$s', 'doctor-ak-portal' ),
+					/* translators: %d: percent. */
+					'saves'        => __( 'Patients save %d%% against booking the tests separately here.', 'doctor-ak-portal' ),
+					'noSaving'     => __( 'This price isn’t lower than booking the tests separately here.', 'doctor-ak-portal' ),
+					/* translators: %s: test names. */
+					'missing'      => __( 'Warning: this lab doesn’t list %s in its prices. You can still save it — patients can book the package here — but check with the lab.', 'doctor-ak-portal' ),
+					'twice'        => __( 'This lab is already in the list — each lab can offer the package once. Remove one row.', 'doctor-ak-portal' ),
+					'pickTests'    => __( 'Tick the tests above to see this lab’s prices.', 'doctor-ak-portal' ),
+					'oneSelected'  => __( '1 selected.', 'doctor-ak-portal' ),
+					/* translators: %d: number of tests. */
+					'nSelected'    => __( '%d selected.', 'doctor-ak-portal' ),
+				),
+			)
+		);
+	}
+
+	/**
 	 * What the "Book lab test" dialog needs: every bookable test and health
 	 * package, and the partner labs with their prices, areas and free times.
 	 *
@@ -147,17 +186,21 @@ class Admin_Labs {
 		$packages = array();
 		$pkg_labs = array();
 
+		// Each lab's offering of a package is its own choice (its own price).
 		foreach ( Lab_Packages::all( array( 'active_only' => true ) ) as $package ) {
-			$packages[] = array(
-				'id'      => $package['id'],
-				'name'    => $package['name'],
-				'lab_id'  => $package['lab_id'],
-				'price'   => $package['price'],
-				'home'    => $package['home_sampling'],
-				'testIds' => $package['test_ids'],
-				'search'  => mb_strtolower( $package['name'] . ' ' . $package['description'] ),
-			);
-			$pkg_labs[] = $package['lab_id'];
+			foreach ( $package['offers'] as $offer ) {
+				$packages[] = array(
+					'key'     => $package['id'] . '-' . $offer['lab_id'],
+					'id'      => $package['id'],
+					'name'    => $package['name'],
+					'lab_id'  => $offer['lab_id'],
+					'price'   => $offer['price'],
+					'home'    => $offer['home_sampling'],
+					'testIds' => $package['test_ids'],
+					'search'  => mb_strtolower( $package['name'] . ' ' . $package['description'] ),
+				);
+				$pkg_labs[] = $offer['lab_id'];
+			}
 		}
 
 		$labs   = \DoctorAKPortal\Includes\Lab_Group_Bookings::lab_options( wp_list_pluck( $tests, 'id' ), true, $pkg_labs );
@@ -268,6 +311,7 @@ class Admin_Labs {
 				'patient_id' => $patient_id,
 				'lines'      => $lines,
 				'package_id' => isset( $_POST['package_id'] ) ? absint( wp_unslash( $_POST['package_id'] ) ) : 0,
+				'package_lab_id' => isset( $_POST['package_lab_id'] ) ? absint( wp_unslash( $_POST['package_lab_id'] ) ) : 0,
 				'schedule'   => $schedule,
 				'address'    => isset( $_POST['address'] ) ? sanitize_textarea_field( wp_unslash( $_POST['address'] ) ) : '',
 				'phone'      => isset( $_POST['phone'] ) ? sanitize_text_field( wp_unslash( $_POST['phone'] ) ) : '',
@@ -370,7 +414,7 @@ class Admin_Labs {
 		$pay    = in_array( $pay, array( 'paid', 'unpaid' ), true ) ? $pay : '';
 		// phpcs:enable
 
-		$view = in_array( $view, array( 'orders', 'labs', 'tests', 'lab', 'test', 'packages', 'package', 'prices', 'reviews' ), true ) ? $view : 'orders';
+		$view = in_array( $view, array( 'orders', 'labs', 'tests', 'lab', 'test', 'packages', 'package', 'package_migrate', 'prices', 'reviews' ), true ) ? $view : 'orders';
 		$data = array(
 			'view'         => $view,
 			'notice'       => $notice,
@@ -403,6 +447,9 @@ class Admin_Labs {
 				'csv_map'      => self::CSV_MAP_ACTION,
 				'csv_skipped'  => self::CSV_SKIPPED_ACTION,
 				'csv_template' => self::CSV_TEMPLATE_ACTION,
+				'package_duplicate' => self::PACKAGE_DUPLICATE_ACTION,
+				'package_active'    => self::PACKAGE_ACTIVE_ACTION,
+				'package_migrate'   => self::PACKAGE_MIGRATE_ACTION,
 			),
 			'counts'       => Lab_Orders::status_counts(),
 			'demo'         => Lab_Demo_Data::installed(),
@@ -506,14 +553,34 @@ class Admin_Labs {
 			$data['tests']    = Lab_Tests::find_many( array_merge( array( 0 ), ...array_map( function ( $p ) {
 				return $p['test_ids'];
 			}, $data['packages'] ) ) );
+			$data['legacy']   = Lab_Packages::legacy_count();
+			$data['warnings'] = array();
+			$matrix           = Lab_Packages::lab_price_matrix();
+
+			foreach ( $data['packages'] as $package ) {
+				$data['warnings'][ $package['id'] ] = Lab_Packages::warnings( $package, $data['tests'], $matrix );
+			}
 
 			foreach ( Labs::all() as $lab ) {
 				$data['labs'][ $lab['id'] ] = $lab;
 			}
 		} elseif ( 'package' === $view ) {
-			$data['package'] = $id > 0 ? Lab_Packages::find( $id ) : null;
+			$package         = $id > 0 ? Lab_Packages::find( $id ) : null;
+			$package         = $package && $package['merged_into'] > 0 ? Lab_Packages::find( Lab_Packages::resolve_id( $id ) ) : $package;
+			$data['package'] = $package;
 			$data['labs']    = Labs::all();
 			$data['tests']   = Lab_Tests::all();
+			$data['matrix']  = Lab_Packages::lab_price_matrix();
+			$data['warnings'] = $package ? Lab_Packages::warnings( $package, array_column( $data['tests'], null, 'id' ), $data['matrix'] ) : null;
+		} elseif ( 'package_migrate' === $view ) {
+			$data['plan'] = Lab_Packages::merge_preview();
+			$data['labs'] = array();
+
+			foreach ( Labs::all() as $lab ) {
+				$data['labs'][ $lab['id'] ] = $lab;
+			}
+
+			$data['tests'] = array_column( Lab_Tests::all(), null, 'id' );
 		} elseif ( 'reviews' === $view ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only filter.
 			$rstatus = isset( $_GET['rstatus'] ) ? sanitize_key( wp_unslash( $_GET['rstatus'] ) ) : '';
@@ -657,7 +724,7 @@ class Admin_Labs {
 			$args['labs_error'] = rawurlencode( $error->get_error_message() );
 		} else {
 			// The public test / lab / category pages follow the catalog.
-			if ( in_array( $notice, array( 'lab_saved', 'test_saved', 'categories_saved', 'package_saved' ), true ) ) {
+			if ( in_array( $notice, array( 'lab_saved', 'test_saved', 'categories_saved', 'package_saved', 'package_duplicated', 'package_activated', 'package_deactivated', 'packages_migrated' ), true ) ) {
 				\DoctorAKPortal\Includes\Lab_Catalog::changed();
 			} elseif ( in_array( $notice, array( 'csv_imported', 'demo_installed', 'demo_removed' ), true ) ) {
 				\DoctorAKPortal\Includes\Lab_Catalog::changed( true );
@@ -933,9 +1000,100 @@ class Admin_Labs {
 			self::back( array( 'view' => 'package', 'id' => $id ), '', $clean );
 		}
 
-		Lab_Packages::save( $id, $clean['fields'], $clean['test_ids'] );
+		$id = Lab_Packages::save( $id, $clean['fields'], $clean['test_ids'], $clean['offers'] );
+
+		// Duplicate from the Edit form: save first, then copy what was saved.
+		if ( ! empty( $_POST['then_duplicate'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+			self::duplicate_and_open( $id, ! empty( $_POST['with_offers'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+		}
 
 		self::back( array( 'view' => 'packages' ), 'package_saved' );
+	}
+
+	/**
+	 * POST: copies a package ("<name> (copy)", its tests and description;
+	 * its labs and prices only when "with_offers" is ticked) and opens the
+	 * copy for editing.
+	 *
+	 * @return void
+	 */
+	public static function handle_duplicate_package() {
+		self::guard();
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in guard().
+		self::duplicate_and_open( isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0, ! empty( $_POST['with_offers'] ) );
+		// phpcs:enable
+	}
+
+	/**
+	 * Copies a package and opens the copy (or goes back with the error).
+	 *
+	 * @param int  $id          Package ID.
+	 * @param bool $with_offers Copy its labs and prices too.
+	 * @return void
+	 */
+	private static function duplicate_and_open( $id, $with_offers ) {
+		$copy = Lab_Packages::duplicate( $id, $with_offers );
+
+		if ( is_wp_error( $copy ) ) {
+			self::back( array( 'view' => 'packages' ), '', $copy );
+		}
+
+		self::back( array( 'view' => 'package', 'id' => $copy ), 'package_duplicated' );
+	}
+
+	/**
+	 * POST: switches a package on or off (Packages list → Deactivate /
+	 * Activate). Its labs keep their own switches and prices.
+	 *
+	 * @return void
+	 */
+	public static function handle_package_active() {
+		self::guard();
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$id     = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
+		$active = ! empty( $_POST['active'] );
+		// phpcs:enable
+
+		if ( ! Lab_Packages::find( $id ) ) {
+			self::back( array( 'view' => 'packages' ), '', new \WP_Error( 'doctor_ak_lab_package_missing', __( 'That package could not be found.', 'doctor-ak-portal' ) ) );
+		}
+
+		Lab_Packages::set_active( $id, $active );
+
+		self::back( array( 'view' => 'packages' ), $active ? 'package_activated' : 'package_deactivated' );
+	}
+
+	/**
+	 * POST: Packages → Migrate packages → "Run migration". Works the plan out
+	 * again on the server (the same one the preview showed), merges and
+	 * converts; nothing is deleted and bookings aren't touched.
+	 *
+	 * @return void
+	 */
+	public static function handle_migrate_packages() {
+		self::guard();
+
+		if ( empty( $_POST['confirm'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+			self::back( array( 'view' => 'package_migrate' ), '', new \WP_Error( 'doctor_ak_lab_migrate_confirm', __( 'Please tick the box to confirm you’ve checked the preview.', 'doctor-ak-portal' ) ) );
+		}
+
+		$result = Lab_Packages::merge_apply();
+
+		self::back(
+			array( 'view' => 'packages' ),
+			'packages_migrated',
+			null,
+			sprintf(
+				/* translators: 1: packages merged away, 2: merged groups, 3: packages given their lab as an offering, 4: groups left for manual handling. */
+				__( '%1$d packages merged into %2$d; %3$d packages moved to the new lab offerings; %4$d groups left for you to sort out by hand.', 'doctor-ak-portal' ),
+				$result['merged_packages'],
+				$result['merged_groups'],
+				$result['converted'],
+				$result['conflicts']
+			)
+		);
 	}
 
 	/**
@@ -1049,22 +1207,29 @@ class Admin_Labs {
 			self::back( array( 'view' => 'prices' ), '', $result );
 		}
 
-		self::back(
-			array( 'view' => 'prices' ),
-			'csv_imported',
-			null,
-			sprintf(
-				/* translators: 1: prices added, 2: prices updated, 3: unchanged, 4: new tests, 5: tests matched, 6: new categories, 7: rows skipped. */
-				__( '%1$d prices added, %2$d updated, %3$d unchanged · %4$d new tests, %5$d matched to existing tests · %6$d new categories · %7$d skipped by choice.', 'doctor-ak-portal' ),
-				$result['added'],
-				$result['updated'],
-				$result['unchanged'],
-				$result['new_tests'],
-				$result['matched'],
-				$result['new_categories'],
-				$result['skipped']
-			)
+		$detail = sprintf(
+			/* translators: 1: prices added, 2: prices updated, 3: unchanged, 4: new tests, 5: tests matched, 6: new categories, 7: rows skipped. */
+			__( '%1$d prices added, %2$d updated, %3$d unchanged · %4$d new tests, %5$d matched to existing tests · %6$d new categories · %7$d skipped by choice.', 'doctor-ak-portal' ),
+			$result['added'],
+			$result['updated'],
+			$result['unchanged'],
+			$result['new_tests'],
+			$result['matched'],
+			$result['new_categories'],
+			$result['skipped']
 		);
+
+		if ( $result['package_added'] + $result['package_updated'] + $result['package_unchanged'] > 0 ) {
+			$detail .= ' ' . sprintf(
+				/* translators: 1: labs added to packages, 2: package prices updated, 3: unchanged. */
+				__( 'Packages: %1$d lab offerings added, %2$d updated, %3$d unchanged.', 'doctor-ak-portal' ),
+				$result['package_added'],
+				$result['package_updated'],
+				$result['package_unchanged']
+			);
+		}
+
+		self::back( array( 'view' => 'prices' ), 'csv_imported', null, $detail );
 	}
 
 	/**

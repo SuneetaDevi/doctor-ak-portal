@@ -8,6 +8,7 @@
 namespace DoctorAKPortal\Admin;
 
 use DoctorAKPortal\Includes\Appointments;
+use DoctorAKPortal\Includes\Lab_Review_Requests;
 use DoctorAKPortal\Includes\Notifications;
 use DoctorAKPortal\Includes\Review_Requests;
 
@@ -83,6 +84,24 @@ class Notification_Settings {
 			)
 		);
 
+		register_setting(
+			'doctor_ak_notification_settings',
+			Lab_Review_Requests::OPTION_ENABLED,
+			array(
+				'sanitize_callback' => array( $this, 'sanitize_checkbox' ),
+				'default'           => '1',
+			)
+		);
+
+		register_setting(
+			'doctor_ak_notification_settings',
+			Lab_Review_Requests::OPTION_DELAY_HOURS,
+			array(
+				'sanitize_callback' => array( $this, 'sanitize_lab_delay_hours' ),
+				'default'           => Lab_Review_Requests::DEFAULT_DELAY_HOURS,
+			)
+		);
+
 		register_setting( 'doctor_ak_notification_settings', Notifications::OPTION_FROM_NAME, array( 'sanitize_callback' => 'sanitize_text_field' ) );
 		register_setting( 'doctor_ak_notification_settings', Notifications::OPTION_FROM_EMAIL, array( 'sanitize_callback' => 'sanitize_email' ) );
 	}
@@ -101,6 +120,14 @@ class Notification_Settings {
 	 */
 	public function sanitize_delay_hours( $value ) {
 		return max( 0, min( Review_Requests::MAX_DELAY_HOURS, absint( $value ) ) );
+	}
+
+	/**
+	 * @param mixed $value Raw posted value.
+	 * @return int Hours, clamped to 0..Lab_Review_Requests::MAX_DELAY_HOURS.
+	 */
+	public function sanitize_lab_delay_hours( $value ) {
+		return max( 0, min( Lab_Review_Requests::MAX_DELAY_HOURS, absint( $value ) ) );
 	}
 
 	/**
@@ -199,6 +226,32 @@ class Notification_Settings {
 								<?php esc_html_e( 'Also send for appointments completed automatically (nobody marked them completed, so the patient may not have attended).', 'doctor-ak-portal' ); ?>
 							</label>
 							<p class="description"><?php esc_html_e( 'Never sent for cancelled or rescheduled appointments, guest bookings without an account, patients who turned review emails off, or patients who have already reviewed that doctor. Each appointment gets at most one request.', 'doctor-ak-portal' ); ?></p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Lab Test Review Request', 'doctor-ak-portal' ); ?></th>
+						<td>
+							<label>
+								<input type="checkbox" name="<?php echo esc_attr( Lab_Review_Requests::OPTION_ENABLED ); ?>" value="1" <?php checked( '1', get_option( Lab_Review_Requests::OPTION_ENABLED, '1' ) ); ?>>
+								<?php esc_html_e( 'Email a patient once after their lab tests, asking them to rate the lab.', 'doctor-ak-portal' ); ?>
+							</label>
+							<p>
+								<label for="dak-lab-review-delay-hours"><?php esc_html_e( 'Send it', 'doctor-ak-portal' ); ?></label>
+								<input type="number" class="small-text" id="dak-lab-review-delay-hours" min="0" max="<?php echo esc_attr( Lab_Review_Requests::MAX_DELAY_HOURS ); ?>" step="1" name="<?php echo esc_attr( Lab_Review_Requests::OPTION_DELAY_HOURS ); ?>" value="<?php echo esc_attr( Lab_Review_Requests::delay_hours() ); ?>">
+								<?php esc_html_e( 'hours after the lab uploads the results.', 'doctor-ak-portal' ); ?>
+							</p>
+							<p class="description">
+								<?php
+								echo esc_html(
+									sprintf(
+										/* translators: 1: number of days, 2: number of days. */
+										__( 'If no results are uploaded here, it’s sent %1$d days after the sample was collected. A booking with several labs gets one email with a rating for each lab. Never sent for cancelled bookings, patients who turned review emails off, or bookings already rated. Only bookings finished after this was first switched on, and in the last %2$d days, are asked — at most once each. Checked hourly.', 'doctor-ak-portal' ),
+										Lab_Review_Requests::NO_RESULTS_DAYS,
+										Lab_Review_Requests::MAX_AGE_DAYS
+									)
+								);
+								?>
+							</p>
 						</td>
 					</tr>
 					<tr>

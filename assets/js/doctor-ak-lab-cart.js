@@ -290,7 +290,8 @@
 	 * @return {{ url: string, label: string, chosen: boolean }}
 	 */
 	api.nextStep = function () {
-		var chosen = !! settings.payUrl && ( current.lab > 0 || current.package > 0 || Object.keys( current.pins || {} ).length > 0 );
+		// A package offered by several labs comes without one: compare first.
+		var chosen = !! settings.payUrl && ( current.lab > 0 || Object.keys( current.pins || {} ).length > 0 );
 
 		return {
 			url: chosen ? settings.payUrl : ( settings.checkoutUrl || '#' ),

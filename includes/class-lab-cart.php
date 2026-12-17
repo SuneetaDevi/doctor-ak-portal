@@ -356,19 +356,32 @@ class Lab_Cart {
 	public static function quote( array $cart ) {
 		$cart    = self::normalise( $cart );
 		$dropped = false;
-		$package = null;
+		$card    = null; // The package with every lab offering it.
+		$package = null; // The package at its lab (that lab's price on it).
+		$chosen  = false; // Whether the package's lab is settled.
 
 		if ( $cart['package'] ) {
-			foreach ( Lab_Catalog::packages() as $candidate ) {
-				if ( $candidate['id'] === $cart['package'] ) {
-					$package = $candidate;
-					break;
-				}
-			}
+			// An old package merged into another follows it.
+			$card = Lab_Catalog::package( $cart['package'] );
 
-			if ( ! $package ) {
+			if ( ! $card ) {
 				$cart['package'] = 0;
 				$dropped         = true;
+			} else {
+				$cart['package'] = $card['id'];
+
+				// The package is at the cart's lab when that lab offers it, or
+				// at the only lab offering it; otherwise the patient chooses
+				// (compare labs) — until then it's priced "from" the cheapest.
+				if ( $cart['lab'] && isset( $card['offers'][ $cart['lab'] ] ) ) {
+					$package = Lab_Catalog::package_at( $card, $cart['lab'] );
+					$chosen  = true;
+				} elseif ( 1 === count( $card['offers'] ) ) {
+					$package = $card;
+					$chosen  = true;
+				} else {
+					$package = $card;
+				}
 			}
 		}
 
@@ -410,13 +423,18 @@ class Lab_Cart {
 		$labs = array();
 
 		foreach ( Lab_Catalog::labs() as $lab ) {
-			if ( $package && $lab['id'] !== $package['lab_id'] && ! $pins ) {
+			$pack_offer = $card && isset( $card['offers'][ $lab['id'] ] ) ? $card['offers'][ $lab['id'] ] : null;
+
+			// Nothing pinned: the whole cart goes to one lab, which must
+			// offer the package too. With pins, the package's lab is settled
+			// (or not) on its own and the rest go to one lab.
+			if ( $card && ! $pack_offer && ! $pins ) {
 				continue;
 			}
 
-			$with_pack = $package && $lab['id'] === $package['lab_id'];
-			$subtotal  = $with_pack ? $package['price'] : 0.0;
-			$home      = $lab['home'] && ( ! $with_pack || $package['home_sampling'] );
+			$with_pack = $pins ? $chosen && $lab['id'] === $package['lab_id'] : (bool) $pack_offer;
+			$subtotal  = $with_pack ? (float) $pack_offer['price'] : 0.0;
+			$home      = $lab['home'] && ( ! $with_pack || $pack_offer['home_sampling'] );
 			$covers    = true;
 
 			foreach ( $unpinned as $test ) {
@@ -456,12 +474,18 @@ class Lab_Cart {
 			}
 		}
 
-		if ( ! $lab && $package && ( ! $pins || ! $unpinned ) ) {
+		if ( ! $lab && $package && $chosen && ( ! $pins || ! $unpinned ) ) {
 			$lab = Lab_Catalog::lab( $package['lab_id'] );
 		}
 
-		if ( ! $lab && $labs && $unpinned ) {
+		if ( ! $lab && $labs && ( $unpinned || ( $package && ! $chosen && ! $pins ) ) ) {
 			$lab = $labs[0]['lab'];
+		}
+
+		// The package's lab not chosen yet: show it at the lab the rest of
+		// the cart is going to (when that lab offers it) — still "from".
+		if ( $package && ! $chosen && $lab && ! $pins && isset( $card['offers'][ $lab['id'] ] ) ) {
+			$package = Lab_Catalog::package_at( $card, $lab['id'] );
 		}
 
 		// Everything pinned to one lab: that's the lab.
@@ -483,7 +507,7 @@ class Lab_Cart {
 		$all_offered = true;
 
 		if ( $package ) {
-			$pack_lab = Lab_Catalog::lab( $package['lab_id'] );
+			$pack_lab = $chosen || ! $pins ? Lab_Catalog::lab( $package['lab_id'] ) : null;
 
 			if ( $pack_lab ) {
 				$groups[ $pack_lab['id'] ] = array(
@@ -568,6 +592,11 @@ class Lab_Cart {
 		return array(
 			'cart'        => $cart,
 			'package'     => $package,
+			// The package's lab is settled (the cart's lab offers it, or only
+			// one lab does). Until then: compare labs, priced "from".
+			'package_chosen' => $package ? $chosen : true,
+			'package_labs'   => $card ? $card['labs'] : 0,
+			'package_from'   => $card ? (float) $card['from'] : 0.0,
 			'tests'       => $lines,
 			'lab'         => $lab,
 			'labs'        => $labs,
@@ -582,7 +611,7 @@ class Lab_Cart {
 			// More than one lab: one booking, a separate collection per lab.
 			'multi'       => $multi,
 			'groups'      => array_values( $groups ),
-			'ready'       => $count > 0 && $all_offered && empty( $missing ) && ( $multi || null !== $lab ),
+			'ready'       => $count > 0 && $all_offered && empty( $missing ) && ( $multi || null !== $lab ) && ( ! $package || $chosen ),
 		);
 	}
 
@@ -621,6 +650,14 @@ class Lab_Cart {
 				'meta'  => sprintf( _n( 'Package · %d test', 'Package · %d tests', count( $quote['package']['test_names'] ), 'doctor-ak-portal' ), count( $quote['package']['test_names'] ) ),
 				'price' => Lab_Catalog::money( $quote['package']['price'] ),
 			);
+
+			// Several labs offer it and none is chosen yet: "from" the cheapest.
+			if ( empty( $quote['package_chosen'] ) ) {
+				/* translators: %d: number of labs. */
+				$items[0]['meta'] .= ' · ' . sprintf( _n( '%d lab', '%d labs', $quote['package_labs'], 'doctor-ak-portal' ), $quote['package_labs'] );
+				/* translators: %s: price. */
+				$items[0]['price'] = sprintf( __( 'from %s', 'doctor-ak-portal' ), Lab_Catalog::money( $quote['package_from'] ) );
+			}
 		}
 
 		$multi = ! empty( $quote['multi'] );

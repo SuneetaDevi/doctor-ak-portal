@@ -28,6 +28,8 @@
  * @var float      $pay_amount   What "Pay now" charges (every unpaid lab part).
  * @var string     $pay_nonce    Nonce for doctor_ak_lab_pay.
  * @var string     $ajax_url     admin-ajax.php.
+ * @var array|null $review       Lab_Review_Requests::page_context() — a review link from an email was opened; else null.
+ * @var string     $review_html  Pre-rendered lab-review-request-panel.php, or ''.
  */
 
 // Prevent direct file access.
@@ -55,7 +57,21 @@ $dak_pay_badge = function ( array $dak_o ) {
 };
 ?>
 <div class="dak-portal dak-labs-page dak-labs-browse dak-labs-booked">
-	<?php if ( 'ok' !== $state ) : ?>
+	<?php
+	// From a "How was your lab test?" email: the review form, first — it
+	// works without logging in (the booking details below still need it).
+	if ( ! empty( $review_html ) ) {
+		echo $review_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- partial escapes its own output.
+	}
+	?>
+	<?php if ( 'ok' !== $state && ! empty( $review_html ) && 'login' === $state ) : ?>
+		<p class="dak-labs-review-request-login">
+			<?php esc_html_e( 'To see this booking’s details and results, log in to your account.', 'doctor-ak-portal' ); ?>
+			<?php if ( '' !== $login_url ) : ?>
+				<a href="<?php echo esc_url( $login_url ); ?>"><?php esc_html_e( 'Log in', 'doctor-ak-portal' ); ?></a>
+			<?php endif; ?>
+		</p>
+	<?php elseif ( 'ok' !== $state ) : ?>
 		<section class="dak-labs-card dak-labs-co-empty">
 			<span class="dak-labs-co-empty-icon"><?php echo $icons['lock']; ?></span>
 			<?php if ( 'login' === $state ) : ?>

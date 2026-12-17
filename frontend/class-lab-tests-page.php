@@ -457,6 +457,17 @@ class Lab_Tests_Page {
 					'noLab'        => __( 'No lab in your area offers all of these tests. Remove a test, or search other areas or cities in “Choose a lab”.', 'doctor-ak-portal' ),
 					/* translators: %s: lab name. */
 					'packageLab'   => __( 'Your package is with %s, so this booking is too.', 'doctor-ak-portal' ),
+					/* translators: %d: number of labs. */
+					'packageChoose' => __( '%d labs offer your package — compare them to choose one.', 'doctor-ak-portal' ),
+					/* translators: %s: price. */
+					'packFrom'     => __( 'from %s', 'doctor-ak-portal' ),
+					'packOneLab'   => __( 'Offered by 1 lab', 'doctor-ak-portal' ),
+					/* translators: %d: number of labs. */
+					'packNLabs'    => __( 'Offered by %d labs', 'doctor-ak-portal' ),
+					/* translators: %d: percent (the % sign follows). */
+					'packSaveOne'  => __( 'Save %d% vs booking these tests separately', 'doctor-ak-portal' ),
+					/* translators: %d: percent (the % sign follows). */
+					'packSaveUpTo' => __( 'Save up to %d% vs booking these tests separately', 'doctor-ak-portal' ),
 					/* translators: %s: test or package name. */
 					'remove'       => __( 'Remove %s', 'doctor-ak-portal' ),
 					'package'      => __( 'Package', 'doctor-ak-portal' ),
@@ -541,12 +552,11 @@ class Lab_Tests_Page {
 
 		foreach ( Lab_Catalog::packages() as $package ) {
 			$package_data[] = array(
-				'id'    => $package['id'],
-				'name'  => $package['name'],
-				'lab'   => $package['lab_id'],
-				'price' => $package['price'],
-				'home'  => $package['home_sampling'],
-				'tests' => $package['test_ids'],
+				'id'     => $package['id'],
+				'name'   => $package['name'],
+				// Each lab offering it: lab_id => its price.
+				'offers' => (object) wp_list_pluck( $package['offers'], 'price' ),
+				'tests'  => $package['test_ids'],
 			);
 		}
 

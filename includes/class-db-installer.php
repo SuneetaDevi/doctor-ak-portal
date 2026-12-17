@@ -285,7 +285,7 @@ class Db_Installer {
 	 * @var string
 	 */
 	const LABS_DB_VERSION_OPTION = 'dak_labs_db_version';
-	const LABS_DB_VERSION        = '1.6.0'; // 1.5.0: labs.area, order items' chosen lab, orders' group_ref / booked_by. 1.6.0: order payment status/method, online payments table.
+	const LABS_DB_VERSION        = '1.8.0'; // 1.5.0: labs.area, order items' chosen lab, orders' group_ref / booked_by. 1.6.0: order payment status/method, online payments table. 1.7.0: review-request emails table. 1.8.0: package offers (one package, many labs).
 
 	/**
 	 * Doctor change requests: clinic/session/service/video-price edits a
@@ -1032,6 +1032,9 @@ class Db_Installer {
 			home_sampling TINYINT(1) NOT NULL DEFAULT 1,
 			active TINYINT(1) NOT NULL DEFAULT 1,
 			is_demo TINYINT(1) NOT NULL DEFAULT 0,
+			category VARCHAR(60) NOT NULL DEFAULT '',
+			merged_into BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			legacy_lab TINYINT(1) NOT NULL DEFAULT 1,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
@@ -1046,6 +1049,26 @@ class Db_Installer {
 			test_id BIGINT UNSIGNED NOT NULL,
 			PRIMARY KEY  (package_id,test_id),
 			KEY test_id (test_id)
+		) {$charset_collate};"
+		);
+
+		// 1.8.0: one package, many labs — each lab's price for a package.
+		// Packages still on legacy_lab = 1 (made before 1.8.0 and not yet
+		// migrated) keep using their own lab_id / price columns.
+		dbDelta(
+			'CREATE TABLE ' . Lab_Packages::offers_table_name() . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			package_id BIGINT UNSIGNED NOT NULL,
+			lab_id BIGINT UNSIGNED NOT NULL,
+			price DECIMAL(10,2) NOT NULL DEFAULT 0,
+			original_price DECIMAL(10,2) NOT NULL DEFAULT 0,
+			home_sampling TINYINT(1) NOT NULL DEFAULT 1,
+			active TINYINT(1) NOT NULL DEFAULT 1,
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY package_lab (package_id,lab_id),
+			KEY lab_id (lab_id)
 		) {$charset_collate};"
 		);
 
@@ -1183,6 +1206,28 @@ class Db_Installer {
 
 		// Orders paid before 1.6.0 were paid in cash at collection.
 		Lab_Payments::backfill_order_payment_columns();
+
+		// 1.7.0: "How was your lab test?" emails — one row per booking asked
+		// (the primary key is what stops a second email), with its link's
+		// hashed token. See Lab_Review_Requests.
+		dbDelta(
+			'CREATE TABLE ' . Lab_Review_Requests::table_name() . " (
+			order_id BIGINT UNSIGNED NOT NULL,
+			patient_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			status VARCHAR(20) NOT NULL DEFAULT 'sending',
+			reason VARCHAR(40) NOT NULL DEFAULT '',
+			attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+			token_hash CHAR(64) NOT NULL DEFAULT '',
+			token_expires BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			used_at DATETIME NULL,
+			sent_at DATETIME NULL,
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY  (order_id),
+			KEY token_hash (token_hash),
+			KEY status (status)
+		) {$charset_collate};"
+		);
 
 		// Labs made before 1.5.0 get their main branch's area from their address.
 		Labs::backfill_area();

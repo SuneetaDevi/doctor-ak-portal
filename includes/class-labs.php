@@ -436,9 +436,8 @@ class Labs {
 			return new \WP_Error( 'doctor_ak_lab_has_orders', __( 'This lab has bookings, so it can’t be deleted — untick “Active” to stop new bookings instead.', 'doctor-ak-portal' ) );
 		}
 
-		foreach ( Lab_Packages::all( array( 'lab_id' => $id ) ) as $package ) {
-			Lab_Packages::delete( $package['id'] );
-		}
+		// Its package offerings (packages other labs offer stay).
+		Lab_Packages::delete_for_lab( $id );
 
 		$wpdb->delete( self::prices_table_name(), array( 'lab_id' => $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$wpdb->delete( self::centres_table_name(), array( 'lab_id' => $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery

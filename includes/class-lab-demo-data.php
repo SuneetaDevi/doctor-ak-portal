@@ -156,23 +156,18 @@ class Lab_Demo_Data {
 	}
 
 	/**
-	 * Demo packages per lab index: name, test indexes, description.
+	 * Demo packages: name, test indexes, description, and the indexes of
+	 * the labs offering it (each at its own price).
 	 *
-	 * @return array lab index => list
+	 * @return array
 	 */
 	private static function packages() {
 		return array(
-			0 => array(
-				array( 'Basic Health Checkup', array( 0, 1, 3, 13, 6, 10 ), 'Blood count, sugar, urine, liver and kidney — a yearly check-up.' ),
-				array( 'Diabetes Care Package', array( 3, 5, 2, 11, 13 ), 'Fasting sugar, HbA1c, cholesterol, kidney and urine — for people with diabetes.' ),
-			),
-			1 => array(
-				array( 'Full Body Checkup', array( 0, 6, 10, 2, 15, 3, 13, 17 ), 'Blood count, liver, kidney, cholesterol, thyroid, sugar, urine and vitamin D.' ),
-				array( 'Women’s Health Package', array( 0, 15, 17, 21, 19, 20 ), 'Blood count, thyroid, vitamin D, calcium and iron.' ),
-			),
-			2 => array(
-				array( 'Fever Panel', array( 0, 27, 25, 24 ), 'Blood count, malaria, typhoid and CRP — for a fever that won’t go away.' ),
-			),
+			array( 'Basic Health Checkup', array( 0, 1, 3, 13, 6, 10 ), 'Blood count, sugar, urine, liver and kidney — a yearly check-up.', array( 0, 1 ) ),
+			array( 'Diabetes Care Package', array( 3, 5, 2, 11, 13 ), 'Fasting sugar, HbA1c, cholesterol, kidney and urine — for people with diabetes.', array( 0 ) ),
+			array( 'Full Body Checkup', array( 0, 6, 10, 2, 15, 3, 13, 17 ), 'Blood count, liver, kidney, cholesterol, thyroid, sugar, urine and vitamin D.', array( 1, 0 ) ),
+			array( 'Women’s Health Package', array( 0, 15, 17, 21, 19, 20 ), 'Blood count, thyroid, vitamin D, calcium and iron.', array( 1 ) ),
+			array( 'Fever Panel', array( 0, 27, 25, 24 ), 'Blood count, malaria, typhoid and CRP — for a fever that won’t go away.', array( 2 ) ),
 		);
 	}
 
@@ -304,11 +299,17 @@ class Lab_Demo_Data {
 			}
 		}
 
-		foreach ( self::packages() as $l => $packages ) {
-			foreach ( $packages as $package ) {
-				$ids = array_values( array_filter( array_map( function ( $i ) use ( $test_ids ) {
-					return isset( $test_ids[ $i ] ) ? $test_ids[ $i ] : 0;
-				}, $package[1] ) ) );
+		foreach ( self::packages() as $package ) {
+			$ids = array_values( array_filter( array_map( function ( $i ) use ( $test_ids ) {
+				return isset( $test_ids[ $i ] ) ? $test_ids[ $i ] : 0;
+			}, $package[1] ) ) );
+
+			$offers = array();
+
+			foreach ( $package[3] as $l ) {
+				if ( empty( $lab_ids[ $l ] ) ) {
+					continue;
+				}
 
 				$sum = 0;
 
@@ -316,24 +317,28 @@ class Lab_Demo_Data {
 					$sum += self::round10( $tests[ $i ][7] * self::labs()[ $l ][3] );
 				}
 
-				$id = Lab_Packages::save(
-					0,
-					array(
-						'lab_id'         => $lab_ids[ $l ],
-						'name'           => $package[0],
-						'description'    => $package[2],
-						'price'          => self::round10( $sum * 0.7 ),
-						'original_price' => self::round10( $sum ),
-						'home_sampling'  => 1,
-						'active'         => 1,
-						'is_demo'        => 1,
-					),
-					$ids
+				$offers[ $lab_ids[ $l ] ] = array(
+					'price'          => self::round10( $sum * 0.7 ),
+					'original_price' => self::round10( $sum ),
+					'home_sampling'  => 1,
+					'active'         => 1,
 				);
+			}
 
-				if ( $id ) {
-					++$counts['packages'];
-				}
+			$id = Lab_Packages::save(
+				0,
+				array(
+					'name'        => $package[0],
+					'description' => $package[2],
+					'active'      => 1,
+					'is_demo'     => 1,
+				),
+				$ids,
+				$offers
+			);
+
+			if ( $id ) {
+				++$counts['packages'];
 			}
 		}
 
@@ -408,14 +413,17 @@ class Lab_Demo_Data {
 		$counts  = array( 'labs' => count( $lab_ids ), 'tests' => 0 );
 
 		if ( $lab_ids ) {
-			$in          = implode( ',', $lab_ids );
-			$package_ids = array_map( 'intval', (array) $wpdb->get_col( 'SELECT id FROM ' . Lab_Packages::table_name() . " WHERE lab_id IN ({$in})" ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integer IDs.
+			$in = implode( ',', $lab_ids );
 
-			if ( $package_ids ) {
-				$wpdb->query( 'DELETE FROM ' . Lab_Packages::items_table_name() . ' WHERE package_id IN (' . implode( ',', $package_ids ) . ')' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integer IDs.
+			// The demo labs' offerings, and demo packages (old single-lab ones
+			// at a demo lab included) — real packages other labs offer stay.
+			$wpdb->query( 'DELETE FROM ' . Lab_Packages::offers_table_name() . " WHERE lab_id IN ({$in})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integer IDs.
+
+			$package_ids = array_map( 'intval', (array) $wpdb->get_col( 'SELECT id FROM ' . Lab_Packages::table_name() . " WHERE is_demo = 1 OR ( legacy_lab = 1 AND lab_id IN ({$in}) )" ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integer IDs.
+
+			foreach ( $package_ids as $package_id ) {
+				Lab_Packages::delete( $package_id );
 			}
-
-			$wpdb->query( 'DELETE FROM ' . Lab_Packages::table_name() . " WHERE lab_id IN ({$in})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integer IDs.
 			$wpdb->query( 'DELETE FROM ' . Labs::prices_table_name() . " WHERE lab_id IN ({$in})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integer IDs.
 			$wpdb->query( 'DELETE FROM ' . Labs::centres_table_name() . " WHERE lab_id IN ({$in})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integer IDs.
 			$wpdb->query( 'DELETE FROM ' . Labs::table_name() . " WHERE id IN ({$in})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integer IDs.

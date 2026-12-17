@@ -214,7 +214,8 @@ class Lab_Group_Bookings {
 	 * @param array $args {
 	 *     @type int    $patient_id Patient the booking is for (must be a patient account).
 	 *     @type array  $lines      List of { test_id, lab_id } — the tests outside a package.
-	 *     @type int    $package_id Optional health package (its lab and tests are fixed).
+	 *     @type int    $package_id Optional health package (its tests are fixed).
+	 *     @type int    $package_lab_id The lab whose offering of the package is booked (optional when only one lab offers it).
 	 *     @type array  $schedule   lab_id => { collection 'lab'|'home', date 'Y-m-d', slot 'HH:MM' }.
 	 *     @type string $address    Home-collection address (needed when any lab collects at home).
 	 *     @type string $phone      Contact number (falls back to the patient's saved one).
@@ -251,11 +252,27 @@ class Lab_Group_Bookings {
 			}
 		}
 
-		// Which tests go to which lab.
-		$package = ! empty( $args['package_id'] ) ? Lab_Packages::find( (int) $args['package_id'] ) : null;
+		// Which tests go to which lab. A package is booked at one lab's
+		// offering, priced as that lab offers it now.
+		$package = null;
 
-		if ( ! empty( $args['package_id'] ) && ( ! $package || ! $package['active'] ) ) {
-			return new \WP_Error( 'doctor_ak_lab_package_gone', __( 'That health package can no longer be booked.', 'doctor-ak-portal' ) );
+		if ( ! empty( $args['package_id'] ) ) {
+			$definition = Lab_Packages::find( Lab_Packages::resolve_id( (int) $args['package_id'] ) );
+			$pack_lab   = ! empty( $args['package_lab_id'] ) ? (int) $args['package_lab_id'] : 0;
+
+			// No lab given: the only lab offering it.
+			if ( ! $pack_lab && $definition ) {
+				$live = array_values( array_filter( $definition['offers'], function ( $offer ) {
+					return $offer['active'];
+				} ) );
+				$pack_lab = 1 === count( $live ) ? $live[0]['lab_id'] : 0;
+			}
+
+			$package = $definition && $pack_lab ? Lab_Packages::offer( $definition['id'], $pack_lab ) : null;
+
+			if ( ! $package ) {
+				return new \WP_Error( 'doctor_ak_lab_package_gone', $definition && ! $pack_lab && $definition['active'] ? __( 'Please choose the lab for the health package.', 'doctor-ak-portal' ) : __( 'That health package can no longer be booked.', 'doctor-ak-portal' ) );
+			}
 		}
 
 		$buckets = array(); // lab_id => test_id[].

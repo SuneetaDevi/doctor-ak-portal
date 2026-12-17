@@ -17,8 +17,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Class Lab_Compare
  *
- * build() prices the whole cart at each lab in the chosen city (a health
- * package's lab only, as a package belongs to one lab). Labs offering
+ * build() prices the whole cart at each lab in the chosen city (with a
+ * health package, only the labs offering it, each at its own package
+ * price). Labs offering
  * everything come first, cheapest first; labs missing something follow,
  * with what they're missing — they can't be chosen for this cart.
  *
@@ -62,13 +63,27 @@ class Lab_Compare {
 		$area    = $location ? $location['area'] : '';
 		$outside = false;
 
+		// A package: the labs offering it in the city — or, when none there
+		// does, every lab offering it (marked as outside the city).
+		if ( $package ) {
+			$in_city = array_filter(
+				array_keys( $package['offers'] ),
+				function ( $lab_id ) use ( $labs, $location ) {
+					return isset( $labs[ $lab_id ] ) && ( ! $location || Lab_Geo::in_city( $labs[ $lab_id ], $location['city'] ) );
+				}
+			);
+			$outside = $location && ! $in_city;
+		}
+
 		foreach ( $labs as $lab ) {
+			$pack_here = null;
+
 			if ( $package ) {
-				if ( $lab['id'] !== $package['lab_id'] ) {
+				$pack_here = Lab_Catalog::package_at( $package, $lab['id'] );
+
+				if ( ! $pack_here || ( ! $outside && $location && ! Lab_Geo::in_city( $lab, $location['city'] ) ) ) {
 					continue;
 				}
-
-				$outside = $location && ! Lab_Geo::in_city( $lab, $location['city'] );
 			} elseif ( $location && ! Lab_Geo::in_city( $lab, $location['city'] ) ) {
 				continue;
 			}
@@ -77,7 +92,7 @@ class Lab_Compare {
 				continue;
 			}
 
-			$row = self::row( $lab, $tests, $package, isset( $reviews[ $lab['id'] ] ) ? $reviews[ $lab['id'] ] : null, $point, $area );
+			$row = self::row( $lab, $tests, $pack_here, isset( $reviews[ $lab['id'] ] ) ? $reviews[ $lab['id'] ] : null, $point, $area );
 
 			// A lab offering none of these tests isn't part of the choice.
 			if ( ! $package && count( $row['missing'] ) === count( $tests ) ) {
@@ -121,7 +136,7 @@ class Lab_Compare {
 		$chosen = 0;
 
 		foreach ( $covering as $row ) {
-			if ( (int) $quote['cart']['lab'] === $row['id'] && ( $package || (int) $cart['lab'] === $row['id'] ) ) {
+			if ( (int) $quote['cart']['lab'] === $row['id'] && ( ( $package && ! empty( $quote['package_chosen'] ) ) || (int) $cart['lab'] === $row['id'] ) ) {
 				$chosen = $row['id'];
 			}
 		}
@@ -140,7 +155,7 @@ class Lab_Compare {
 	 *
 	 * @param array      $lab     Lab (Lab_Catalog::lab()).
 	 * @param array      $tests   test_id => catalog test, outside the package.
-	 * @param array|null $package Package in the cart.
+	 * @param array|null $package Package in the cart, at this lab (its price here).
 	 * @param array|null $rating  { average, count } or null.
 	 * @param array|null $point   [ lat, lng ] of the patient's area.
 	 * @param string     $area    The patient's area key ('' unknown).
@@ -204,6 +219,9 @@ class Lab_Compare {
 			'missing'        => $missing,
 			'subtotal'       => $subtotal,
 			'savings'        => max( 0.0, $original - $subtotal ),
+			// This lab's own price for the package (and its "was" price).
+			'package_price'    => $package ? (float) $package['price'] : null,
+			'package_original' => $package ? (float) $package['original_price'] : 0.0,
 			'home'           => $home,
 			'home_fee'       => (float) $lab['home_collection_fee'],
 			'serves_area'    => $home ? Lab_Geo::serves_area( $lab, $area ) : null,

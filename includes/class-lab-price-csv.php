@@ -32,7 +32,18 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Our own export / template still imports unchanged:
  *
  *   lab_slug,test_slug,test_name,category,aliases,price,original_price,
- *   sample_type,report_time,preparation,description,home_sampling,active
+ *   sample_type,report_time,preparation,description,home_sampling,active,
+ *   type,package_name
+ *
+ * (older files without the last two columns import as before.)
+ *
+ * Package rows (type = package, or a package_name with no test name) set a
+ * lab's price for an existing health package: package_name, the lab,
+ * price, original_price, active (and home_sampling, if given). The
+ * package itself — its name and tests — is made in Lab Tests → Packages;
+ * a row naming an unknown package is skipped with a note. A package not
+ * migrated yet gets its own lab as an offering first (Lab_Packages::
+ * upsert_offer()).
  *
  * - The lab is matched by slug or name, ignoring case, spaces and punctuation.
  * - A test is matched by slug, name or one of its aliases; otherwise it's
@@ -51,7 +62,7 @@ class Lab_Price_Csv {
 	/**
 	 * Columns of the export and the template, in order.
 	 */
-	const COLUMNS = array( 'lab_slug', 'test_slug', 'test_name', 'category', 'aliases', 'price', 'original_price', 'sample_type', 'report_time', 'preparation', 'description', 'home_sampling', 'active' );
+	const COLUMNS = array( 'lab_slug', 'test_slug', 'test_name', 'category', 'aliases', 'price', 'original_price', 'sample_type', 'report_time', 'preparation', 'description', 'home_sampling', 'active', 'type', 'package_name' );
 
 	/**
 	 * Largest file accepted (bytes).
@@ -81,7 +92,15 @@ class Lab_Price_Csv {
 		'description'    => array( 'description', 'details', 'about', 'whatitsfor', 'whatisitfor', 'purpose', 'info', 'information', 'usedfor', 'testfor', 'overview' ),
 		'home_sampling'  => array( 'homesampling', 'homecollection', 'home', 'homesample', 'homeservice', 'homevisit' ),
 		'active'         => array( 'active', 'status', 'available', 'enabled', 'isactive' ),
+		// "type" itself stays a category heading unless its cells are test / package (guess_mapping()).
+		'row_type'       => array( 'rowtype', 'itemtype', 'linetype', 'recordtype' ),
+		'package_name'   => array( 'packagename', 'package', 'packagetitle', 'healthpackage', 'healthpackagename' ),
 	);
+
+	/**
+	 * Cell values that mark a row type (the "type" column of our export).
+	 */
+	const ROW_TYPES = array( 'test', 'tests', 'package', 'packages' );
 
 	/**
 	 * Then partial matches, in this order ("List rate" is the original price
@@ -125,6 +144,8 @@ class Lab_Price_Csv {
 			'description'    => __( 'Description / what it’s for', 'doctor-ak-portal' ),
 			'home_sampling'  => __( 'Home sampling (yes/no)', 'doctor-ak-portal' ),
 			'active'         => __( 'Active (yes/no)', 'doctor-ak-portal' ),
+			'row_type'       => __( 'Row type (test / package)', 'doctor-ak-portal' ),
+			'package_name'   => __( 'Health package name (package rows)', 'doctor-ak-portal' ),
 		);
 	}
 
@@ -170,12 +191,42 @@ class Lab_Price_Csv {
 					self::safe_cell( $row['description'] ),
 					$row['home_sampling'] ? 'yes' : 'no',
 					$row['active'] ? 'yes' : 'no',
+					'test',
+					'',
 				)
 			);
 		}
 
+		// Each lab's price for each health package.
+		$labs = array_column( Labs::all(), null, 'id' );
+
+		foreach ( Lab_Packages::all() as $package ) {
+			foreach ( $package['offers'] as $offer ) {
+				if ( ! isset( $labs[ $offer['lab_id'] ] ) ) {
+					continue;
+				}
+
+				fputcsv( $out, self::package_line( $labs[ $offer['lab_id'] ]['slug'], $package['name'], $offer['price'], $offer['original_price'], $offer['home_sampling'], $offer['active'] ) );
+			}
+		}
+
 		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		exit;
+	}
+
+	/**
+	 * One package row in our column order.
+	 *
+	 * @param string $lab_slug Lab slug.
+	 * @param string $name     Package name.
+	 * @param float  $price    Price.
+	 * @param float  $original Original price (0 for none).
+	 * @param bool   $home     Home sampling.
+	 * @param bool   $active   Active.
+	 * @return array
+	 */
+	private static function package_line( $lab_slug, $name, $price, $original, $home, $active ) {
+		return array( $lab_slug, '', '', '', '', (float) $price, (float) $original > 0 ? (float) $original : '', '', '', '', '', $home ? 'yes' : 'no', $active ? 'yes' : 'no', 'package', self::safe_cell( $name ) );
 	}
 
 	/**
@@ -189,9 +240,14 @@ class Lab_Price_Csv {
 		$out  = self::csv_download( 'lab-prices-template.csv' );
 
 		fputcsv( $out, self::COLUMNS );
-		fputcsv( $out, array( $slug, '', 'Complete Blood Count', 'Basic Health Profile', 'CBC, Blood CP', '1200', '1500', 'blood', 'Same day', 'No fasting needed', 'Checks red and white blood cells and platelets.', 'yes', 'yes' ) );
-		fputcsv( $out, array( $slug, '', 'Lipid Profile', 'Heart / Lipid', 'Cholesterol test', '2500', '', 'blood', 'Next day', 'Fast for 10–12 hours', 'Measures cholesterol and triglycerides.', 'yes', 'yes' ) );
-		fputcsv( $out, array( $slug, '', 'Chest X-ray', 'X-ray & Ultrasound', 'CXR', '1800', '', 'imaging', '2 hours', '', '', 'no', 'yes' ) );
+		fputcsv( $out, array( $slug, '', 'Complete Blood Count', 'Basic Health Profile', 'CBC, Blood CP', '1200', '1500', 'blood', 'Same day', 'No fasting needed', 'Checks red and white blood cells and platelets.', 'yes', 'yes', 'test', '' ) );
+		fputcsv( $out, array( $slug, '', 'Lipid Profile', 'Heart / Lipid', 'Cholesterol test', '2500', '', 'blood', 'Next day', 'Fast for 10–12 hours', 'Measures cholesterol and triglycerides.', 'yes', 'yes', 'test', '' ) );
+		fputcsv( $out, array( $slug, '', 'Chest X-ray', 'X-ray & Ultrasound', 'CXR', '1800', '', 'imaging', '2 hours', '', '', 'no', 'yes', 'test', '' ) );
+
+		// A package row: this lab's price for a package already set up in
+		// Lab Tests → Packages (its name must match).
+		$packages = Lab_Packages::all();
+		fputcsv( $out, self::package_line( $slug, $packages ? $packages[0]['name'] : 'Basic Health Profile', 4500, 6000, true, true ) );
 
 		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		exit;
@@ -254,7 +310,7 @@ class Lab_Price_Csv {
 			'headers'     => $table['headers'],
 			'header_line' => $table['header_line'],
 			'rows'        => $table['rows'],
-			'mapping'     => self::guess_mapping( $table['headers'], $lab_id ),
+			'mapping'     => self::guess_mapping( $table['headers'], $lab_id, $table['rows'] ),
 			'plan'        => null,
 		);
 
@@ -472,9 +528,10 @@ class Lab_Price_Csv {
 	 *
 	 * @param string[] $headers Headings.
 	 * @param int      $lab_id  Lab (0 = none chosen).
+	 * @param array    $rows    The file's rows (a "type" column holding test / package is the row type).
 	 * @return array column index => field ('' = not imported).
 	 */
-	public static function guess_mapping( array $headers, $lab_id = 0 ) {
+	public static function guess_mapping( array $headers, $lab_id = 0, array $rows = array() ) {
 		$saved   = self::saved_mapping( $lab_id );
 		$mapping = array();
 		$used    = array();
@@ -502,6 +559,36 @@ class Lab_Price_Csv {
 
 			if ( '' !== $mapping[ $index ] ) {
 				$used[ $mapping[ $index ] ] = true;
+			}
+		}
+
+		// A "Type" column whose cells are only test / package (our export) is
+		// the row type, not a category.
+		if ( ! isset( $used['row_type'] ) && $rows ) {
+			foreach ( $headers as $index => $heading ) {
+				if ( 'type' !== self::norm( $heading ) ) {
+					continue;
+				}
+
+				$values = array();
+
+				foreach ( $rows as $cells ) {
+					$value = isset( $cells[ $index ] ) ? strtolower( trim( (string) $cells[ $index ] ) ) : '';
+
+					if ( '' !== $value ) {
+						$values[ $value ] = true;
+					}
+				}
+
+				if ( $values && ! array_diff( array_keys( $values ), self::ROW_TYPES ) ) {
+					if ( 'category' === $mapping[ $index ] ) {
+						unset( $used['category'] );
+					}
+
+					$mapping[ $index ]  = 'row_type';
+					$used['row_type'] = true;
+					break;
+				}
 			}
 		}
 
@@ -607,7 +694,7 @@ class Lab_Price_Csv {
 			return new \WP_Error( 'doctor_ak_lab_csv_map_price', __( 'Choose which column holds the price (e.g. “Rate”).', 'doctor-ak-portal' ) );
 		}
 
-		if ( ! isset( $used['test_name'] ) && ! isset( $used['test_slug'] ) ) {
+		if ( ! isset( $used['test_name'] ) && ! isset( $used['test_slug'] ) && ! isset( $used['package_name'] ) ) {
 			return new \WP_Error( 'doctor_ak_lab_csv_map_test', __( 'Choose which column holds the test name (e.g. “Test Name”).', 'doctor-ak-portal' ) );
 		}
 
@@ -663,12 +750,27 @@ class Lab_Price_Csv {
 		$seen        = array();
 		$plan        = array(
 			'rows'           => array(),
+			'package_rows'   => array(),
 			'errors'         => array(),
 			'new_categories' => array(),
 			'new_tests'      => array(),
 			'lab_ids'        => array(),
-			'counts'         => array( 'added' => 0, 'updated' => 0, 'unchanged' => 0, 'new_tests' => 0, 'new_categories' => 0, 'errors' => 0 ),
+			'counts'         => array( 'added' => 0, 'updated' => 0, 'unchanged' => 0, 'new_tests' => 0, 'new_categories' => 0, 'errors' => 0, 'package_added' => 0, 'package_updated' => 0, 'package_unchanged' => 0 ),
 		);
+
+		// Health packages by name (and slug); a name two packages share isn't used.
+		$packages     = array();
+		$pack_lookup  = array();
+
+		foreach ( Lab_Packages::all() as $package ) {
+			$packages[ $package['id'] ] = $package;
+
+			foreach ( array( self::norm( $package['name'] ), self::norm( $package['slug'] ) ) as $pkey ) {
+				if ( '' !== $pkey ) {
+					$pack_lookup[ $pkey ] = isset( $pack_lookup[ $pkey ] ) && $pack_lookup[ $pkey ] !== $package['id'] ? 0 : $package['id'];
+				}
+			}
+		}
 
 		foreach ( $categories as $slug => $label ) {
 			$cat_lookup[ self::norm( $slug ) ]  = $slug;
@@ -713,6 +815,69 @@ class Lab_Price_Csv {
 					);
 					continue;
 				}
+			}
+
+			// A health package row: this lab's price for an existing package.
+			$row_type  = strtolower( $get( 'row_type' ) );
+			$pack_name = mb_substr( sanitize_text_field( ltrim( $get( 'package_name' ), "'" ) ), 0, 191 );
+
+			if ( in_array( $row_type, array( 'package', 'packages' ), true ) || ( '' === $row_type && '' !== $pack_name && '' === $get( 'test_name' ) && '' === $get( 'test_slug' ) ) ) {
+				$pkey       = self::norm( $pack_name );
+				$package_id = '' !== $pkey && ! empty( $pack_lookup[ $pkey ] ) ? $pack_lookup[ $pkey ] : 0;
+
+				if ( ! $package_id ) {
+					$fail(
+						'package',
+						'' === $pack_name
+							? __( 'Package row without a package name.', 'doctor-ak-portal' )
+							: ( isset( $pack_lookup[ $pkey ] )
+								/* translators: %s: package name. */
+								? sprintf( __( 'More than one package is called “%s”.', 'doctor-ak-portal' ), $pack_name )
+								/* translators: %s: package name. */
+								: sprintf( __( 'No health package called “%s”.', 'doctor-ak-portal' ), $pack_name ) ),
+						__( 'Package rows only set a lab’s price for a package that already exists. Add the package (its name and tests) in Lab Tests → Packages first, and write its name exactly as it is there.', 'doctor-ak-portal' )
+					);
+					continue;
+				}
+
+				$price_text = $get( 'price' );
+				$price      = self::money( $price_text );
+
+				if ( $price <= 0 ) {
+					$fail( 'price', '' === $price_text ? __( 'No price.', 'doctor-ak-portal' ) : sprintf( /* translators: %s: price as written. */ __( 'The price “%s” isn’t a number above 0.', 'doctor-ak-portal' ), $price_text ), __( 'Write the lab’s package price as a number, e.g. 4500.', 'doctor-ak-portal' ) );
+					continue;
+				}
+
+				$dupe_key = $lab['id'] . ':p' . $package_id;
+
+				if ( isset( $seen[ $dupe_key ] ) ) {
+					/* translators: %d: earlier line number. */
+					$fail( 'duplicate', sprintf( __( 'Same lab and package as line %d.', 'doctor-ak-portal' ), $seen[ $dupe_key ] ), sprintf( /* translators: %d: earlier line number. */ __( 'Only the first is imported. Remove this repeat, or keep the right price on line %d.', 'doctor-ak-portal' ), $seen[ $dupe_key ] ) );
+					continue;
+				}
+
+				$seen[ $dupe_key ] = (int) $line;
+				$original          = self::money( $get( 'original_price' ) );
+				$current           = Lab_Packages::offer_in( $packages[ $package_id ], $lab['id'] );
+				$entry             = array(
+					'line'           => (int) $line,
+					'lab_id'         => (int) $lab['id'],
+					'lab_name'       => $lab['name'],
+					'package_id'     => (int) $package_id,
+					'package_name'   => $packages[ $package_id ]['name'],
+					'price'          => $price,
+					'original_price' => $original > $price ? $original : 0.0,
+					// Not in the file: keep what the offering has (new ones: yes).
+					'home_sampling'  => isset( $columns['home_sampling'] ) ? self::truthy( $get( 'home_sampling' ) ) : ( $current ? (bool) $current['home_sampling'] : true ),
+					'active'         => self::truthy( $get( 'active' ) ),
+				);
+
+				$entry['change'] = self::change_for( $entry, $current );
+
+				$plan['lab_ids'][ $lab['id'] ] = (int) $lab['id'];
+				++$plan['counts'][ 'package_' . $entry['change'] ];
+				$plan['package_rows'][] = $entry;
+				continue;
 			}
 
 			// Test: by slug, name or alias; otherwise a new one.
@@ -1167,7 +1332,7 @@ class Lab_Price_Csv {
 	 *     @type array $categories slug => bool (create this new category).
 	 *     @type array $tests      new-test key => 'create' | 'skip' | 'match:<test id>'.
 	 * }
-	 * @return array|\WP_Error Counts { new_tests, new_categories, matched, added, updated, unchanged, skipped, details }.
+	 * @return array|\WP_Error Counts { new_tests, new_categories, matched, added, updated, unchanged, skipped, details, package_added, package_updated, package_unchanged }.
 	 */
 	public static function apply( $key, array $decisions = array() ) {
 		$session = self::session( $key );
@@ -1281,6 +1446,35 @@ class Lab_Price_Csv {
 			}
 
 			++$counts[ $change ];
+		}
+
+		// Labs' package prices (compared again now; never a package's tests).
+		$counts += array( 'package_added' => 0, 'package_updated' => 0, 'package_unchanged' => 0 );
+
+		foreach ( isset( $plan['package_rows'] ) ? $plan['package_rows'] : array() as $row ) {
+			$package = Lab_Packages::find( $row['package_id'] );
+
+			if ( ! $package || $package['merged_into'] > 0 ) {
+				++$counts['skipped'];
+				continue;
+			}
+
+			$change = self::change_for( $row, Lab_Packages::offer_in( $package, $row['lab_id'] ) );
+
+			if ( 'unchanged' !== $change ) {
+				Lab_Packages::upsert_offer(
+					$row['package_id'],
+					$row['lab_id'],
+					array(
+						'price'          => $row['price'],
+						'original_price' => $row['original_price'],
+						'home_sampling'  => $row['home_sampling'] ? 1 : 0,
+						'active'         => $row['active'] ? 1 : 0,
+					)
+				);
+			}
+
+			++$counts[ 'package_' . $change ];
 		}
 
 		delete_transient( 'dak_lab_csv_' . get_current_user_id() . '_' . sanitize_key( $key ) );

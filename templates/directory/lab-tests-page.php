@@ -20,7 +20,7 @@
  * @var int[]      $picked        Test IDs to add to the cart (?tests=, e.g. from a doctor's suggestion).
  * @var string     $compare_url   Compare labs (/lab-tests/compare/).
  * @var array      $cities        Lab_Geo::cities().
- * @var array      $package_data  Packages for the cart script: [ { id, name, lab, price, home, tests } ].
+ * @var array      $package_data  Packages for the cart script: [ { id, name, offers: { lab_id: price }, tests } ].
  * @var string     $phone         The website's phone number.
  * @var int        $picked_lab    Lab to preselect (?lab=, from a test or lab page's Book link).
  * @var array      $categories    Categories with bookable tests: [ { label, count, url } ].

@@ -124,11 +124,11 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 									· <?php echo Lab_Browse::stars_html( $rating['average'], sprintf( /* translators: %s: rating. */ __( '%s out of 5 stars', 'doctor-ak-portal' ), number_format_i18n( $rating['average'], 1 ) ) ); ?> <?php echo esc_html( number_format_i18n( $rating['average'], 1 ) ); ?>
 								<?php endif; ?>
 							</p>
-							<?php if ( $quote['package'] ) : ?>
+							<?php if ( $quote['package'] && $quote['package_labs'] < 2 ) : ?>
 								<em><?php esc_html_e( 'Your package is with this lab, so the whole booking is too.', 'doctor-ak-portal' ); ?></em>
 							<?php endif; ?>
 						</div>
-						<?php if ( ! $quote['package'] && '' !== $compare_url ) : ?>
+						<?php if ( ( ! $quote['package'] || $quote['package_labs'] > 1 ) && '' !== $compare_url ) : ?>
 							<a class="dak-button dak-button-secondary dak-button-sm" href="<?php echo esc_url( $compare_url ); ?>"><?php esc_html_e( 'Compare prices for these tests at other labs', 'doctor-ak-portal' ); ?></a>
 						<?php endif; ?>
 					</section>

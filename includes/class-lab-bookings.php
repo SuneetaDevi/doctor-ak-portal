@@ -231,7 +231,13 @@ class Lab_Bookings {
 			return new \WP_Error( 'doctor_ak_lab_phone_required', __( 'Please enter a mobile number the lab can call you on.', 'doctor-ak-portal' ) );
 		}
 
-		$package  = $quote['package'];
+		$package = $quote['package'];
+
+		// The package is booked at this lab's own offering of it.
+		if ( $package && ( empty( $quote['package_chosen'] ) || (int) $package['lab_id'] !== (int) $lab['id'] ) ) {
+			return new \WP_Error( 'doctor_ak_lab_unavailable', __( 'Please choose the lab for your health package first.', 'doctor-ak-portal' ) );
+		}
+
 		$home_fee = 'home' === $collection ? $quote['home_fee'] : 0.0;
 		$now      = current_time( 'mysql' );
 		$length   = Lab_Hours::slot_length( $lab );
