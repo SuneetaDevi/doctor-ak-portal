@@ -167,9 +167,9 @@ class Admin_Labs {
 					'missing'      => __( 'Warning: this lab doesn’t list %s in its prices. You can still save it — patients can book the package here — but check with the lab.', 'doctor-ak-portal' ),
 					'twice'        => __( 'This lab is already in the list — each lab can offer the package once. Remove one row.', 'doctor-ak-portal' ),
 					'pickTests'    => __( 'Tick the tests above to see this lab’s prices.', 'doctor-ak-portal' ),
-					'oneSelected'  => __( '1 selected.', 'doctor-ak-portal' ),
+					'oneSelected'  => __( '1 selected', 'doctor-ak-portal' ),
 					/* translators: %d: number of tests. */
-					'nSelected'    => __( '%d selected.', 'doctor-ak-portal' ),
+					'nSelected'    => __( '%d selected', 'doctor-ak-portal' ),
 				),
 			)
 		);
@@ -1004,7 +1004,8 @@ class Admin_Labs {
 
 		// Duplicate from the Edit form: save first, then copy what was saved.
 		if ( ! empty( $_POST['then_duplicate'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
-			self::duplicate_and_open( $id, ! empty( $_POST['with_offers'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+			// "2" = the "…with labs & prices" menu choice; the old checkbox still works too.
+			self::duplicate_and_open( $id, ! empty( $_POST['with_offers'] ) || '2' === (string) $_POST['then_duplicate'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput -- verified in guard(); compared only.
 		}
 
 		self::back( array( 'view' => 'packages' ), 'package_saved' );

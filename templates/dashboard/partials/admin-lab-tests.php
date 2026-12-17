@@ -917,51 +917,44 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 							);
 							$dak_prices = wp_list_pluck( $dak_live, 'price' );
 							$dak_warn   = isset( $warnings[ $package['id'] ] ) ? $warnings[ $package['id'] ] : null;
+							$dak_tnames = array_values( array_filter( array_map( function ( $test_id ) use ( $tests ) { return isset( $tests[ $test_id ] ) ? $tests[ $test_id ]['name'] : ''; }, $package['test_ids'] ) ) );
+							$dak_lnames = array_map(
+								function ( $offer ) use ( $labs ) {
+									return isset( $labs[ $offer['lab_id'] ] ) ? $labs[ $offer['lab_id'] ]['name'] : '—';
+								},
+								$dak_live
+							);
 							?>
 							<tr>
 								<td data-label="<?php esc_attr_e( 'Package', 'doctor-ak-portal' ); ?>">
-									<strong><?php echo esc_html( $package['name'] ); ?></strong>
-									<?php if ( $package['is_demo'] ) : ?>
-										<span class="dak-status-pill dak-status-pill-is-pending"><?php esc_html_e( 'Demo', 'doctor-ak-portal' ); ?></span>
-									<?php endif; ?>
-									<?php if ( $package['legacy'] ) : ?>
-										<span class="dak-status-pill dak-status-pill-is-neutral" title="<?php esc_attr_e( 'Uses the old one-lab setup until you run Migrate packages.', 'doctor-ak-portal' ); ?>"><?php esc_html_e( 'Not migrated', 'doctor-ak-portal' ); ?></span>
-									<?php endif; ?>
-									<?php if ( $dak_warn && $dak_warn['count'] ) : ?>
-										<span class="dak-status-pill dak-status-pill-is-cancelled dak-lab-pack-warn" title="<?php esc_attr_e( 'Open the package to see what needs checking.', 'doctor-ak-portal' ); ?>">
-											<?php echo esc_html( sprintf( /* translators: %d: number of warnings. */ _n( '%d warning', '%d warnings', $dak_warn['count'], 'doctor-ak-portal' ), $dak_warn['count'] ) ); ?>
-										</span>
-									<?php endif; ?>
+									<strong class="dak-lab-pack-name"><?php echo esc_html( $package['name'] ); ?></strong>
 									<?php if ( '' !== $package['category'] ) : ?>
-										<br><span class="dak-lab-admin-sub"><?php echo esc_html( $package['category'] ); ?></span>
+										<span class="dak-lab-admin-sub dak-lab-pack-cat"><?php echo esc_html( $package['category'] ); ?></span>
+									<?php endif; ?>
+									<?php if ( $package['is_demo'] || $package['legacy'] || ( $dak_warn && $dak_warn['count'] ) ) : ?>
+										<span class="dak-lab-pack-flags">
+											<?php if ( $package['is_demo'] ) : ?>
+												<span class="dak-status-pill dak-status-pill-is-pending"><?php esc_html_e( 'Demo', 'doctor-ak-portal' ); ?></span>
+											<?php endif; ?>
+											<?php if ( $package['legacy'] ) : ?>
+												<span class="dak-status-pill dak-status-pill-is-neutral" title="<?php esc_attr_e( 'Uses the old one-lab setup until you run Migrate packages.', 'doctor-ak-portal' ); ?>"><?php esc_html_e( 'Not migrated', 'doctor-ak-portal' ); ?></span>
+											<?php endif; ?>
+											<?php if ( $dak_warn && $dak_warn['count'] ) : ?>
+												<span class="dak-status-pill dak-status-pill-is-cancelled" title="<?php esc_attr_e( 'Open the package to see what needs checking.', 'doctor-ak-portal' ); ?>"><?php echo esc_html( sprintf( /* translators: %d: number of warnings. */ _n( '%d warning', '%d warnings', $dak_warn['count'], 'doctor-ak-portal' ), $dak_warn['count'] ) ); ?></span>
+											<?php endif; ?>
+										</span>
 									<?php endif; ?>
 								</td>
 								<td data-label="<?php esc_attr_e( 'Labs & prices', 'doctor-ak-portal' ); ?>">
 									<?php if ( $dak_live ) : ?>
-										<strong>
+										<span class="dak-lab-pack-price"><?php echo esc_html( min( $dak_prices ) === max( $dak_prices ) ? $dak_money( min( $dak_prices ) ) : $dak_money( min( $dak_prices ) ) . ' – ' . number_format_i18n( max( $dak_prices ) ) ); ?></span>
+										<span class="dak-lab-admin-sub dak-lab-pack-labs" title="<?php echo esc_attr( implode( ', ', $dak_lnames ) ); ?>">
 											<?php
 											echo esc_html(
-												sprintf(
-													/* translators: 1: "3 labs", 2: price or price range. */
-													__( '%1$s · %2$s', 'doctor-ak-portal' ),
-													sprintf( /* translators: %d: number of labs. */ _n( '%d lab', '%d labs', count( $dak_live ), 'doctor-ak-portal' ), count( $dak_live ) ),
-													min( $dak_prices ) === max( $dak_prices ) ? $dak_money( min( $dak_prices ) ) : $dak_money( min( $dak_prices ) ) . '–' . number_format_i18n( max( $dak_prices ) )
-												)
-											);
-											?>
-										</strong>
-										<br><span class="dak-lab-admin-sub">
-											<?php
-											echo esc_html(
-												implode(
-													', ',
-													array_map(
-														function ( $offer ) use ( $labs ) {
-															return isset( $labs[ $offer['lab_id'] ] ) ? $labs[ $offer['lab_id'] ]['name'] : '—';
-														},
-														$dak_live
-													)
-												)
+												1 === count( $dak_lnames )
+													? $dak_lnames[0]
+													/* translators: %d: number of labs. */
+													: sprintf( _n( '%d lab', '%d labs', count( $dak_lnames ), 'doctor-ak-portal' ), count( $dak_lnames ) ) . ' · ' . implode( ', ', $dak_lnames )
 											);
 											?>
 										</span>
@@ -969,25 +962,34 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 										<span class="dak-lab-admin-sub"><?php esc_html_e( 'No lab offers it yet', 'doctor-ak-portal' ); ?></span>
 									<?php endif; ?>
 								</td>
-								<td data-label="<?php esc_attr_e( 'Tests', 'doctor-ak-portal' ); ?>"><span class="dak-lab-admin-sub"><?php echo esc_html( implode( ', ', array_filter( array_map( function ( $test_id ) use ( $tests ) { return isset( $tests[ $test_id ] ) ? $tests[ $test_id ]['name'] : ''; }, $package['test_ids'] ) ) ) ); ?></span></td>
-								<td data-label="<?php esc_attr_e( 'Status', 'doctor-ak-portal' ); ?>"><span class="dak-status-pill <?php echo $package['active'] ? 'dak-status-pill-is-active' : 'dak-status-pill-is-neutral'; ?>"><?php echo esc_html( $package['active'] ? __( 'Active', 'doctor-ak-portal' ) : __( 'Off', 'doctor-ak-portal' ) ); ?></span></td>
-								<td class="dak-col-actions">
-									<div class="dak-lab-pack-actions">
+								<td data-label="<?php esc_attr_e( 'Tests', 'doctor-ak-portal' ); ?>">
+									<span class="dak-lab-pack-count"><?php echo esc_html( sprintf( /* translators: %d: number of tests. */ _n( '%d test', '%d tests', count( $dak_tnames ), 'doctor-ak-portal' ), count( $dak_tnames ) ) ); ?></span>
+									<span class="dak-lab-admin-sub dak-lab-pack-tests" title="<?php echo esc_attr( implode( ', ', $dak_tnames ) ); ?>"><?php echo esc_html( implode( ', ', $dak_tnames ) ); ?></span>
+								</td>
+								<td data-label="<?php esc_attr_e( 'Status', 'doctor-ak-portal' ); ?>"><span class="dak-status-pill <?php echo $package['active'] ? 'dak-status-pill-is-active' : 'dak-status-pill-is-neutral'; ?>"><?php echo esc_html( $package['active'] ? __( 'Active', 'doctor-ak-portal' ) : __( 'Inactive', 'doctor-ak-portal' ) ); ?></span></td>
+								<td class="dak-col-actions" data-label="<?php esc_attr_e( 'Actions', 'doctor-ak-portal' ); ?>">
+									<div class="dak-row-actions dak-lab-pack-actions">
 										<a class="dak-button dak-button-secondary dak-button-sm" href="<?php echo esc_url( add_query_arg( array( 'view' => 'package', 'id' => $package['id'] ), $urls['packages'] ) ); ?>"><?php esc_html_e( 'Edit', 'doctor-ak-portal' ); ?></a>
-										<form method="post" action="<?php echo esc_url( $post_url ); ?>" class="dak-lab-pack-dup">
-											<input type="hidden" name="action" value="<?php echo esc_attr( $actions['package_duplicate'] ); ?>">
-											<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
-											<input type="hidden" name="id" value="<?php echo esc_attr( $package['id'] ); ?>">
-											<button type="submit" class="dak-button dak-button-secondary dak-button-sm"><?php esc_html_e( 'Duplicate', 'doctor-ak-portal' ); ?></button>
-											<label class="dak-lab-admin-sub"><input type="checkbox" name="with_offers" value="1"> <?php esc_html_e( 'with labs & prices', 'doctor-ak-portal' ); ?></label>
-										</form>
-										<form method="post" action="<?php echo esc_url( $post_url ); ?>">
-											<input type="hidden" name="action" value="<?php echo esc_attr( $actions['package_active'] ); ?>">
-											<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
-											<input type="hidden" name="id" value="<?php echo esc_attr( $package['id'] ); ?>">
-											<input type="hidden" name="active" value="<?php echo $package['active'] ? '0' : '1'; ?>">
-											<button type="submit" class="dak-button dak-button-secondary dak-button-sm"><?php echo esc_html( $package['active'] ? __( 'Deactivate', 'doctor-ak-portal' ) : __( 'Activate', 'doctor-ak-portal' ) ); ?></button>
-										</form>
+										<details class="dak-row-menu">
+											<summary class="dak-row-menu-toggle" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: package name. */ __( 'More actions for %s', 'doctor-ak-portal' ), $package['name'] ) ); ?>"><?php esc_html_e( 'More', 'doctor-ak-portal' ); ?></summary>
+											<div class="dak-row-menu-panel" role="menu">
+												<form method="post" action="<?php echo esc_url( $post_url ); ?>" class="dak-lab-pack-menu-form">
+													<input type="hidden" name="action" value="<?php echo esc_attr( $actions['package_duplicate'] ); ?>">
+													<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
+													<input type="hidden" name="id" value="<?php echo esc_attr( $package['id'] ); ?>">
+													<button type="submit" class="dak-row-menu-item" role="menuitem"><?php esc_html_e( 'Duplicate', 'doctor-ak-portal' ); ?></button>
+													<button type="submit" class="dak-row-menu-item" role="menuitem" name="with_offers" value="1"><?php esc_html_e( 'Duplicate with labs & prices', 'doctor-ak-portal' ); ?></button>
+												</form>
+												<hr class="dak-row-menu-sep">
+												<form method="post" action="<?php echo esc_url( $post_url ); ?>" class="dak-lab-pack-menu-form">
+													<input type="hidden" name="action" value="<?php echo esc_attr( $actions['package_active'] ); ?>">
+													<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
+													<input type="hidden" name="id" value="<?php echo esc_attr( $package['id'] ); ?>">
+													<input type="hidden" name="active" value="<?php echo $package['active'] ? '0' : '1'; ?>">
+													<button type="submit" class="dak-row-menu-item<?php echo $package['active'] ? ' is-danger' : ''; ?>" role="menuitem"><?php echo esc_html( $package['active'] ? __( 'Deactivate', 'doctor-ak-portal' ) : __( 'Activate', 'doctor-ak-portal' ) ); ?></button>
+												</form>
+											</div>
+										</details>
 									</div>
 								</td>
 							</tr>
@@ -1022,8 +1024,8 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 			$missing = $lab_id && isset( $dak_warnings['by_lab'][ $lab_id ] ) ? $dak_warnings['by_lab'][ $lab_id ] : array();
 			?>
 			<tr data-offer-row>
-				<td data-label="<?php esc_attr_e( 'Lab', 'doctor-ak-portal' ); ?>">
-					<select name="offers[<?php echo esc_attr( $index ); ?>][lab_id]" data-offer-lab aria-label="<?php esc_attr_e( 'Lab', 'doctor-ak-portal' ); ?>">
+				<td class="dak-lab-pack-col-lab" data-label="<?php esc_attr_e( 'Lab', 'doctor-ak-portal' ); ?>">
+					<select class="dak-lab-pack-control" name="offers[<?php echo esc_attr( $index ); ?>][lab_id]" data-offer-lab aria-label="<?php esc_attr_e( 'Lab', 'doctor-ak-portal' ); ?>">
 						<option value=""><?php esc_html_e( '— Choose a lab —', 'doctor-ak-portal' ); ?></option>
 						<?php foreach ( $dak_lab_names as $dak_id => $dak_name ) : ?>
 							<option value="<?php echo esc_attr( $dak_id ); ?>"<?php selected( $lab_id, $dak_id ); ?>><?php echo esc_html( $dak_name ); ?></option>
@@ -1039,22 +1041,25 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 						</div>
 					<?php endif; ?>
 				</td>
-				<td data-label="<?php esc_attr_e( 'Price (Rs.)', 'doctor-ak-portal' ); ?>"><input type="number" name="offers[<?php echo esc_attr( $index ); ?>][price]" min="1" step="1" data-offer-price value="<?php echo $offer ? esc_attr( (float) $offer['price'] ) : ''; ?>" aria-label="<?php esc_attr_e( 'Price (Rs.)', 'doctor-ak-portal' ); ?>"></td>
-				<td data-label="<?php esc_attr_e( 'Was (Rs.)', 'doctor-ak-portal' ); ?>"><input type="number" name="offers[<?php echo esc_attr( $index ); ?>][original_price]" min="0" step="1" value="<?php echo $offer && $offer['original_price'] > 0 ? esc_attr( (float) $offer['original_price'] ) : ''; ?>" aria-label="<?php esc_attr_e( 'Was price (Rs.)', 'doctor-ak-portal' ); ?>"></td>
-				<td data-label="<?php esc_attr_e( 'Home sampling', 'doctor-ak-portal' ); ?>"><input type="checkbox" name="offers[<?php echo esc_attr( $index ); ?>][home_sampling]" value="1"<?php checked( ! $offer || $offer['home_sampling'] ); ?> aria-label="<?php esc_attr_e( 'Home sampling', 'doctor-ak-portal' ); ?>"></td>
-				<td data-label="<?php esc_attr_e( 'Active', 'doctor-ak-portal' ); ?>"><input type="checkbox" name="offers[<?php echo esc_attr( $index ); ?>][active]" value="1"<?php checked( ! $offer || $offer['active'] ); ?> aria-label="<?php esc_attr_e( 'Active', 'doctor-ak-portal' ); ?>"></td>
-				<td class="dak-col-actions"><button type="button" class="dak-icon-button dak-icon-button-danger" data-offer-remove aria-label="<?php esc_attr_e( 'Remove this lab', 'doctor-ak-portal' ); ?>">×</button></td>
+				<td data-label="<?php esc_attr_e( 'Price (Rs.)', 'doctor-ak-portal' ); ?>"><input type="number" class="dak-lab-pack-control" name="offers[<?php echo esc_attr( $index ); ?>][price]" min="1" step="1" data-offer-price value="<?php echo $offer ? esc_attr( (float) $offer['price'] ) : ''; ?>" placeholder="0" aria-label="<?php esc_attr_e( 'Price (Rs.)', 'doctor-ak-portal' ); ?>"></td>
+				<td data-label="<?php esc_attr_e( 'Was (Rs.)', 'doctor-ak-portal' ); ?>"><input type="number" class="dak-lab-pack-control" name="offers[<?php echo esc_attr( $index ); ?>][original_price]" min="0" step="1" value="<?php echo $offer && $offer['original_price'] > 0 ? esc_attr( (float) $offer['original_price'] ) : ''; ?>" placeholder="<?php esc_attr_e( 'Optional', 'doctor-ak-portal' ); ?>" aria-label="<?php esc_attr_e( 'Was price (Rs.)', 'doctor-ak-portal' ); ?>"></td>
+				<td class="dak-lab-pack-col-check" data-label="<?php esc_attr_e( 'Home sampling', 'doctor-ak-portal' ); ?>"><input type="checkbox" name="offers[<?php echo esc_attr( $index ); ?>][home_sampling]" value="1"<?php checked( ! $offer || $offer['home_sampling'] ); ?> aria-label="<?php esc_attr_e( 'Home sampling', 'doctor-ak-portal' ); ?>"></td>
+				<td class="dak-lab-pack-col-check" data-label="<?php esc_attr_e( 'Active', 'doctor-ak-portal' ); ?>"><input type="checkbox" name="offers[<?php echo esc_attr( $index ); ?>][active]" value="1"<?php checked( ! $offer || $offer['active'] ); ?> aria-label="<?php esc_attr_e( 'Active', 'doctor-ak-portal' ); ?>"></td>
+				<td class="dak-col-actions"><button type="button" class="dak-lab-pack-remove" data-offer-remove aria-label="<?php esc_attr_e( 'Remove this lab', 'doctor-ak-portal' ); ?>" title="<?php esc_attr_e( 'Remove this lab', 'doctor-ak-portal' ); ?>">×</button></td>
 			</tr>
 			<?php
 		};
 		?>
 		<script type="application/json" data-lab-pack-data><?php echo wp_json_encode( array( 'prices' => (object) $matrix, 'tests' => (object) $dak_test_names ), JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
-		<form class="dak-form-card dak-form-card-padded dak-lab-form" method="post" action="<?php echo esc_url( $post_url ); ?>" data-lab-pack-form>
+		<form class="dak-form-card dak-form-card-padded dak-lab-form dak-lab-pack-form" method="post" action="<?php echo esc_url( $post_url ); ?>" data-lab-pack-form>
 			<input type="hidden" name="action" value="<?php echo esc_attr( $actions['package'] ); ?>">
 			<?php echo $dak_hidden_nonce; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above. ?>
 			<input type="hidden" name="id" value="<?php echo esc_attr( $package ? $package['id'] : 0 ); ?>">
 
-			<h2><?php echo esc_html( $package ? __( 'Edit package', 'doctor-ak-portal' ) : __( 'Add package', 'doctor-ak-portal' ) ); ?></h2>
+			<div class="dak-lab-pack-formhead">
+				<h2><?php echo esc_html( $package ? __( 'Edit package', 'doctor-ak-portal' ) : __( 'Add package', 'doctor-ak-portal' ) ); ?></h2>
+				<p class="dak-lab-admin-sub"><?php esc_html_e( 'Set the package up once, then add each lab that offers it at its own price.', 'doctor-ak-portal' ); ?></p>
+			</div>
 
 			<?php if ( $package && $package['legacy'] ) : ?>
 				<div class="dak-alert dak-alert-info" role="status"><?php esc_html_e( 'This package still uses the old one-lab setup. Saving it here moves its lab into “Labs offering this package” below (Packages → Migrate packages does this for all of them, and merges duplicates).', 'doctor-ak-portal' ); ?></div>
@@ -1069,77 +1074,110 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 				</div>
 			<?php endif; ?>
 
-			<div class="dak-field-row">
-				<div class="dak-field">
-					<label for="dak-package-name"><?php esc_html_e( 'Package name', 'doctor-ak-portal' ); ?></label>
-					<input type="text" id="dak-package-name" name="name" required value="<?php echo esc_attr( $package ? $package['name'] : '' ); ?>" placeholder="<?php esc_attr_e( 'e.g. Full Body Checkup', 'doctor-ak-portal' ); ?>">
+			<section class="dak-lab-pack-section">
+				<div class="dak-lab-pack-section-head">
+					<div>
+						<h3><?php esc_html_e( 'Package details', 'doctor-ak-portal' ); ?></h3>
+						<p class="dak-lab-admin-sub"><?php esc_html_e( 'What patients see on the package card.', 'doctor-ak-portal' ); ?></p>
+					</div>
 				</div>
-				<div class="dak-field">
-					<label for="dak-package-category"><?php esc_html_e( 'Category or who it’s for (optional)', 'doctor-ak-portal' ); ?></label>
-					<input type="text" id="dak-package-category" name="category" maxlength="60" value="<?php echo esc_attr( $package ? $package['category'] : '' ); ?>" placeholder="<?php esc_attr_e( 'e.g. Women, Seniors, Diabetes', 'doctor-ak-portal' ); ?>">
+
+				<div class="dak-field-row">
+					<div class="dak-field">
+						<label for="dak-package-name"><?php esc_html_e( 'Package name', 'doctor-ak-portal' ); ?></label>
+						<input type="text" id="dak-package-name" name="name" required value="<?php echo esc_attr( $package ? $package['name'] : '' ); ?>" placeholder="<?php esc_attr_e( 'e.g. Full Body Checkup', 'doctor-ak-portal' ); ?>">
+					</div>
+					<div class="dak-field">
+						<label for="dak-package-category"><?php esc_html_e( 'Category or who it’s for', 'doctor-ak-portal' ); ?> <span class="dak-optional"><?php esc_html_e( '(optional)', 'doctor-ak-portal' ); ?></span></label>
+						<input type="text" id="dak-package-category" name="category" maxlength="60" value="<?php echo esc_attr( $package ? $package['category'] : '' ); ?>" placeholder="<?php esc_attr_e( 'e.g. Women, Seniors, Diabetes', 'doctor-ak-portal' ); ?>">
+					</div>
 				</div>
-			</div>
 
-			<div class="dak-field">
-				<label for="dak-package-description"><?php esc_html_e( 'Short description', 'doctor-ak-portal' ); ?></label>
-				<textarea id="dak-package-description" name="description" rows="2"><?php echo esc_textarea( $package ? $package['description'] : '' ); ?></textarea>
-			</div>
+				<div class="dak-field">
+					<label for="dak-package-description"><?php esc_html_e( 'Short description', 'doctor-ak-portal' ); ?> <span class="dak-optional"><?php esc_html_e( '(optional)', 'doctor-ak-portal' ); ?></span></label>
+					<textarea id="dak-package-description" name="description" rows="2" placeholder="<?php esc_attr_e( 'e.g. A yearly check of blood count, liver, kidneys and thyroid.', 'doctor-ak-portal' ); ?>"><?php echo esc_textarea( $package ? $package['description'] : '' ); ?></textarea>
+				</div>
 
-			<label class="dak-lab-check">
-				<input type="checkbox" name="active" value="1"<?php checked( ! $package || $package['active'] ); ?>>
-				<span><?php esc_html_e( 'Active — shown to patients (at the labs switched on below)', 'doctor-ak-portal' ); ?></span>
-			</label>
+				<label class="dak-lab-pack-switch">
+					<input type="checkbox" name="active" value="1"<?php checked( ! $package || $package['active'] ); ?>>
+					<span>
+						<strong><?php esc_html_e( 'Active', 'doctor-ak-portal' ); ?></strong>
+						<span class="dak-lab-admin-sub"><?php esc_html_e( 'Shown to patients, at the labs switched on below.', 'doctor-ak-portal' ); ?></span>
+					</span>
+				</label>
+			</section>
 
-			<h3 class="dak-lab-form-sub"><?php esc_html_e( 'Tests in this package', 'doctor-ak-portal' ); ?></h3>
-			<p class="dak-lab-admin-sub"><?php esc_html_e( 'From the test catalog. At least two.', 'doctor-ak-portal' ); ?> <span data-lab-pack-count></span></p>
-			<input type="search" class="dak-lab-price-filter" placeholder="<?php esc_attr_e( 'Filter tests…', 'doctor-ak-portal' ); ?>" aria-label="<?php esc_attr_e( 'Filter tests', 'doctor-ak-portal' ); ?>" oninput="var q=this.value.toLowerCase();this.parentNode.querySelectorAll('[data-lab-price-row]').forEach(function(r){r.hidden=q&&r.getAttribute('data-lab-price-row').indexOf(q)===-1;});">
-			<div class="dak-lab-prices">
-				<?php foreach ( $tests as $test ) : ?>
-					<label class="dak-lab-price dak-lab-check" data-lab-price-row="<?php echo esc_attr( mb_strtolower( $test['name'] . ' ' . $test['keywords'] ) ); ?>">
-						<input type="checkbox" name="test_ids[]" value="<?php echo esc_attr( $test['id'] ); ?>"<?php checked( in_array( $test['id'], $dak_selected, true ) ); ?> data-lab-pack-test>
-						<span class="dak-lab-price-name"><?php echo esc_html( $test['name'] ); ?><?php echo $test['active'] ? '' : ' <em class="dak-lab-admin-sub">(' . esc_html__( 'switched off', 'doctor-ak-portal' ) . ')</em>'; ?></span>
-					</label>
-				<?php endforeach; ?>
-			</div>
+			<section class="dak-lab-pack-section">
+				<div class="dak-lab-pack-section-head">
+					<div>
+						<h3><?php esc_html_e( 'Tests in this package', 'doctor-ak-portal' ); ?></h3>
+						<p class="dak-lab-admin-sub"><?php esc_html_e( 'Pick at least two from the test catalog.', 'doctor-ak-portal' ); ?></p>
+					</div>
+					<span class="dak-lab-pack-count" data-lab-pack-count aria-live="polite"></span>
+				</div>
 
-			<h3 class="dak-lab-form-sub"><?php esc_html_e( 'Labs offering this package', 'doctor-ak-portal' ); ?></h3>
-			<p class="dak-lab-admin-sub"><?php esc_html_e( 'Each lab sells the package at its own price. When you choose a lab you’ll see what its tests cost separately, a suggested price, and any test it doesn’t list.', 'doctor-ak-portal' ); ?></p>
-			<div class="dak-data-table-wrap">
-				<table class="dak-data-table dak-lab-pack-offers">
-					<thead>
-						<tr>
-							<th scope="col"><?php esc_html_e( 'Lab', 'doctor-ak-portal' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Price (Rs.)', 'doctor-ak-portal' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Was (Rs.)', 'doctor-ak-portal' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Home sampling', 'doctor-ak-portal' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Active', 'doctor-ak-portal' ); ?></th>
-							<th scope="col"><span class="dak-visually-hidden"><?php esc_html_e( 'Remove', 'doctor-ak-portal' ); ?></span></th>
-						</tr>
-					</thead>
-					<tbody data-offer-rows>
-						<?php
-						foreach ( array_values( $dak_offers ) as $dak_i => $dak_offer ) {
-							$dak_offer_row( (string) $dak_i, $dak_offer );
-						}
+				<div class="dak-field dak-lab-pack-filter">
+					<input type="search" placeholder="<?php esc_attr_e( 'Search tests…', 'doctor-ak-portal' ); ?>" aria-label="<?php esc_attr_e( 'Search tests', 'doctor-ak-portal' ); ?>" oninput="var q=this.value.toLowerCase();this.form.querySelectorAll('[data-lab-price-row]').forEach(function(r){r.hidden=q&&r.getAttribute('data-lab-price-row').indexOf(q)===-1;});">
+				</div>
 
-						if ( ! $dak_offers ) {
-							$dak_offer_row( '0', null );
-						}
-						?>
-					</tbody>
-				</table>
-			</div>
-			<template data-offer-template><?php $dak_offer_row( '__i__', null ); ?></template>
-			<p><button type="button" class="dak-button dak-button-secondary dak-button-sm" data-offer-add><?php esc_html_e( '+ Add lab', 'doctor-ak-portal' ); ?></button></p>
+				<div class="dak-lab-pack-tests-grid">
+					<?php foreach ( $tests as $test ) : ?>
+						<label class="dak-lab-pack-test<?php echo $test['active'] ? '' : ' is-off'; ?>" data-lab-price-row="<?php echo esc_attr( mb_strtolower( $test['name'] . ' ' . $test['keywords'] ) ); ?>">
+							<input type="checkbox" name="test_ids[]" value="<?php echo esc_attr( $test['id'] ); ?>"<?php checked( in_array( $test['id'], $dak_selected, true ) ); ?> data-lab-pack-test>
+							<span><?php echo esc_html( $test['name'] ); ?><?php echo $test['active'] ? '' : ' <em>(' . esc_html__( 'switched off', 'doctor-ak-portal' ) . ')</em>'; ?></span>
+						</label>
+					<?php endforeach; ?>
+				</div>
+			</section>
 
-			<div class="dak-lab-form-actions">
+			<section class="dak-lab-pack-section">
+				<div class="dak-lab-pack-section-head">
+					<div>
+						<h3><?php esc_html_e( 'Labs offering this package', 'doctor-ak-portal' ); ?></h3>
+						<p class="dak-lab-admin-sub"><?php esc_html_e( 'Each lab sells it at its own price. Choose a lab to see what the tests cost there separately, a suggested price, and any test it doesn’t list.', 'doctor-ak-portal' ); ?></p>
+					</div>
+				</div>
+
+				<div class="dak-lab-pack-offers-wrap">
+					<table class="dak-data-table dak-lab-pack-offers">
+						<thead>
+							<tr>
+								<th scope="col"><?php esc_html_e( 'Lab', 'doctor-ak-portal' ); ?></th>
+								<th scope="col"><?php esc_html_e( 'Price (Rs.)', 'doctor-ak-portal' ); ?></th>
+								<th scope="col"><?php esc_html_e( 'Was (Rs.)', 'doctor-ak-portal' ); ?></th>
+								<th scope="col" class="dak-lab-pack-col-check"><?php esc_html_e( 'Home sampling', 'doctor-ak-portal' ); ?></th>
+								<th scope="col" class="dak-lab-pack-col-check"><?php esc_html_e( 'Active', 'doctor-ak-portal' ); ?></th>
+								<th scope="col"><span class="dak-visually-hidden"><?php esc_html_e( 'Remove', 'doctor-ak-portal' ); ?></span></th>
+							</tr>
+						</thead>
+						<tbody data-offer-rows>
+							<?php
+							foreach ( array_values( $dak_offers ) as $dak_i => $dak_offer ) {
+								$dak_offer_row( (string) $dak_i, $dak_offer );
+							}
+
+							if ( ! $dak_offers ) {
+								$dak_offer_row( '0', null );
+							}
+							?>
+						</tbody>
+					</table>
+				</div>
+				<template data-offer-template><?php $dak_offer_row( '__i__', null ); ?></template>
+				<button type="button" class="dak-button dak-button-secondary dak-button-sm dak-lab-pack-add" data-offer-add><?php esc_html_e( '+ Add another lab', 'doctor-ak-portal' ); ?></button>
+			</section>
+
+			<div class="dak-lab-form-actions dak-lab-pack-footer">
 				<button type="submit" class="dak-button dak-button-primary"><?php esc_html_e( 'Save package', 'doctor-ak-portal' ); ?></button>
 				<a class="dak-button dak-button-secondary" href="<?php echo esc_url( $urls['packages'] ); ?>"><?php esc_html_e( 'Cancel', 'doctor-ak-portal' ); ?></a>
 				<?php if ( $package ) : ?>
-					<span class="dak-lab-pack-dup">
-						<button type="submit" class="dak-button dak-button-secondary" name="then_duplicate" value="1"><?php esc_html_e( 'Save & duplicate', 'doctor-ak-portal' ); ?></button>
-						<label class="dak-lab-admin-sub"><input type="checkbox" name="with_offers" value="1"> <?php esc_html_e( 'copy the labs & prices too', 'doctor-ak-portal' ); ?></label>
-					</span>
+					<details class="dak-row-menu dak-lab-pack-savedup">
+						<summary class="dak-row-menu-toggle"><?php esc_html_e( 'Save & duplicate', 'doctor-ak-portal' ); ?></summary>
+						<div class="dak-row-menu-panel" role="menu">
+							<button type="submit" class="dak-row-menu-item" role="menuitem" name="then_duplicate" value="1"><?php esc_html_e( 'Save, then duplicate', 'doctor-ak-portal' ); ?></button>
+							<button type="submit" class="dak-row-menu-item" role="menuitem" name="then_duplicate" value="2"><?php esc_html_e( 'Save, then duplicate with labs & prices', 'doctor-ak-portal' ); ?></button>
+						</div>
+					</details>
 				<?php endif; ?>
 			</div>
 		</form>
