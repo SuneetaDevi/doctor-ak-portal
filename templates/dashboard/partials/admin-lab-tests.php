@@ -332,6 +332,10 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 							<a class="dak-button dak-button-secondary dak-button-sm" href="<?php echo esc_url( $order['report_url'] ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'View results', 'doctor-ak-portal' ); ?></a>
 						<?php endif; ?>
 
+						<?php if ( \DoctorAKPortal\Includes\Lab_Booking_Slip_Pdf::has_slip( $order ) ) : ?>
+							<a class="dak-button dak-button-secondary dak-button-sm" href="<?php echo esc_url( \DoctorAKPortal\Includes\Lab_Booking_Slip_Pdf::url( $order['id'] ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Print slip', 'doctor-ak-portal' ); ?></a>
+						<?php endif; ?>
+
 						<?php if ( $order['total'] > 0 && in_array( $order['payment_status'], array( Lab_Orders::PAYMENT_UNPAID, Lab_Orders::PAYMENT_FAILED ), true ) && ! in_array( $order['status'], array( Lab_Orders::STATUS_CANCELLED, Lab_Orders::STATUS_SUGGESTED ), true ) ) : ?>
 							<form method="post" action="<?php echo esc_url( $post_url ); ?>">
 								<input type="hidden" name="action" value="<?php echo esc_attr( $actions['order'] ); ?>">

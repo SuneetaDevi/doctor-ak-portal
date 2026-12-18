@@ -142,6 +142,10 @@ foreach ( array( 'booked', 'collected', 'ready', 'cancelled' ) as $dak_s ) {
 						<a class="dak-button dak-button-secondary dak-button-sm" href="<?php echo esc_url( $order['report_url'] ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'View results', 'doctor-ak-portal' ); ?></a>
 					<?php endif; ?>
 
+					<?php if ( ! empty( $order['slip_url'] ) ) : ?>
+						<a class="dak-button dak-button-secondary dak-button-sm" href="<?php echo esc_url( $order['slip_url'] ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Print slip', 'doctor-ak-portal' ); ?></a>
+					<?php endif; ?>
+
 					<?php if ( $order['total'] > 0 && ! $order['is_paid'] && 'cancelled' !== $order['status'] ) : ?>
 						<form method="post" action="<?php echo esc_url( $post_url ); ?>">
 							<input type="hidden" name="action" value="<?php echo esc_attr( $actions['order'] ); ?>">

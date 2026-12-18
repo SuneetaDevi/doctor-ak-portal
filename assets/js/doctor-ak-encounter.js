@@ -68,8 +68,7 @@
 
 				var test = labState.byId[ chip.getAttribute( 'data-lab-test-id' ) ];
 
-				// One tap: choose its lab (or skip), then it's added.
-				pickLab( test, 0, function ( lab ) {
+				function addTest( lab ) {
 					var formData = new FormData();
 					formData.append( 'action', 'doctor_ak_add_encounter_lab_test' );
 					formData.append( 'nonce', window.dakEncounter.nonce );
@@ -80,6 +79,13 @@
 					post( formData, function () {
 						document.getElementById( 'dak-encounter-lab-note' ).value = '';
 					} );
+				}
+
+				// One tap: choose its lab (or skip), then it's added. Closing
+				// the lab dialog still adds the test — the patient chooses the
+				// lab — instead of silently dropping it.
+				pickLab( test, 0, addTest, function () {
+					addTest( null );
 				} );
 			} );
 		}
@@ -811,7 +817,15 @@
 	 * @param {number}   selected Lab chosen now (0 = none).
 	 * @param {Function} done     Called with the lab (or null: the patient chooses) and its price.
 	 */
-	function pickLab( test, selected, done ) {
+	/**
+	 * The "Choose a lab" dialog for a test.
+	 *
+	 * @param {Object}   test     Catalog test.
+	 * @param {number}   selected Lab chosen now, or 0.
+	 * @param {Function} done     function ( lab|null, price ) — a lab, or "no lab".
+	 * @param {Function} closed   Optional: closed without choosing.
+	 */
+	function pickLab( test, selected, done, closed ) {
 		if ( ! test ) {
 			return;
 		}
@@ -829,6 +843,7 @@
 			selected: selected,
 			skip: 'No lab — let the patient choose',
 			onPick: done,
+			onClose: closed || null,
 		} );
 	}
 
@@ -850,6 +865,11 @@
 					lastAsked = test.name;
 					pickLab( test, 0, function ( lab, price ) {
 						setFormLab( lab, price );
+						document.getElementById( 'dak-encounter-lab-note' ).focus();
+					}, function () {
+						// Closed without a lab: the test is still in the form —
+						// the patient will choose the lab; "Add" saves it.
+						setFormLab( null, null );
 						document.getElementById( 'dak-encounter-lab-note' ).focus();
 					} );
 				}

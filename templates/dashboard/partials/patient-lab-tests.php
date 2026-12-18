@@ -427,6 +427,9 @@ $dak_phone = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone
 				<div class="dak-alert dak-alert-error dak-hidden" data-lab-error role="alert"></div>
 
 				<div class="dak-lab-actions">
+					<?php if ( \DoctorAKPortal\Includes\Lab_Booking_Slip_Pdf::has_slip( $order ) ) : ?>
+						<a class="dak-button dak-button-secondary" href="<?php echo esc_url( \DoctorAKPortal\Includes\Lab_Booking_Slip_Pdf::url( $order['id'] ) ); ?>" target="_blank" rel="noopener"><?php echo $dak_lab_icons['file']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'Print booking slip', 'doctor-ak-portal' ); ?></a>
+					<?php endif; ?>
 					<?php if ( 'ready' === $order['status'] && '' !== $order['report_url'] ) : ?>
 						<a class="dak-button dak-button-primary" href="<?php echo esc_url( $order['report_url'] ); ?>" target="_blank" rel="noopener"><?php echo $dak_lab_icons['file']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'View results', 'doctor-ak-portal' ); ?></a>
 					<?php elseif ( 'collected' === $order['status'] ) : ?>

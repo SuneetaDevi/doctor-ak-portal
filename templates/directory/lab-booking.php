@@ -98,6 +98,9 @@ $dak_pay_badge = function ( array $dak_o ) {
 					<strong class="dak-labs-booked-ref"><?php echo esc_html( $order['booking_ref'] ); ?></strong>
 					<span class="dak-labs-booked-status"><?php echo esc_html( $order['status_label'] ); ?></span>
 				</p>
+				<p class="dak-labs-booked-print">
+					<a class="dak-button dak-button-secondary dak-button-sm" href="<?php echo esc_url( \DoctorAKPortal\Includes\Lab_Booking_Slip_Pdf::url( $order['id'] ) ); ?>" target="_blank" rel="noopener"><?php echo $icons['file']; ?><?php esc_html_e( 'Print booking slip', 'doctor-ak-portal' ); ?></a>
+				</p>
 				<?php if ( $just_booked ) : ?>
 					<p class="dak-labs-booked-sub">
 						<?php

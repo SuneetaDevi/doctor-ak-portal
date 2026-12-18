@@ -10,6 +10,7 @@
  *     city:     'karachi',       // preselected city filter ('' = all)
  *     skip:     'No lab — …',    // label of the "no lab" button ('' hides it)
  *     onPick:   function ( lab ) // the chosen lab option, or null for "no lab"
+ *     onClose:  function ()      // optional: closed without choosing (✕, Escape)
  * } );
  *
  * Labs are grouped by area, cheapest first, with the lowest price marked;
@@ -53,8 +54,15 @@
 		return ok ? total : null;
 	}
 
-	function close() {
+	/**
+	 * Closes the dialog. Closed without a choice (✕ / Escape): the opener's
+	 * onClose runs, if it gave one.
+	 *
+	 * @param {boolean} picked A lab (or "no lab") was chosen.
+	 */
+	function close( picked ) {
 		var el = modal();
+		var onClose = current && ! picked ? current.onClose : null;
 
 		if ( ! el ) {
 			return;
@@ -71,6 +79,10 @@
 
 		if ( lastFocus && lastFocus.focus ) {
 			lastFocus.focus();
+		}
+
+		if ( 'function' === typeof onClose ) {
+			onClose();
 		}
 	}
 
@@ -221,6 +233,7 @@
 			testIds: ( options.testIds || [] ).map( Number ),
 			selected: parseInt( options.selected, 10 ) || 0,
 			onPick: options.onPick || function () {},
+			onClose: options.onClose || null,
 		};
 
 		lastFocus = document.activeElement;
@@ -308,7 +321,7 @@
 			var callback = current.onPick;
 			var testIds = current.testIds;
 
-			close();
+			close( true );
 			callback( chosen, chosen ? priceFor( chosen, testIds ) : null );
 		} );
 

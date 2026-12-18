@@ -349,6 +349,7 @@ class Lab_Portal {
 			'home_fee'      => $order['home_fee'],
 			'is_paid'       => $order['is_paid'],
 			'paid_online'   => $order['is_paid'] && Lab_Orders::METHOD_ONLINE === $order['payment_method'],
+			'slip_url'      => \DoctorAKPortal\Includes\Lab_Booking_Slip_Pdf::has_slip( $order ) ? \DoctorAKPortal\Includes\Lab_Booking_Slip_Pdf::url( $order['id'] ) : '',
 			'report_url'    => $order['report_url'],
 		);
 	}

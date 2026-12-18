@@ -18,7 +18,11 @@
 ( function () {
 	'use strict';
 
-	var SEARCH_DEBOUNCE_MS = 300;
+	var SEARCH_DEBOUNCE_MS = 400;
+
+	// Per results area: the newest request (older answers are ignored) and
+	// its AbortController (a new search cancels the one still loading).
+	var latest = {};
 
 	document.addEventListener( 'DOMContentLoaded', function () {
 		document.querySelectorAll( 'form[data-live-filter]' ).forEach( wireForm );
@@ -49,11 +53,39 @@
 		} ).forEach( function ( field ) {
 			var debounceTimer = null;
 
+			var composing = false;
+
+			// Typing with an input method (Urdu keyboards etc.): wait until a
+			// word is finished, not after each keystroke inside it.
+			field.addEventListener( 'compositionstart', function () {
+				composing = true;
+			} );
+			field.addEventListener( 'compositionend', function () {
+				composing = false;
+				field.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+			} );
+
 			field.addEventListener( 'input', function () {
 				clearTimeout( debounceTimer );
+
+				if ( composing ) {
+					return;
+				}
+
 				debounceTimer = setTimeout( function () {
-					submitFilter( form );
+					// The list was redrawn meanwhile: this field is gone (its
+					// replacement has its own timer).
+					if ( form.isConnected ) {
+						submitFilter( form );
+					}
 				}, SEARCH_DEBOUNCE_MS );
+			} );
+
+			// Enter searches now, without waiting.
+			field.addEventListener( 'keydown', function ( event ) {
+				if ( 'Enter' === event.key ) {
+					clearTimeout( debounceTimer );
+				}
 			} );
 		} );
 	}
@@ -113,35 +145,77 @@
 		formData.set( 'action', action );
 		formData.set( 'nonce', nonceData.nonce );
 
-		// A `type="search"` field auto-submits while the user may still be
-		// typing (debounced, but they can pause mid-word) — remember it so
-		// focus/cursor position survive the innerHTML swap below instead of
-		// forcing a re-click into the field after every pause.
-		var focusedSearchField = null;
-		var focusedSelectionStart = null;
+		// Only the newest search for this list counts: cancel the one still
+		// loading, and ignore any answer that isn't for the newest request
+		// (a slow older answer must not overwrite newer results).
+		var key = targetSelector;
+		var mine = { id: ( latest[ key ] ? latest[ key ].id : 0 ) + 1, controller: null };
 
-		if ( document.activeElement && target.contains( document.activeElement ) && 'search' === document.activeElement.type ) {
-			focusedSearchField = document.activeElement.name;
-			focusedSelectionStart = document.activeElement.selectionStart;
+		if ( latest[ key ] && latest[ key ].controller ) {
+			latest[ key ].controller.abort();
 		}
+
+		if ( 'function' === typeof window.AbortController ) {
+			mine.controller = new window.AbortController();
+		}
+
+		latest[ key ] = mine;
+
+		// What each search box held when this request was sent.
+		var sent = {};
+
+		formData.forEach( function ( value, name ) {
+			sent[ name ] = value;
+		} );
 
 		target.classList.add( 'dak-is-loading' );
 
-		fetch( nonceData.ajaxUrl, { method: 'POST', body: formData, credentials: 'same-origin' } )
+		fetch( nonceData.ajaxUrl, { method: 'POST', body: formData, credentials: 'same-origin', signal: mine.controller ? mine.controller.signal : undefined } )
 			.then( function ( response ) { return response.json(); } )
 			.then( function ( result ) {
+				if ( latest[ key ] !== mine ) {
+					return; // A newer search is on its way.
+				}
+
 				target.classList.remove( 'dak-is-loading' );
 
 				if ( result.success && result.data && 'string' === typeof result.data.html ) {
+					// The search box is redrawn with the list. Keep exactly what
+					// the user has in it NOW — they may have typed more while
+					// this was loading — with the cursor/selection where it is.
+					var active = document.activeElement;
+					var live = null;
+
+					if ( active && target.contains( active ) && 'search' === active.type ) {
+						live = {
+							name: active.name,
+							value: active.value,
+							start: active.selectionStart,
+							end: active.selectionEnd,
+							direction: active.selectionDirection,
+						};
+					}
+
 					target.innerHTML = result.data.html;
 					target.querySelectorAll( 'form[data-live-filter]' ).forEach( wireForm );
 
-					if ( focusedSearchField ) {
-						var refocused = target.querySelector( 'input[type="search"][name="' + focusedSearchField + '"]' );
+					if ( live ) {
+						var refocused = target.querySelector( 'input[type="search"][name="' + live.name + '"]' );
 
 						if ( refocused ) {
+							refocused.value = live.value;
 							refocused.focus();
-							refocused.setSelectionRange( focusedSelectionStart, focusedSelectionStart );
+
+							try {
+								refocused.setSelectionRange( live.start, live.end, live.direction || 'none' );
+							} catch ( e ) {
+								// Not every input type allows a selection.
+							}
+
+							// Typed more while loading: search again for the full text.
+							if ( live.value !== ( undefined === sent[ live.name ] ? '' : String( sent[ live.name ] ) ) ) {
+								refocused.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+							}
 						}
 					}
 
@@ -162,7 +236,10 @@
 				}
 			} )
 			.catch( function () {
-				target.classList.remove( 'dak-is-loading' );
+				// Cancelled for a newer search: that one clears the spinner.
+				if ( latest[ key ] === mine ) {
+					target.classList.remove( 'dak-is-loading' );
+				}
 			} );
 	}
 } )();

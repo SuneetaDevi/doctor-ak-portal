@@ -654,6 +654,8 @@ class Plugin {
 		// the shared doctor_ak_swich_callback (Swich_Payment routes "DAKL…"
 		// transactions to Lab_Payments); the return page is open to anyone.
 		$this->loader->add_action( 'wp_ajax_doctor_ak_lab_pay', 'DoctorAKPortal\Includes\Lab_Payments', 'ajax_start' );
+		// A lab booking's printable slip (PDF): the patient, Lab Tests staff, the lab's own staff.
+		$this->loader->add_action( 'wp_ajax_' . \DoctorAKPortal\Includes\Lab_Booking_Slip_Pdf::AJAX_ACTION, 'DoctorAKPortal\Includes\Lab_Booking_Slip_Pdf', 'handle_print' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_lab_pay_return', 'DoctorAKPortal\Includes\Lab_Payments', 'handle_return' );
 		$this->loader->add_action( 'wp_ajax_nopriv_doctor_ak_lab_pay_return', 'DoctorAKPortal\Includes\Lab_Payments', 'handle_return' );
 
