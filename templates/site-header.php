@@ -475,7 +475,7 @@ $dak_nav_strings = array(
 
 									<div class="dak-nav-panel-foot<?php echo ! empty( $symptom_checker_url ) ? ' has-symptom-link' : ''; ?>">
 										<?php if ( ! empty( $symptom_checker_url ) ) : ?>
-											<a class="dak-nav-symptom-link" href="<?php echo esc_url( $symptom_checker_url ); ?>"><?php esc_html_e( 'Not sure who to see? Find doctors by symptoms', 'doctor-ak-portal' ); ?></a>
+											<a class="dak-nav-symptom-link" href="<?php echo esc_url( $symptom_checker_url ); ?>"><?php esc_html_e( 'Not sure who to see? Try the Symptoms checker', 'doctor-ak-portal' ); ?></a>
 										<?php endif; ?>
 										<?php $dak_view_all( $directory_url, __( 'View all doctors', 'doctor-ak-portal' ) ); ?>
 									</div>
@@ -637,7 +637,7 @@ $dak_nav_strings = array(
 					<?php if ( ! empty( $symptom_checker_nav_url ) ) : ?>
 						<?php $dak_symptom_current = $dak_path_of( $symptom_checker_nav_url ) === $current_path; ?>
 						<li class="dak-nav-item">
-							<a class="dak-nav-link<?php echo $dak_symptom_current ? ' is-current' : ''; ?>" href="<?php echo esc_url( $symptom_checker_nav_url ); ?>"<?php echo $dak_symptom_current ? ' aria-current="page"' : ''; ?>><?php esc_html_e( 'Find by symptoms', 'doctor-ak-portal' ); ?></a>
+							<a class="dak-nav-link<?php echo $dak_symptom_current ? ' is-current' : ''; ?>" href="<?php echo esc_url( $symptom_checker_nav_url ); ?>"<?php echo $dak_symptom_current ? ' aria-current="page"' : ''; ?>><?php esc_html_e( 'Symptoms checker', 'doctor-ak-portal' ); ?></a>
 						</li>
 					<?php endif; ?>
 

@@ -71,6 +71,7 @@
 
 	var flow = {
 		step: 'symptoms',   // 'symptoms' | 'questions' | 'results'
+		phase: 'details',   // within 'questions': 'details' (step 2) or 'questions' (step 3)
 		answers: {},        // 'symptomId:questionId' → answer
 		index: 0,           // position among the visible questions
 		reviewing: false,   // showing the "check your answers" list
@@ -172,6 +173,56 @@
 		return m.askList( selected, flow.answers );
 	}
 
+	/*
+	 * Steps 2 and 3. A question marked "Details" by staff (how long, how bad)
+	 * is asked in step 2, everything else in step 3 — the same questions, in
+	 * the same order within each step, through the same answers and safety
+	 * checks; only when they're shown changes.
+	 */
+	function phaseOf( item ) {
+		return item && item.question && 'details' === item.question.step ? 'details' : 'questions';
+	}
+
+	function phaseItems( phase ) {
+		return asked().filter( function ( item ) {
+			return phaseOf( item ) === phase;
+		} );
+	}
+
+	/** The questions of the current step (only answered ones while correcting after an emergency). */
+	function currentItems() {
+		var items = phaseItems( flow.phase );
+
+		return emergencyNow() ? items.filter( isDone ) : items;
+	}
+
+	/** Opens one question (from "Change" on the answers list). */
+	function openItem( item ) {
+		flow.phase = phaseOf( item );
+		flow.reviewing = false;
+		flow.index = Math.max( 0, currentItems().map( function ( x ) {
+			return x.key;
+		} ).indexOf( item.key ) );
+		renderQuestions( true );
+	}
+
+	/** Where to carry on: the first question neither answered nor skipped (step 2, then 3), else the answers list. */
+	function resume() {
+		var details = phaseItems( 'details' );
+		var at = firstUnanswered( details );
+
+		if ( at < details.length ) {
+			flow.phase = 'details';
+			flow.index = at;
+			return;
+		}
+
+		var rest = phaseItems( 'questions' );
+
+		flow.phase = 'questions';
+		flow.index = firstUnanswered( rest );
+	}
+
 	function triggered() {
 		return m.triggeredRules( rules, selected, flow.answers );
 	}
@@ -202,16 +253,18 @@
 	}
 
 	function renderSteps() {
-		var order = [ 'symptoms', 'questions', 'results' ];
-		var current = order.indexOf( flow.step );
-		var noQuestions = ! m.questionsFor( selected ).length;
+		var order = [ 'symptoms', 'details', 'questions', 'results' ];
+		var at = 'questions' === flow.step ? ( flow.reviewing ? 'questions' : flow.phase ) : flow.step;
+		var current = order.indexOf( at );
+		var noDetails = selected.length > 0 && ! phaseItems( 'details' ).length;
+		var noQuestions = selected.length > 0 && ! phaseItems( 'questions' ).length;
 
 		Array.prototype.forEach.call( root.querySelectorAll( '[data-sf-step-item]' ), function ( li ) {
 			var i = order.indexOf( li.getAttribute( 'data-sf-step-item' ) );
 
 			li.classList.toggle( 'is-current', i === current );
 			li.classList.toggle( 'is-done', i < current );
-			li.classList.toggle( 'is-skipped', 'questions' === order[ i ] && noQuestions && selected.length > 0 );
+			li.classList.toggle( 'is-skipped', ( 'details' === order[ i ] && noDetails ) || ( 'questions' === order[ i ] && noQuestions ) );
 
 			if ( i === current ) {
 				li.setAttribute( 'aria-current', 'step' );
@@ -296,15 +349,61 @@
 		alerts.hidden = ! now.length;
 		renderDock( now );
 
+		// Emergency: ONE red box — what to do now (each rule's approved
+		// instructions), and a tap-to-call button when an emergency number
+		// is set. The rules themselves (what triggers them) are unchanged.
+		var emergencies = now.filter( function ( rule ) {
+			return 'emergency' === rule.level;
+		} );
+
+		if ( emergencies.length ) {
+			var red = h( 'section', {
+				class: 'dak-sf-alert is-emergency',
+				role: 'alert',
+				'aria-labelledby': 'dak-sf-alert-' + emergencies[ 0 ].id,
+				'data-rule': String( emergencies[ 0 ].id ),
+			} );
+
+			red.appendChild( h( 'h2', { id: 'dak-sf-alert-' + emergencies[ 0 ].id, class: 'dak-sf-alert-title', tabindex: '-1', text: 'Get emergency medical help now' } ) );
+
+			emergencies.forEach( function ( rule, ri ) {
+				if ( ri > 0 ) {
+					// Keep each rule's own id reachable for focus/announce.
+					red.appendChild( h( 'span', { id: 'dak-sf-alert-' + rule.id, class: 'dak-visually-hidden', tabindex: '-1', text: rule.title } ) );
+				}
+
+				paragraphs( rule.message, 'dak-sf-alert-text' ).forEach( function ( p ) {
+					red.appendChild( p );
+				} );
+
+				if ( data.preview ) {
+					red.appendChild( h( 'p', { class: 'dak-sf-alert-meta', text: 'Staff preview: safety rule #' + rule.id + ' — ' + rule.title + '.' } ) );
+				}
+			} );
+
+			if ( data.emergencyPhone ) {
+				red.appendChild( h( 'a', {
+					class: 'dak-button dak-sf-call',
+					href: 'tel:' + String( data.emergencyPhone ).replace( /[^0-9+]/g, '' ),
+					text: 'Call ' + data.emergencyPhone,
+				} ) );
+			}
+
+			alerts.appendChild( red );
+		}
+
 		now.forEach( function ( rule ) {
-			var emergency = 'emergency' === rule.level;
+			if ( 'emergency' === rule.level ) {
+				return;
+			}
+
 			var box = h( 'section', {
-				class: 'dak-sf-alert ' + ( emergency ? 'is-emergency' : 'is-urgent' ),
+				class: 'dak-sf-alert is-urgent',
 				'aria-labelledby': 'dak-sf-alert-' + rule.id,
 				'data-rule': String( rule.id ),
 			} );
 
-			box.appendChild( h( 'p', { class: 'dak-sf-alert-tag', text: emergency ? 'Emergency' : 'Urgent' } ) );
+			box.appendChild( h( 'p', { class: 'dak-sf-alert-tag', text: 'Urgent' } ) );
 			box.appendChild( h( 'h2', { id: 'dak-sf-alert-' + rule.id, class: 'dak-sf-alert-title', text: rule.title } ) );
 			paragraphs( rule.message ).forEach( function ( p ) {
 				box.appendChild( p );
@@ -956,6 +1055,7 @@
 
 		showError( '' );
 		flow.index = 0;
+		flow.phase = phaseItems( 'details' ).length ? 'details' : 'questions';
 		flow.reviewing = false;
 		flow.editing = false;
 		flow.urgentSeen = false;
@@ -1073,52 +1173,85 @@
 			return;
 		}
 
-		var total = asked().length;
+		var total = currentItems().length;
 		var n = Math.min( flow.index + 1, total );
 
-		count.textContent = 'Question ' + n + ' of ' + total;
+		count.textContent = progressLabel( n, total );
 		stepQuestions.querySelector( '.dak-sf-bar span' ).style.width = Math.round( n / Math.max( total, 1 ) * 100 ) + '%';
-		next.textContent = flow.index >= total - 1 ? 'Check your answers' : 'Next';
+		next.textContent = nextLabel( flow.index >= total - 1 );
+	}
+
+	/** "Question 2 of 3" (step 3) or "Detail 1 of 2" (step 2), counted over what's shown now. */
+	function progressLabel( n, total ) {
+		return ( 'details' === flow.phase ? 'Detail ' : 'Question ' ) + n + ' of ' + total;
+	}
+
+	/** On the last question of a step: on to step 3, or to the answers list. */
+	function nextLabel( last ) {
+		if ( ! last ) {
+			return 'Next';
+		}
+
+		return 'details' === flow.phase && phaseItems( 'questions' ).length ? 'Next: a few questions' : 'Check your answers';
 	}
 
 	function renderQuestions( focus ) {
 		var box = stepQuestions;
-		var items = asked();
+		var all = asked();
 		var emergency = emergencyNow();
 		var urgent = emergency ? null : urgentStop();
 
 		box.textContent = '';
+		box.classList.remove( 'is-emergency-stop' );
+		renderSteps();
 
 		if ( emergency && ! flow.editing ) {
-			renderStopped( box, emergency, items, focus );
+			renderStopped( box, emergency, all, focus );
 			return;
 		}
 
 		if ( urgent && ! flow.editing && ! flow.urgentSeen ) {
-			renderStopped( box, urgent, items, focus );
+			renderStopped( box, urgent, all, focus );
 			return;
 		}
 
 		// Correcting answers while an emergency applies: only answers already
 		// given can be changed — nothing new is asked.
 		if ( emergency ) {
-			items = items.filter( isDone );
+			all = all.filter( isDone );
 
-			if ( ! items.length ) {
+			if ( ! all.length ) {
 				flow.editing = false;
-				renderStopped( box, emergency, items, focus );
+				renderStopped( box, emergency, all, focus );
 				return;
 			}
 		}
 
-		if ( ! items.length ) {
+		if ( ! all.length ) {
 			goTo( 'results', focus );
 			return;
 		}
 
-		if ( flow.reviewing || flow.index >= items.length ) {
+		if ( flow.reviewing ) {
+			renderReview( box, all, focus, !! emergency );
+			return;
+		}
+
+		var items = currentItems();
+
+		// Past the end of step 2 (or step 2 has nothing): on to step 3; past
+		// the end of step 3: the answers list.
+		if ( flow.index >= items.length ) {
+			if ( 'details' === flow.phase ) {
+				flow.phase = 'questions';
+				flow.index = 0;
+				renderQuestions( focus );
+				return;
+			}
+
 			flow.reviewing = true;
-			renderReview( box, items, focus, !! emergency );
+			renderSteps();
+			renderReview( box, all, focus, !! emergency );
 			return;
 		}
 
@@ -1132,7 +1265,7 @@
 
 		if ( ! emergency ) {
 			box.appendChild( h( 'div', { class: 'dak-sf-q-progress' }, [
-				h( 'p', { class: 'dak-sf-q-count', text: 'Question ' + ( flow.index + 1 ) + ' of ' + items.length } ),
+				h( 'p', { class: 'dak-sf-q-count', text: progressLabel( flow.index + 1, items.length ) } ),
 				h( 'div', { class: 'dak-sf-bar', 'aria-hidden': 'true' }, [
 					h( 'span', { style: 'width:' + Math.round( ( flow.index + 1 ) / items.length * 100 ) + '%' } ),
 				] ),
@@ -1146,10 +1279,14 @@
 			q.required ? null : h( 'span', { class: 'dak-sf-q-optional', text: ' (optional)' } ),
 		] ) );
 
+		// The clinician's explanation, one tap away ("Why we ask").
 		if ( q.explanation ) {
-			fieldset.appendChild( h( 'p', { class: 'dak-sf-hint', id: hintId }, paragraphs( q.explanation ).map( function ( p ) {
-				return p.textContent + ' ';
-			} ) ) );
+			fieldset.appendChild( h( 'details', { class: 'dak-sf-why' }, [
+				h( 'summary', { text: 'Why we ask' } ),
+				h( 'p', { class: 'dak-sf-hint', id: hintId }, paragraphs( q.explanation ).map( function ( p ) {
+					return p.textContent + ' ';
+				} ) ),
+			] ) );
 		}
 
 		if ( 'number' === q.type ) {
@@ -1231,14 +1368,21 @@
 			if ( emergency ) {
 				// This change means the emergency rule no longer applies —
 				// carry on from the question after the one just changed.
-				var all = asked();
-				var at = all.map( function ( x ) {
+				flow.editing = false;
+				flow.reviewing = false;
+				flow.phase = phaseOf( item );
+
+				var inPhase = phaseItems( flow.phase );
+				var at = inPhase.map( function ( x ) {
 					return x.key;
 				} ).indexOf( item.key );
 
-				flow.editing = false;
-				flow.reviewing = false;
-				flow.index = -1 === at ? firstUnanswered( all ) : at + 1;
+				if ( -1 === at ) {
+					resume();
+				} else {
+					flow.index = at + 1;
+				}
+
 				renderQuestions( true );
 				return;
 			}
@@ -1257,6 +1401,11 @@
 				} else if ( flow.index > 0 ) {
 					flow.index -= 1;
 					renderQuestions( true );
+				} else if ( 'questions' === flow.phase && phaseItems( 'details' ).length ) {
+					// Back from step 3's first question: step 2's last one.
+					flow.phase = 'details';
+					flow.index = phaseItems( 'details' ).length - 1;
+					renderQuestions( true );
 				} else {
 					goTo( 'symptoms', true );
 				}
@@ -1270,7 +1419,7 @@
 					advance();
 				}
 			} } ),
-			h( 'button', { type: 'button', class: 'dak-button dak-button-primary dak-sf-btn', 'data-sf-next': emergency ? null : '', text: emergency ? 'Save answer' : ( last ? 'Check your answers' : 'Next' ), onclick: function () {
+			h( 'button', { type: 'button', class: 'dak-button dak-button-primary dak-sf-btn', 'data-sf-next': emergency ? null : '', text: emergency ? 'Save answer' : nextLabel( last ), onclick: function () {
 				var a = flow.answers[ item.key ];
 				var err = box.querySelector( '#' + errId );
 
@@ -1311,15 +1460,13 @@
 
 		var dl = h( 'dl', { class: 'dak-sf-review' } );
 
-		items.forEach( function ( item, i ) {
+		items.forEach( function ( item ) {
 			dl.appendChild( h( 'div', { class: 'dak-sf-review-row' }, [
 				h( 'dt', {}, [ h( 'span', { class: 'dak-sf-q-about', text: item.symptomNames.join( ', ' ) } ), item.question.text ] ),
 				h( 'dd', {}, [
 					h( 'span', { text: answerText( item.question, flow.answers[ item.key ] ) } ),
 					h( 'button', { type: 'button', class: 'dak-sf-link', text: 'Change', 'aria-label': 'Change answer: ' + item.question.text, onclick: function () {
-						flow.reviewing = false;
-						flow.index = i;
-						renderQuestions( true );
+						openItem( item );
 					} } ),
 				] ),
 			] ) );
@@ -1336,7 +1483,7 @@
 				h( 'button', { type: 'button', class: 'dak-button dak-button-primary dak-sf-btn', text: 'Done', onclick: function () {
 					flow.editing = false;
 					flow.reviewing = false;
-					flow.index = firstUnanswered( asked() );
+					resume();
 					renderQuestions( true );
 				} } ),
 			] ) );
@@ -1344,10 +1491,11 @@
 			box.appendChild( h( 'div', { class: 'dak-sf-nav' }, [
 				h( 'button', { type: 'button', class: 'dak-button dak-button-secondary dak-sf-btn', text: 'Back', onclick: function () {
 					flow.reviewing = false;
-					flow.index = items.length - 1;
+					flow.phase = phaseItems( 'questions' ).length ? 'questions' : 'details';
+					flow.index = phaseItems( flow.phase ).length - 1;
 					renderQuestions( true );
 				} } ),
-				h( 'button', { type: 'button', class: 'dak-button dak-button-primary dak-sf-btn', text: 'Show doctors', onclick: function () {
+				h( 'button', { type: 'button', class: 'dak-button dak-button-primary dak-sf-btn dak-sf-find-doctor', text: 'Find my doctor', onclick: function () {
 					goTo( 'results', true );
 				} } ),
 			] ) );
@@ -1379,10 +1527,12 @@
 		} } );
 
 		if ( emergency ) {
-			box.appendChild( h( 'h2', { id: 'dak-sf-q-title', tabindex: '-1', text: 'We’ve stopped here' } ) );
-			box.appendChild( h( 'p', { text: 'Please follow the emergency instructions above now: “' + rule.title + '”.' } ) );
-			box.appendChild( h( 'p', { class: 'dak-sf-hint', text: 'While this applies, we don’t show doctors or appointments, so that booking doesn’t delay getting help. If you chose a symptom or answer by mistake, change it and everything is checked again.' } ) );
-			box.appendChild( h( 'div', { class: 'dak-sf-nav' }, [ changeAnswers, changeSymptoms ] ) );
+			// The red box above says what to do; here only the way to correct
+			// a mistake (everything is checked again after any change). No
+			// doctors or booking while it applies.
+			box.classList.add( 'is-emergency-stop' );
+			box.appendChild( h( 'h2', { id: 'dak-sf-q-title', class: 'dak-visually-hidden', tabindex: '-1', text: 'Chose something by mistake?' } ) );
+			box.appendChild( h( 'div', { class: 'dak-sf-nav' }, [ changeAnswers || changeSymptoms, changeAnswers ? changeSymptoms : null ] ) );
 		} else {
 			box.appendChild( h( 'h2', { id: 'dak-sf-q-title', tabindex: '-1', text: 'Please read this first' } ) );
 			box.appendChild( h( 'p', { text: 'Because of what you’ve told us, please follow the instructions above: “' + rule.title + '”.' } ) );
@@ -1804,7 +1954,7 @@
 			results.appendChild( h( 'p', { class: 'dak-sf-hint dak-sf-unmapped', text: 'We don’t have reviewed guidance yet on which kind of doctor to see for: ' + unmapped.join( ', ' ) + '. The doctors below are for your other symptoms only.' } ) );
 		}
 
-		results.appendChild( h( 'p', { class: 'dak-sf-explain', text: 'Doctors in specialties linked to what you told us. This is not a diagnosis, and it doesn’t mean a particular doctor is right for you — the doctor will advise you at your appointment.' } ) );
+		results.appendChild( h( 'p', { class: 'dak-sf-explain', text: 'Specialties linked to what you told us — not a diagnosis. The doctor will advise you at your appointment.' } ) );
 
 		results.appendChild( h( 'ul', { class: 'dak-sf-specs', 'aria-label': 'Related specialties' }, specs.map( function ( s ) {
 			var why = s.symptoms.slice();
@@ -1815,10 +1965,39 @@
 				} ) );
 			}
 
-			return h( 'li', {}, [ h( 'strong', { text: specialtyLabel( s.slug ) } ), h( 'span', { text: 'linked to ' + why.join( ', ' ) } ) ] );
+			return h( 'li', {}, [
+				h( 'strong', { class: 'dak-spec-tag ' + ( ( data.specialtyTints || {} )[ s.slug ] || '' ), text: specialtyLabel( s.slug ) } ),
+				h( 'span', { text: 'linked to ' + why.join( ', ' ) } ),
+			] );
 		} ) ) );
 
 		results.appendChild( locationBar() );
+
+		// The same doctors in the full list, with these specialties and the
+		// chosen city / area already applied (Book clinic or video there too).
+		if ( safeUrl( data.directoryUrl ) ) {
+			try {
+				var full = new URL( data.directoryUrl, window.location.href );
+
+				full.searchParams.set( 'specialization', specs.map( function ( s ) {
+					return s.slug;
+				} ).join( ',' ) );
+
+				if ( 'place' === loc.mode && loc.city ) {
+					full.searchParams.set( 'city', loc.city );
+
+					if ( loc.area ) {
+						full.searchParams.set( 'area', loc.area );
+					}
+				}
+
+				results.appendChild( h( 'p', { class: 'dak-sf-fulllist' }, [
+					h( 'a', { class: 'dak-sf-link', href: full.toString(), text: 'See these doctors in the full list, with all filters' } ),
+				] ) );
+			} catch ( e ) {
+				// Old browser: the list below is enough.
+			}
+		}
 
 		var failed = 'auto' === loc.mode && ( 'denied' === loc.status || 'unavailable' === loc.status || 'timeout' === loc.status );
 

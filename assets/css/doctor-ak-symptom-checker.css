@@ -1194,3 +1194,229 @@
 		transition: none !important;
 	}
 }
+/* ==========================================================================
+   Redesign: short copy, a 4-step stepper (left to right on wide screens,
+   stacked on phones), "Why we ask", a simpler emergency box.
+   ========================================================================== */
+
+.dak-sf .dak-sf-sub {
+	margin: 4px 0 0 !important;
+	color: var( --dak-muted ) !important;
+	font-size: 1.05rem !important;
+}
+
+/* The one short emergency line. */
+.dak-sf-oneline {
+	display: flex !important;
+	align-items: flex-start !important;
+	gap: 10px !important;
+	margin: 0 0 18px !important;
+	padding: 10px 14px !important;
+	border-radius: 12px !important;
+	background: var( --dak-tint-danger ) !important;
+	color: var( --dak-tint-danger-text ) !important;
+	font-size: 0.92rem !important;
+	font-weight: 600 !important;
+}
+
+.dak-sf-oneline svg {
+	flex: 0 0 18px !important;
+	width: 18px !important;
+	height: 18px !important;
+	margin-top: 2px !important;
+}
+
+.dak-sf-oneline p {
+	margin: 0 !important;
+}
+
+.dak-sf .dak-sf-about-link {
+	margin-left: 6px !important;
+	color: inherit !important;
+	font-weight: 700 !important;
+	text-decoration: underline !important;
+	white-space: nowrap !important;
+}
+
+/* About this tool: closed until opened. */
+details.dak-sf-limits > summary {
+	cursor: pointer !important;
+	list-style: none !important;
+}
+
+details.dak-sf-limits > summary::-webkit-details-marker {
+	display: none !important;
+}
+
+details.dak-sf-limits > summary h2 {
+	display: inline !important;
+}
+
+details.dak-sf-limits > summary::after {
+	content: ' ▾' !important;
+	color: var( --dak-muted ) !important;
+}
+
+details.dak-sf-limits[open] > summary::after {
+	content: ' ▴' !important;
+}
+
+details.dak-sf-limits .dak-sf-notice {
+	display: block !important;
+	margin: 12px 0 !important;
+	padding: 12px 14px !important;
+}
+
+/* Stepper: four boxes, left to right, joined by a progress line. */
+.dak-sf-steps ol {
+	position: relative !important;
+	counter-reset: none !important;
+}
+
+.dak-sf-steps li {
+	position: relative !important;
+	align-items: flex-start !important;
+	padding: 12px 14px !important;
+}
+
+.dak-sf-steps li + li::before {
+	content: '' !important;
+	position: absolute !important;
+	top: 50% !important;
+	left: -9px !important;
+	width: 10px !important;
+	height: 2px !important;
+	background: var( --dak-border ) !important;
+}
+
+.dak-sf-steps li.is-done + li::before,
+.dak-sf-steps li.is-done + li.is-current::before {
+	background: var( --dak-primary ) !important;
+}
+
+.dak-sf-step-text {
+	display: flex !important;
+	flex-direction: column !important;
+	min-width: 0 !important;
+	line-height: 1.25 !important;
+}
+
+.dak-sf-step-text strong {
+	font-size: 0.92rem !important;
+}
+
+.dak-sf-step-text small {
+	color: var( --dak-muted ) !important;
+	font-size: 0.78rem !important;
+	font-weight: 500 !important;
+}
+
+/* "Why we ask": the explanation one tap away. */
+.dak-sf-why {
+	margin: 6px 0 12px !important;
+}
+
+.dak-sf-why > summary {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 4px !important;
+	color: var( --dak-primary ) !important;
+	font-size: 0.88rem !important;
+	font-weight: 600 !important;
+	cursor: pointer !important;
+}
+
+.dak-sf-why > summary::before {
+	content: 'ⓘ' !important;
+}
+
+.dak-sf-why .dak-sf-hint {
+	margin: 6px 0 0 !important;
+}
+
+/* Emergency: one clear red box. */
+.dak-sf-alert.is-emergency {
+	padding: 22px 22px 20px !important;
+	border-width: 2px !important;
+	border-left-width: 10px !important;
+	box-shadow: 0 8px 24px rgba( 180, 35, 35, 0.12 ) !important;
+}
+
+.dak-sf-alert.is-emergency .dak-sf-alert-title {
+	color: var( --dak-tint-danger-text ) !important;
+	font-size: 1.4rem !important;
+	line-height: 1.25 !important;
+}
+
+.dak-sf-alert.is-emergency .dak-sf-alert-text {
+	font-size: 1.02rem !important;
+}
+
+.dak-sf .dak-sf-call {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	min-height: 48px !important;
+	margin-top: 12px !important;
+	padding: 10px 22px !important;
+	border: 0 !important;
+	border-radius: 12px !important;
+	background: var( --dak-tint-danger-text ) !important;
+	color: #ffffff !important;
+	font-size: 1.05rem !important;
+	font-weight: 800 !important;
+	text-decoration: none !important;
+}
+
+/* Below the red box: only "Change my answers" / "Change my symptoms". */
+.dak-sf-card.is-emergency-stop {
+	padding: 0 !important;
+	border: 0 !important;
+	background: transparent !important;
+	box-shadow: none !important;
+}
+
+/* The last step's big button. */
+.dak-sf .dak-sf-find-doctor {
+	min-height: 52px !important;
+	padding: 12px 28px !important;
+	font-size: 1.08rem !important;
+	font-weight: 800 !important;
+}
+
+/* Phones: the steps stack top to bottom, joined by a line on the left. */
+@media ( max-width: 600px ) {
+	.dak-sf-steps ol {
+		flex-direction: column !important;
+		gap: 6px !important;
+	}
+
+	.dak-sf-steps li {
+		flex-direction: row !important;
+		align-items: center !important;
+		gap: 10px !important;
+		padding: 10px 12px !important;
+		text-align: left !important;
+	}
+
+	.dak-sf-steps li + li::before {
+		top: -7px !important;
+		left: 24px !important;
+		width: 2px !important;
+		height: 8px !important;
+	}
+
+	/* Only the current step's hint, to keep the stack short. */
+	.dak-sf-steps li:not( .is-current ) .dak-sf-step-text small {
+		display: none !important;
+	}
+
+	.dak-sf-oneline {
+		font-size: 0.88rem !important;
+	}
+
+	.dak-sf .dak-sf-call,
+	.dak-sf .dak-sf-find-doctor {
+		width: 100% !important;
+	}
+}

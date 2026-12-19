@@ -87,7 +87,7 @@ class Page_Installer {
 		'blogs_directory'         => 'Blog',
 		'blog_single'             => 'Blog Post',
 		'videos_gallery'          => 'Videos',
-		'symptom_checker'         => 'Symptom Checker',
+		'symptom_checker'         => 'Symptoms Checker',
 		'clinics_directory'       => 'Our Clinics',
 		'clinic_profile_view'     => 'Clinic Details',
 		'lab_tests'               => 'Lab Tests',

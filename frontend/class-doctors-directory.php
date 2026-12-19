@@ -16,6 +16,7 @@ use DoctorAKPortal\Includes\Page_Finder;
 use DoctorAKPortal\Includes\Roles;
 use DoctorAKPortal\Includes\Services;
 use DoctorAKPortal\Includes\Specializations;
+use DoctorAKPortal\Includes\Specialty_Style;
 use DoctorAKPortal\Includes\Template_Loader;
 use DoctorAKPortal\Includes\Video_Pricing;
 
@@ -94,6 +95,9 @@ class Doctors_Directory {
 			Assets::version( 'assets/js/doctor-ak-directory.js' ),
 			true
 		);
+
+		// Specialty colours, the Video consult view and the Area step.
+		Specialty_Style::enqueue();
 	}
 
 	/**
@@ -170,10 +174,30 @@ class Doctors_Directory {
 						'slug'  => $slug,
 						'label' => $label,
 						'count' => 0,
+						'areas' => array(),
 					);
 				}
 
 				++$cities[ $slug ]['count'];
+			}
+
+			// Areas within each city (a doctor counts once per area they work in).
+			foreach ( isset( $card['area_options'] ) ? $card['area_options'] : array() as $key => $label ) {
+				list( $city_slug, $area_slug ) = explode( ':', $key, 2 );
+
+				if ( ! isset( $cities[ $city_slug ] ) ) {
+					continue;
+				}
+
+				if ( ! isset( $cities[ $city_slug ]['areas'][ $area_slug ] ) ) {
+					$cities[ $city_slug ]['areas'][ $area_slug ] = array(
+						'slug'  => $area_slug,
+						'label' => $label,
+						'count' => 0,
+					);
+				}
+
+				++$cities[ $city_slug ]['areas'][ $area_slug ]['count'];
 			}
 
 			$facets['clinic'] += $card['offers_clinic'] ? 1 : 0;
@@ -198,6 +222,17 @@ class Doctors_Directory {
 			}
 		);
 
+		foreach ( $cities as &$city ) {
+			uasort(
+				$city['areas'],
+				function ( $a, $b ) {
+					return strcasecmp( $a['label'], $b['label'] );
+				}
+			);
+			$city['areas'] = array_values( $city['areas'] );
+		}
+		unset( $city );
+
 		// Step one of the page: a bare visit ("View all doctors" in the header,
 		// the home page, a profile's breadcrumb) opens the specialty picker;
 		// picking one opens the doctor list below already filtered to it.
@@ -209,18 +244,82 @@ class Doctors_Directory {
 		foreach ( $specialities as &$speciality ) {
 			$speciality['url']      = add_query_arg( 'specialization', rawurlencode( $speciality['slug'] ), $page_url );
 			$speciality['icon']     = self::specialty_icon( $speciality['slug'] );
+			$speciality['tint']     = Specialty_Style::tint_class( $speciality['slug'] );
 			$speciality['keywords'] = self::specialty_keywords( $speciality['slug'] );
+			$speciality['disabled'] = false;
 		}
 		unset( $speciality );
+
+		$video_url = add_query_arg( 'visit', 'video', $page_url );
+
+		// Video consult: the same Specialties page, built from the doctors
+		// who actually offer video visits, each tile with how many do.
+		// Specialties nobody offers by video yet stay, greyed out.
+		if ( ! empty( $specialities ) && self::is_video_picker() ) {
+			$video_counts  = array();
+			$video_doctors = 0;
+
+			foreach ( $cards as $card ) {
+				if ( empty( $card['video_consultation'] ) ) {
+					continue;
+				}
+
+				++$video_doctors;
+
+				foreach ( $card['specialization_labels'] as $label ) {
+					$key                  = mb_strtolower( $label );
+					$video_counts[ $key ] = isset( $video_counts[ $key ] ) ? $video_counts[ $key ] + 1 : 1;
+				}
+			}
+
+			$tiles = array();
+
+			foreach ( $specialities as $key => $speciality ) {
+				$speciality['count']    = isset( $video_counts[ $key ] ) ? $video_counts[ $key ] : 0;
+				$speciality['disabled'] = 0 === $speciality['count'];
+				$speciality['url']      = add_query_arg(
+					array(
+						'specialization' => rawurlencode( $speciality['slug'] ),
+						'visit'          => 'video',
+					),
+					$page_url
+				);
+				$tiles[]                = $speciality;
+			}
+
+			// Specialties with video doctors first, then the rest (alphabetical within each).
+			usort(
+				$tiles,
+				function ( $a, $b ) {
+					return (int) $a['disabled'] - (int) $b['disabled'] ?: strcasecmp( $a['label'], $b['label'] );
+				}
+			);
+
+			return $this->template_loader->get_template(
+				'directory/doctors-specialty-picker.php',
+				array(
+					'mode'            => 'video',
+					'specialities'    => $tiles,
+					'doctors_count'   => $video_doctors,
+					'page_url'        => $video_url,
+					'all_doctors_url' => add_query_arg( array( 'visit' => 'video', 'view' => 'all' ), $page_url ),
+					'specialties_url' => $page_url,
+					'video_url'       => $video_url,
+				)
+			);
+		}
 
 		if ( ! empty( $specialities ) && ! self::has_list_request() ) {
 			return $this->template_loader->get_template(
 				'directory/doctors-specialty-picker.php',
 				array(
+					'mode'            => 'all',
 					'specialities'    => array_values( $specialities ),
 					'doctors_count'   => count( $cards ),
 					'page_url'        => $page_url,
 					'all_doctors_url' => add_query_arg( 'view', 'all', $page_url ),
+					'specialties_url' => $page_url,
+					'video_url'       => $facets['video'] > 0 ? $video_url : '',
 				)
 			);
 		}
@@ -257,7 +356,7 @@ class Doctors_Directory {
 	 * @return bool
 	 */
 	private static function has_list_request() {
-		$keys = array( 'view', 'q', 's', 'specialization', 'visit', 'availability', 'experience', 'gender', 'city', 'discount', 'fee', 'sort', 'page' );
+		$keys = array( 'view', 'q', 's', 'specialization', 'visit', 'availability', 'experience', 'gender', 'city', 'area', 'discount', 'fee', 'sort', 'page' );
 
 		foreach ( $keys as $key ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display choice.
@@ -267,6 +366,40 @@ class Doctors_Directory {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Whether this is the Video consult view of the Specialties page:
+	 * ?visit=video and nothing else that asks for the list (no specialty,
+	 * search, other filter or ?view=all).
+	 *
+	 * @return bool
+	 */
+	public static function is_video_picker() {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only display choice.
+		if ( ! isset( $_GET['visit'] ) || 'video' !== sanitize_key( wp_unslash( $_GET['visit'] ) ) ) {
+			return false;
+		}
+
+		foreach ( array( 'view', 'q', 's', 'specialization', 'availability', 'experience', 'gender', 'city', 'area', 'discount', 'fee', 'sort', 'page' ) as $key ) {
+			if ( isset( $_GET[ $key ] ) && '' !== trim( (string) wp_unslash( $_GET[ $key ] ) ) ) {
+				return false;
+			}
+		}
+		// phpcs:enable
+
+		return true;
+	}
+
+	/**
+	 * The Video consult view's URL (the Specialties page for video doctors).
+	 *
+	 * @return string '' when there's no doctors page.
+	 */
+	public static function video_url() {
+		$page_url = Page_Finder::url_for_shortcode( self::SHORTCODE_TAG );
+
+		return '' !== $page_url ? add_query_arg( 'visit', 'video', $page_url ) : '';
 	}
 
 	/**
@@ -323,48 +456,8 @@ class Doctors_Directory {
 	 * @return string Static SVG markup.
 	 */
 	private static function specialty_icon( $slug ) {
-		$open  = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">';
-		$icons = array(
-			'heart'       => '<path d="M10 16.2S3.8 12.4 3.8 8.1A3.1 3.1 0 0 1 10 6.3a3.1 3.1 0 0 1 6.2 1.8c0 4.3-6.2 8.1-6.2 8.1z"/>',
-			'brain'       => '<path d="M9.2 4.2a2 2 0 0 0-3.4 1.2 2 2 0 0 0-.9 3.3 2 2 0 0 0 1 3.2 2 2 0 0 0 3.3 1.4z"/><path d="M10.8 4.2a2 2 0 0 1 3.4 1.2 2 2 0 0 1 .9 3.3 2 2 0 0 1-1 3.2 2 2 0 0 1-3.3 1.4z"/><path d="M10 4.2v11.6"/>',
-			'stomach'     => '<path d="M7.5 3.8v3.9c0 2.3 1.5 3.3 3.2 3.6 1.9.3 2.9 1.2 2.9 2.6a2.6 2.6 0 0 1-5.2.2"/><path d="M5.6 3.8h3.8"/>',
-			'tooth'       => '<path d="M6.4 3.8c1.1 0 1.4.6 3.6.6s2.5-.6 3.6-.6c.9 0 1.4.9 1.4 2.3 0 1.8-.9 2.7-1.3 4.8-.3 1.7-.5 4.2-1.6 4.2-.9 0-.9-2.1-1.2-3.6-.2-.8-.5-1.2-.9-1.2s-.7.4-.9 1.2c-.3 1.5-.3 3.6-1.2 3.6-1.1 0-1.3-2.5-1.6-4.2C5.9 8.8 5 7.9 5 6.1c0-1.4.5-2.3 1.4-2.3z"/>',
-			'eye'         => '<path d="M2.5 10S5.6 5.5 10 5.5 17.5 10 17.5 10 14.4 14.5 10 14.5 2.5 10 2.5 10z"/><circle cx="10" cy="10" r="2.2"/>',
-			'bone'        => '<path d="M7 13l6-6"/><circle cx="5.6" cy="14.4" r="2.1"/><circle cx="14.4" cy="5.6" r="2.1"/>',
-			'lungs'       => '<path d="M10 3.5v6.2"/><path d="M10 9.7c0-1.2-.9-2-2-2-2 0-3.5 2.6-3.5 5.4 0 2 .6 3.4 1.8 3.4 1.4 0 3.7-1.3 3.7-3.2z"/><path d="M10 9.7c0-1.2.9-2 2-2 2 0 3.5 2.6 3.5 5.4 0 2-.6 3.4-1.8 3.4-1.4 0-3.7-1.3-3.7-3.2z"/>',
-			'baby'        => '<circle cx="10" cy="6.8" r="3.4"/><path d="M8.7 6.2h.01M11.3 6.2h.01"/><path d="M4.6 16.8c.8-2.7 2.9-4.3 5.4-4.3s4.6 1.6 5.4 4.3"/>',
-			'skin'        => '<path d="M10 3.4s4.4 4.6 4.4 7.3a4.4 4.4 0 0 1-8.8 0C5.6 8 10 3.4 10 3.4z"/><path d="M8.4 11.2h.01M10.6 12.8h.01"/>',
-			'kidney'      => '<path d="M8.2 4.2c2.2 0 3.8 2.2 3.8 5.6s-1.6 6-3.8 6-3.4-2-3.4-5.7 1.2-5.9 3.4-5.9z"/><path d="M12 9.8h3.6"/>',
-			'stethoscope' => '<path d="M5.6 3.4v3.9a3 3 0 0 0 6 0V3.4"/><path d="M4.2 3.4h2.6M10.4 3.4H13"/><path d="M8.6 10.3v1.9a3.6 3.6 0 0 0 7.2 0v-1.4"/><circle cx="15.8" cy="9" r="1.6"/>',
-		);
-		$matches = array(
-			'cardio'    => 'heart',
-			'neuro'     => 'brain',
-			'psych'     => 'brain',
-			'gastro'    => 'stomach',
-			'\bdent'    => 'tooth',
-			'ophthal'   => 'eye',
-			'orthop'    => 'bone',
-			'rheumat'   => 'bone',
-			'pulmon'    => 'lungs',
-			'pediatric' => 'baby',
-			'obstetric' => 'baby',
-			'gyneco'    => 'baby',
-			'dermat'    => 'skin',
-			'nephro'    => 'kidney',
-			'\burolog'  => 'kidney',
-		);
-		$icon    = 'stethoscope';
-
-		// Patterns for the same reason as specialty_keywords().
-		foreach ( $matches as $needle => $name ) {
-			if ( preg_match( '/' . $needle . '/u', $slug ) ) {
-				$icon = $name;
-				break;
-			}
-		}
-
-		return $open . $icons[ $icon ] . '</svg>';
+		// One glyph per specialty everywhere (Specialties page, Video consult, cards).
+		return Specialty_Style::icon( $slug );
 	}
 
 	/**
@@ -479,6 +572,7 @@ class Doctors_Directory {
 
 			$locations    = array();
 			$city_options = array();
+			$area_options = array(); // "city:area" => area label — the Location filter's Area step.
 
 			foreach ( $physical as $clinic ) {
 				$locations[] = array(
@@ -488,6 +582,12 @@ class Doctors_Directory {
 
 				if ( '' !== $clinic['city'] ) {
 					$city_options[ $clinic['city'] ] = '' !== $clinic['city_label'] ? $clinic['city_label'] : ucwords( str_replace( '-', ' ', $clinic['city'] ) );
+
+					// The same areas the Clinics page filters by (each clinic's
+					// clinic location — see Clinic_Public_Data::cities()).
+					if ( '' !== $clinic['area'] ) {
+						$area_options[ $clinic['city'] . ':' . $clinic['area'] ] = '' !== $clinic['area_label'] ? $clinic['area_label'] : ucwords( str_replace( '-', ' ', $clinic['area'] ) );
+					}
 				}
 			}
 
@@ -523,6 +623,7 @@ class Doctors_Directory {
 			$card['experience_years']   = is_numeric( $card['years_experience'] ) && (int) $card['years_experience'] > 0 ? (int) $card['years_experience'] : null;
 			$card['locations']          = $locations;
 			$card['city_options']       = $city_options;
+			$card['area_options']       = $area_options;
 			$card['offers_clinic']      = $offers_clinic;
 			$card['clinic_fee']         = $offers_clinic ? self::clinic_fee( $services, $physical ) : null;
 			$card['video_fee']          = $video_pricing ? Services::public_price( array( (float) $video_pricing['final_price'] ), __( 'View fees', 'doctor-ak-portal' ) ) : null;

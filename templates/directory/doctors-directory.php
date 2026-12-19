@@ -231,15 +231,12 @@ $dak_quick_row = function ( $name, $title, $icon, array $choices, array $counts 
 							<input type="search" class="dak-dir-mini-search" id="dak-dir-spec-find" placeholder="<?php esc_attr_e( 'Find a specialty', 'doctor-ak-portal' ); ?>" autocomplete="off" data-dak-dir-spec-find>
 						<?php endif; ?>
 
+						<?php // One or more specialties (a doctor matches any of them). ?>
 						<div class="dak-dir-options" data-dak-dir-spec-list>
-							<label class="dak-dir-option">
-								<input type="radio" name="specialty" value="" checked>
-								<span class="dak-dir-option-label"><?php esc_html_e( 'All specialties', 'doctor-ak-portal' ); ?></span>
-								<?php echo $dak_count( $doctors_count ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in closure. ?>
-							</label>
 							<?php foreach ( $specialities as $dak_i => $dak_speciality ) : ?>
 								<label class="dak-dir-option" data-dak-dir-spec-option data-name="<?php echo esc_attr( $dak_speciality['slug'] ); ?>"<?php echo $dak_i >= $dak_visible_specialities ? ' data-dak-dir-extra hidden' : ''; ?>>
-									<input type="radio" name="specialty" value="<?php echo esc_attr( $dak_speciality['slug'] ); ?>" data-label="<?php echo esc_attr( $dak_speciality['label'] ); ?>">
+									<input type="checkbox" name="specialty" value="<?php echo esc_attr( $dak_speciality['slug'] ); ?>" data-label="<?php echo esc_attr( $dak_speciality['label'] ); ?>">
+									<span class="dak-spec-dot <?php echo esc_attr( \DoctorAKPortal\Includes\Specialty_Style::tint_class( $dak_speciality['slug'] ) ); ?>" aria-hidden="true"></span>
 									<span class="dak-dir-option-label"><?php echo esc_html( $dak_speciality['label'] ); ?></span>
 									<?php echo $dak_count( $dak_speciality['count'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in closure. ?>
 								</label>
@@ -334,6 +331,25 @@ $dak_quick_row = function ( $name, $title, $icon, array $choices, array $counts 
 								</option>
 							<?php endforeach; ?>
 						</select>
+						<?php // Step 2: areas within the chosen city (the same areas as the Clinics page). ?>
+						<div class="dak-dir-areas" data-dak-dir-areas hidden>
+							<p class="dak-dir-areas-title"><?php esc_html_e( 'Area', 'doctor-ak-portal' ); ?></p>
+							<div class="dak-dir-options">
+								<label class="dak-dir-option">
+									<input type="checkbox" value="" data-dak-dir-area-any checked>
+									<span class="dak-dir-option-label" data-dak-dir-area-any-label data-template="<?php echo esc_attr( __( 'Anywhere in %s', 'doctor-ak-portal' ) ); ?>"><?php esc_html_e( 'Anywhere in the city', 'doctor-ak-portal' ); ?></span>
+								</label>
+								<?php foreach ( $cities as $dak_city ) : ?>
+									<?php foreach ( isset( $dak_city['areas'] ) ? $dak_city['areas'] : array() as $dak_area ) : ?>
+										<label class="dak-dir-option" data-dak-dir-area-option data-city="<?php echo esc_attr( $dak_city['slug'] ); ?>" hidden>
+											<input type="checkbox" name="area" value="<?php echo esc_attr( $dak_area['slug'] ); ?>" data-city="<?php echo esc_attr( $dak_city['slug'] ); ?>" data-label="<?php echo esc_attr( $dak_area['label'] ); ?>">
+											<span class="dak-dir-option-label"><?php echo esc_html( $dak_area['label'] ); ?></span>
+											<?php echo $dak_count( $dak_area['count'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in closure. ?>
+										</label>
+									<?php endforeach; ?>
+								<?php endforeach; ?>
+							</div>
+						</div>
 						<button type="button" class="dak-dir-nearme" data-dak-dir-nearme aria-pressed="false">
 							<?php echo $dak_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?>
 							<span data-dak-dir-nearme-label><?php esc_html_e( 'Near me', 'doctor-ak-portal' ); ?></span>

@@ -706,6 +706,73 @@
 		var shortcuts = Array.prototype.slice.call( modal.querySelectorAll( '.dak-hsm-shortcut' ) );
 
 		var selectedCity = { slug: '', label: '' };
+		var selectedAreas = [];
+		var areaHidden = $( 'dak-home-search-modal-area' );
+		var areaBox = $( 'dak-hsm-areas' );
+		var areaChips = $( 'dak-hsm-area-chips' );
+		var cityAreas = {};
+
+		try {
+			cityAreas = areaBox ? JSON.parse( areaBox.getAttribute( 'data-areas' ) || '{}' ) : {};
+		} catch ( e ) {
+			cityAreas = {};
+		}
+
+		/**
+		 * The chosen city's areas as chips: "Anywhere in Karachi" (no area)
+		 * or one or more areas — the directory then shows doctors with a
+		 * clinic in any of them (?area=).
+		 */
+		function renderAreas() {
+			if ( ! areaBox || ! areaChips ) {
+				return;
+			}
+
+			var areas = selectedCity.slug && cityAreas[ selectedCity.slug ] ? cityAreas[ selectedCity.slug ] : [];
+
+			areaBox.hidden = ! areas.length;
+			areaChips.textContent = '';
+
+			if ( ! areas.length ) {
+				return;
+			}
+
+			var chip = function ( slug, label ) {
+				var button = document.createElement( 'button' );
+				var on = '' === slug ? 0 === selectedAreas.length : -1 !== selectedAreas.indexOf( slug );
+
+				button.type = 'button';
+				button.className = 'dak-hsm-area-chip' + ( on ? ' is-on' : '' );
+				button.setAttribute( 'aria-pressed', on ? 'true' : 'false' );
+				button.textContent = label;
+				button.addEventListener( 'click', function () {
+					if ( '' === slug ) {
+						selectedAreas = [];
+					} else if ( -1 === selectedAreas.indexOf( slug ) ) {
+						selectedAreas.push( slug );
+					} else {
+						selectedAreas = selectedAreas.filter( function ( s ) {
+							return s !== slug;
+						} );
+					}
+
+					renderAreas();
+					updateLocationUi();
+				} );
+
+				areaChips.appendChild( button );
+			};
+
+			chip( '', ( areaBox.getAttribute( 'data-any' ) || '%s' ).replace( '%s', selectedCity.label ) );
+			areas.forEach( function ( area ) {
+				chip( area.slug, area.label );
+			} );
+		}
+
+		// A directory link with the chosen city and areas.
+		function withLocation( url ) {
+			return withParam( withParam( url, 'city', selectedCity.slug ), 'area', selectedCity.slug ? selectedAreas.join( ',' ) : '' );
+		}
 		var anyCityLabel = labels.anyCity || ( triggerLocation ? triggerLocation.textContent : '' );
 		var resultOptions = [];
 		var activeResult = -1;
@@ -783,8 +850,13 @@
 
 		form.addEventListener( 'submit', function () {
 			// Submitting is the full doctors search: the query plus the chosen
-			// city (the directory reads ?s= and ?city=).
+			// city and areas (the directory reads ?s=, ?city= and ?area=).
 			cityHidden.value = selectedCity.slug;
+
+			if ( areaHidden ) {
+				areaHidden.value = selectedCity.slug ? selectedAreas.join( ',' ) : '';
+				areaHidden.disabled = '' === areaHidden.value; // No empty ?area= in the URL.
+			}
 		} );
 
 		updateLocationUi();
@@ -1135,9 +1207,14 @@
 		}
 
 		function selectCity( slug, label ) {
+			if ( ( slug || '' ) !== selectedCity.slug ) {
+				selectedAreas = []; // Another city: back to "Anywhere in the city".
+			}
+
 			selectedCity = { slug: slug || '', label: slug ? label : '' };
 			cityHidden.value = selectedCity.slug;
 			locationInput.value = selectedCity.label;
+			renderAreas();
 			updateLocationUi();
 
 			// Keeps whatever was typed in the search box and re-filters it.
@@ -1154,7 +1231,7 @@
 
 			// Specialty shortcuts open the directory filtered to the chosen city.
 			shortcuts.forEach( function ( link ) {
-				link.href = withParam( link.getAttribute( 'data-base-href' ), 'city', selectedCity.slug );
+				link.href = withLocation( link.getAttribute( 'data-base-href' ) );
 			} );
 		}
 
@@ -1321,7 +1398,7 @@
 				return buildOption( 'specialty', {
 					title: specialty.label,
 					meta: [ count ? ( 1 === count ? labels.doctorCountOne : ( labels.doctorCount || '%d' ).replace( '%d', count ) ) : '' ],
-					url: withParam( specialty.url, 'city', city )
+					url: withLocation( specialty.url )
 				}, query );
 			} );
 

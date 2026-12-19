@@ -192,6 +192,9 @@ class Home_Page {
 			Assets::version( 'assets/css/doctor-ak-home.css' )
 		);
 
+		// The "Online Consultation" tiles use the Specialties page's look.
+		\DoctorAKPortal\Includes\Specialty_Style::enqueue();
+
 		wp_enqueue_script(
 			'doctor-ak-portal-home',
 			DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-home.js',
@@ -364,6 +367,8 @@ class Home_Page {
 				'services_html'    => $services_html,
 				'specialties'      => $specialties_in_use,
 				'cities'           => self::cities_in_use( $all_doctor_cards ),
+				// City → areas for the search's Area step (the Clinics page's list).
+				'city_areas'       => self::city_areas(),
 				// The first few staff-managed videos; "View all videos" opens the Videos page.
 				'videos'           => Home_Videos::for_home(),
 				'videos_total'     => count( Home_Videos::get_all() ),
@@ -387,7 +392,14 @@ class Home_Page {
 				// "Common:" chips on the symptom card — live symptoms only.
 				'symptom_chips'    => '' !== Symptom_Checker::public_url() ? self::symptom_chips() : array(),
 				// "Video consult" card: the booking page with Video preselected.
-				'video_booking_url' => '' !== Page_Finder::url_for_shortcode( 'book_appointment' ) ? add_query_arg( 'type', 'video', Page_Finder::url_for_shortcode( 'book_appointment' ) ) : '',
+				// "Video consult" (the card, the hero slide, the video offer): the
+				// Specialties page for video doctors — every doctor who offers
+				// video visits — else the booking page with Video preselected.
+				'video_booking_url' => '' !== Doctors_Directory::video_url()
+					? Doctors_Directory::video_url()
+					: ( '' !== Page_Finder::url_for_shortcode( 'book_appointment' ) ? add_query_arg( 'type', 'video', Page_Finder::url_for_shortcode( 'book_appointment' ) ) : '' ),
+				// "Online Consultation" tiles: specialties of doctors who offer video, with how many.
+				'video_specialties' => self::video_specialties( $all_doctor_cards, $directory_url ),
 				// "Join as a Doctor" opens registration with Doctor preselected.
 				'doctor_register_url' => '' !== Page_Finder::url_for_shortcode( 'doctor_register' ) ? add_query_arg( 'role', 'doctor', Page_Finder::url_for_shortcode( 'doctor_register' ) ) : '',
 				'services_url'     => Page_Finder::url_for_shortcode( 'services_directory' ),
@@ -435,6 +447,81 @@ class Home_Page {
 		}
 
 		return $chips;
+	}
+
+	/**
+	 * Each city's areas with a published clinic — the Clinics page's own
+	 * list (Clinic_Public_Data::cities()) — for the search's Area step.
+	 *
+	 * @return array city slug => [ { slug, label } ].
+	 */
+	public static function city_areas() {
+		$out = array();
+
+		foreach ( Clinic_Public_Data::cities() as $city ) {
+			$out[ $city['slug'] ] = array_map(
+				function ( $area ) {
+					return array(
+						'slug'  => $area['slug'],
+						'label' => $area['label'],
+					);
+				},
+				$city['areas']
+			);
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Specialties of the doctors who offer video consultations, each with
+	 * how many do (most first) — the home page's "Online Consultation" tiles,
+	 * in the same look as the Specialties page (icon, colour, count).
+	 *
+	 * @param array  $doctor_cards  Doctors_Directory::doctor_cards_data() rows.
+	 * @param string $directory_url URL of the [doctors_directory] page, or ''.
+	 * @return array List of { slug, label, count, url, icon, tint }.
+	 */
+	public static function video_specialties( array $doctor_cards, $directory_url ) {
+		$tiles = array();
+
+		foreach ( $doctor_cards as $card ) {
+			if ( empty( $card['video_consultation'] ) ) {
+				continue;
+			}
+
+			foreach ( (array) $card['specialization_labels'] as $label ) {
+				$key = mb_strtolower( $label );
+
+				if ( ! isset( $tiles[ $key ] ) ) {
+					$tiles[ $key ] = array(
+						'slug'  => $key,
+						'label' => $label,
+						'count' => 0,
+						'url'   => '' === $directory_url ? '' : add_query_arg(
+							array(
+								'specialization' => rawurlencode( $key ),
+								'visit'          => 'video',
+							),
+							$directory_url
+						),
+						'icon'  => \DoctorAKPortal\Includes\Specialty_Style::icon( $key ),
+						'tint'  => \DoctorAKPortal\Includes\Specialty_Style::tint_class( $key ),
+					);
+				}
+
+				++$tiles[ $key ]['count'];
+			}
+		}
+
+		uasort(
+			$tiles,
+			function ( $a, $b ) {
+				return $b['count'] - $a['count'] ?: strcasecmp( $a['label'], $b['label'] );
+			}
+		);
+
+		return array_values( $tiles );
 	}
 
 	/**

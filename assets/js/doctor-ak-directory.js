@@ -317,18 +317,77 @@
 		}
 
 		function state() {
+			var city = citySelect ? citySelect.value : '';
+
 			return {
 				q: search ? search.value.trim() : '',
-				specialty: radioValue( 'specialty' ),
+				// One or more specialties (a doctor matches any of them).
+				specialty: checkedValues( 'specialty' ),
 				visit: checkedValues( 'visit' ),
 				availability: radioValue( 'availability' ),
 				experience: radioValue( 'experience' ),
 				gender: checkedValues( 'gender' ),
-				city: citySelect ? citySelect.value : '',
+				city: city,
+				// Areas count only within the chosen city.
+				area: city ? $$( 'input[name="area"]:checked' ).filter( function ( input ) {
+					return input.getAttribute( 'data-city' ) === city;
+				} ).map( function ( input ) {
+					return input.value;
+				} ) : [],
 				discount: pillValue( 'discount' ),
 				fee: pillValue( 'fee' ),
 				sort: sortSelect ? sortSelect.value : 'experience'
 			};
+		}
+
+		/* -------------------------------------------------------- Area (Location step 2) */
+
+		var areasBox = $( '[data-dak-dir-areas]' );
+		var areaAny = $( '[data-dak-dir-area-any]' );
+		var areaAnyLabel = $( '[data-dak-dir-area-any-label]' );
+
+		// Shows the chosen city's areas ("Anywhere in Karachi" ticked when none is).
+		function syncAreas() {
+			if ( ! areasBox ) {
+				return;
+			}
+
+			var city = citySelect ? citySelect.value : '';
+			var shown = 0;
+
+			$$( '[data-dak-dir-area-option]' ).forEach( function ( option ) {
+				var mine = option.getAttribute( 'data-city' ) === city;
+
+				option.hidden = ! mine;
+				shown += mine ? 1 : 0;
+
+				if ( ! mine ) {
+					option.querySelector( 'input' ).checked = false;
+				}
+			} );
+
+			areasBox.hidden = ! city || 0 === shown;
+
+			if ( areaAny ) {
+				areaAny.checked = 0 === state().area.length;
+			}
+
+			if ( areaAnyLabel && city && citySelect ) {
+				var option = citySelect.options[ citySelect.selectedIndex ];
+
+				areaAnyLabel.textContent = ( areaAnyLabel.getAttribute( 'data-template' ) || '%s' ).replace( '%s', option ? option.getAttribute( 'data-label' ) || option.textContent.trim() : '' );
+			}
+		}
+
+		if ( areaAny ) {
+			areaAny.addEventListener( 'change', function () {
+				// "Anywhere in the city": no particular area.
+				$$( 'input[name="area"]' ).forEach( function ( input ) {
+					input.checked = false;
+				} );
+				areaAny.checked = true;
+				apply( { resetPage: true } );
+			} );
 		}
 
 		/** Reads ?q/?s, ?specialization (label or slug), ?visit, ?availability, ?gender, ?city, ?sort, ?page. */
@@ -344,10 +403,15 @@
 				search.value = q;
 			}
 
-			var spec = ( params.get( 'specialization' ) || '' ).toLowerCase().replace( /-/g, ' ' ).trim();
+			// One or more, comma-separated: labels are the keys; a slug like
+			// "general-physician" matches too.
+			( params.get( 'specialization' ) || '' ).split( ',' ).forEach( function ( raw ) {
+				var spec = raw.toLowerCase().replace( /-/g, ' ' ).trim();
 
-			if ( spec ) {
-				// Labels are the keys; a slug like "general-physician" matches too.
+				if ( ! spec ) {
+					return;
+				}
+
 				var match = $$( 'input[name="specialty"]' ).filter( function ( input ) {
 					return input.value === spec || input.value.replace( /-/g, ' ' ) === spec;
 				} )[ 0 ];
@@ -356,7 +420,7 @@
 					match.checked = true;
 					revealOption( match );
 				}
-			}
+			} );
 
 			setChecks( 'visit', ( params.get( 'visit' ) || '' ).split( ',' ) );
 			setRadio( 'availability', params.get( 'availability' ) || '' );
@@ -370,6 +434,12 @@
 
 				if ( citySelect.querySelector( 'option[value="' + cssEscape( city ) + '"]' ) ) {
 					citySelect.value = city;
+
+					var areas = ( params.get( 'area' ) || '' ).toLowerCase().split( ',' );
+
+					$$( 'input[name="area"]' ).forEach( function ( input ) {
+						input.checked = input.getAttribute( 'data-city' ) === city && areas.indexOf( input.value ) !== -1;
+					} );
 				}
 			}
 
@@ -387,7 +457,7 @@
 
 			var params = new URLSearchParams( window.location.search );
 
-			var listKeys = [ 'q', 's', 'specialization', 'visit', 'availability', 'experience', 'gender', 'city', 'discount', 'fee', 'sort', 'page' ];
+			var listKeys = [ 'q', 's', 'specialization', 'visit', 'availability', 'experience', 'gender', 'city', 'area', 'discount', 'fee', 'sort', 'page' ];
 
 			listKeys.concat( 'view' ).forEach( function ( key ) {
 				params.delete( key );
@@ -402,8 +472,8 @@
 			if ( s.q ) {
 				params.set( 'q', s.q );
 			}
-			if ( s.specialty ) {
-				params.set( 'specialization', s.specialty );
+			if ( s.specialty.length ) {
+				params.set( 'specialization', s.specialty.join( ',' ) );
 			}
 			if ( s.visit.length ) {
 				params.set( 'visit', s.visit.join( ',' ) );
@@ -416,6 +486,9 @@
 			}
 			if ( s.city ) {
 				params.set( 'city', s.city );
+			}
+			if ( s.city && s.area.length ) {
+				params.set( 'area', s.area.join( ',' ) );
 			}
 			if ( s.sort && 'experience' !== s.sort ) {
 				params.set( 'sort', s.sort );
@@ -447,8 +520,14 @@
 				return false;
 			}
 
-			if ( s.specialty && ( item.getAttribute( 'data-specialties' ) || '' ).split( '|' ).indexOf( s.specialty ) === -1 ) {
-				return false;
+			if ( s.specialty.length ) {
+				var specs = ( item.getAttribute( 'data-specialties' ) || '' ).split( '|' );
+
+				if ( ! s.specialty.some( function ( spec ) {
+					return specs.indexOf( spec ) !== -1;
+				} ) ) {
+					return false;
+				}
 			}
 
 			if ( s.visit.length ) {
@@ -477,6 +556,17 @@
 
 			if ( s.city && ( item.getAttribute( 'data-cities' ) || '' ).split( ',' ).indexOf( s.city ) === -1 ) {
 				return false;
+			}
+
+			// Any of the doctor's clinics in one of the chosen areas.
+			if ( s.city && s.area.length ) {
+				var areas = ( item.getAttribute( 'data-areas' ) || '' ).split( ',' );
+
+				if ( ! s.area.some( function ( area ) {
+					return areas.indexOf( s.city + ':' + area ) !== -1;
+				} ) ) {
+					return false;
+				}
 			}
 
 			if ( s.experience ) {
@@ -636,8 +726,10 @@
 
 			updateCount( matching.length, start, shown.length );
 			renderPager( pages );
+			syncAreas();
 			renderChips( s );
 			renderGroupSummaries();
+			updateOptionCounts( s );
 
 			if ( empty ) {
 				empty.hidden = matching.length > 0;
@@ -743,6 +835,87 @@
 			}
 		}
 
+		/* -------------------------------------------------------- Live counts */
+
+		function countWith( s, changes ) {
+			var next = {};
+
+			Object.keys( s ).forEach( function ( key ) {
+				next[ key ] = s[ key ];
+			} );
+
+			Object.keys( changes ).forEach( function ( key ) {
+				next[ key ] = changes[ key ];
+			} );
+
+			return items.filter( function ( item ) {
+				return matches( item, next );
+			} ).length;
+		}
+
+		function setCount( input, n ) {
+			var label = input.closest( 'label' );
+			var el = label ? label.querySelector( '.dak-dir-option-count, .dak-dir-pill-count' ) : null;
+
+			if ( el && el.textContent !== number( n ) ) {
+				el.textContent = number( n );
+			}
+
+			if ( label ) {
+				label.classList.toggle( 'is-empty', 0 === n && ! input.checked );
+			}
+		}
+
+		/**
+		 * Each option's number: how many doctors it would show together with
+		 * every other filter that's on (within its own group it's "this one",
+		 * since options in one group are alternatives).
+		 *
+		 * @param {Object} s Current state.
+		 */
+		function updateOptionCounts( s ) {
+			[ 'specialty', 'visit', 'gender', 'area' ].forEach( function ( name ) {
+				$$( 'input[name="' + name + '"]' ).forEach( function ( input ) {
+					var change = {};
+
+					change[ name ] = [ input.value ];
+
+					if ( 'area' === name ) {
+						change.city = input.getAttribute( 'data-city' );
+					}
+
+					setCount( input, countWith( s, change ) );
+				} );
+			} );
+
+			[ 'availability', 'experience', 'discount', 'fee' ].forEach( function ( name ) {
+				$$( 'input[name="' + name + '"]' ).forEach( function ( input ) {
+					if ( '' === input.value ) {
+						return;
+					}
+
+					var change = {};
+
+					change[ name ] = input.value;
+					setCount( input, countWith( s, change ) );
+				} );
+			} );
+
+			if ( citySelect ) {
+				Array.prototype.forEach.call( citySelect.options, function ( option ) {
+					if ( ! option.value ) {
+						return;
+					}
+
+					var text = ( option.getAttribute( 'data-label' ) || option.value ) + ' (' + number( countWith( s, { city: option.value, area: [] } ) ) + ')';
+
+					if ( option.textContent !== text ) {
+						option.textContent = text;
+					}
+				} );
+			}
+		}
+
 		/* -------------------------------------------------------- Active filters */
 
 		function labelFor( input ) {
@@ -758,15 +931,7 @@
 				} } );
 			}
 
-			var spec = root.querySelector( 'input[name="specialty"]:checked' );
-
-			if ( spec && spec.value ) {
-				chips.push( { label: labelFor( spec ), clear: function () {
-					setRadio( 'specialty', '' );
-				} } );
-			}
-
-			[ 'visit', 'gender' ].forEach( function ( name ) {
+			[ 'specialty', 'visit', 'gender' ].forEach( function ( name ) {
 				$$( 'input[name="' + name + '"]:checked' ).forEach( function ( input ) {
 					chips.push( { label: labelFor( input ), clear: function () {
 						input.checked = false;
@@ -799,8 +964,18 @@
 
 				chips.push( { label: option.getAttribute( 'data-label' ) || option.textContent, clear: function () {
 					citySelect.value = '';
+					setChecks( 'area', [] );
 					setNearMe( false );
 				} } );
+
+				// Each chosen area of that city.
+				$$( 'input[name="area"]:checked' ).forEach( function ( input ) {
+					if ( input.getAttribute( 'data-city' ) === citySelect.value ) {
+						chips.push( { label: labelFor( input ), clear: function () {
+							input.checked = false;
+						} } );
+					}
+				} );
 			}
 
 			if ( chipList ) {
@@ -1004,7 +1179,8 @@
 				search.value = '';
 			}
 
-			setRadio( 'specialty', '' );
+			setChecks( 'specialty', [] );
+			setChecks( 'area', [] );
 			setChecks( 'visit', [] );
 			setRadio( 'availability', '' );
 			setRadio( 'experience', '' );
@@ -1158,6 +1334,7 @@
 					}
 
 					citySelect.value = best.option.value;
+					setChecks( 'area', [] );
 					setNearMe( true, best.option.getAttribute( 'data-label' ) );
 					nearStatusText( '' );
 					apply( { resetPage: true } );
@@ -1301,6 +1478,8 @@
 
 			if ( target === citySelect ) {
 				setNearMe( false );
+				// A new city: its areas start at "Anywhere in the city".
+				setChecks( 'area', [] );
 			}
 
 			// One choice per quick-filter row: checking a chip unchecks the others.
@@ -1312,7 +1491,7 @@
 				} );
 			}
 
-			if ( target.name && [ 'specialty', 'visit', 'availability', 'experience', 'gender', 'city', 'discount', 'fee' ].indexOf( target.name ) !== -1 ) {
+			if ( target.name && [ 'specialty', 'visit', 'availability', 'experience', 'gender', 'city', 'area', 'discount', 'fee' ].indexOf( target.name ) !== -1 ) {
 				apply( { resetPage: true } );
 			}
 		} );

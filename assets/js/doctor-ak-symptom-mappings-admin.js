@@ -305,7 +305,7 @@
 			var toggle = h( 'input', { type: 'checkbox', id: id, checked: state.enabled, disabled: ! state.enabled && state.missing.length > 0 } );
 
 			toggle.addEventListener( 'change', function () {
-				if ( toggle.checked && ! window.confirm( 'Show “Find a doctor by symptoms” to patients, with the live symptoms and safety rules?' ) ) { // eslint-disable-line no-alert
+				if ( toggle.checked && ! window.confirm( 'Show the Symptoms checker to patients, with the live symptoms and safety rules?' ) ) { // eslint-disable-line no-alert
 					toggle.checked = false;
 					return;
 				}
@@ -313,7 +313,7 @@
 				post( 'toggle', { enabled: toggle.checked ? '1' : '0' } );
 			} );
 
-			box.appendChild( h( 'label', { class: 'dak-sm-check', for: id }, [ toggle, h( 'span', { text: 'Show “Find a doctor by symptoms” to patients' } ) ] ) );
+			box.appendChild( h( 'label', { class: 'dak-sm-check', for: id }, [ toggle, h( 'span', { text: 'Show the Symptoms checker to patients' } ) ] ) );
 			box.appendChild( h( 'p', { class: 'dak-sm-help', text: 'When on, the page and its links (home page, header menu) appear for everyone. Turning it off hides them straight away.' } ) );
 		}
 	}
@@ -1119,6 +1119,19 @@
 			} ) );
 			var required = h( 'input', { type: 'checkbox', id: base + '-req', checked: q.required } );
 			var expl = h( 'textarea', { id: base + '-expl', class: 'dak-sm-input', rows: '2', maxlength: '400', value: q.explanation || '' } );
+			// Which step of the patient's flow asks it (display only).
+			var step = h( 'select', { id: base + '-step', class: 'dak-sm-input' }, [
+				h( 'option', { value: 'questions', text: 'Step 3 — A few questions', selected: 'details' !== q.step } ),
+				h( 'option', { value: 'details', text: 'Step 2 — Details (how long, how bad)', selected: 'details' === q.step } ),
+			] );
+
+			step.addEventListener( 'change', function () {
+				if ( 'details' === step.value ) {
+					q.step = 'details';
+				} else {
+					delete q.step;
+				}
+			} );
 
 			text.addEventListener( 'input', function () {
 				q.text = text.value;
@@ -1228,7 +1241,8 @@
 			}
 
 			card.appendChild( conditionEditor( q, i ) );
-			card.appendChild( field( 'Clinician-reviewed explanation (optional)', expl, 'Shown under the question to help patients answer. Keep it neutral.', '' ) );
+			card.appendChild( field( 'Asked in', step, 'Details: short questions about how long and how bad (asked first, in step 2). Everything else is asked in step 3. This only changes when the question is shown — never matching or safety rules.', '' ) );
+			card.appendChild( field( 'Clinician-reviewed explanation (optional)', expl, 'Shown to patients behind a “Why we ask” link. Keep it short and neutral.', '' ) );
 
 			return card;
 		}

@@ -39,25 +39,21 @@ $dak_sf_alert_icon = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor"
 	<?php endif; ?>
 
 	<header class="dak-sf-head">
-		<h1 tabindex="-1" data-sf-title><?php esc_html_e( 'How can we help you today?', 'doctor-ak-portal' ); ?></h1>
-		<p><?php esc_html_e( 'Tell us your symptoms and we’ll show doctors in related specialties. This tool helps you find a doctor — it doesn’t diagnose you or tell you how serious your symptoms are.', 'doctor-ak-portal' ); ?></p>
+		<h1 tabindex="-1" data-sf-title><?php esc_html_e( 'How can we help you?', 'doctor-ak-portal' ); ?></h1>
+		<p class="dak-sf-sub"><?php esc_html_e( 'Use our symptom finder to find the right doctor.', 'doctor-ak-portal' ); ?></p>
 	</header>
 
-	<?php if ( '' !== $notice_text ) : ?>
-		<div class="dak-sf-notice<?php echo $notice_pending ? ' is-draft' : ''; ?>" role="note" aria-label="<?php esc_attr_e( 'Emergency notice', 'doctor-ak-portal' ); ?>">
-			<?php echo $dak_sf_alert_icon; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?>
-			<p>
-				<?php if ( $notice_pending ) : ?>
-					<strong><?php esc_html_e( 'Draft — awaiting clinical approval:', 'doctor-ak-portal' ); ?></strong>
-				<?php endif; ?>
-				<?php echo esc_html( $notice_text ); ?>
-			</p>
-		</div>
-	<?php endif; ?>
+	<?php // One short line instead of a long warning block. ?>
+	<div class="dak-sf-oneline" role="note">
+		<?php echo $dak_sf_alert_icon; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?>
+		<p>
+			<?php esc_html_e( 'Not a diagnosis. If this is an emergency, get emergency help now or go to the nearest emergency department.', 'doctor-ak-portal' ); ?>
+		</p>
+	</div>
 
 	<?php if ( 'unavailable' === $state ) : ?>
 		<section class="dak-sf-card">
-			<p><?php esc_html_e( 'Finding doctors by symptoms isn’t available at the moment.', 'doctor-ak-portal' ); ?></p>
+			<p><?php esc_html_e( 'The Symptoms checker isn’t available at the moment.', 'doctor-ak-portal' ); ?></p>
 			<?php if ( $directory_url ) : ?>
 				<p><a class="dak-button dak-button-primary dak-sf-btn" href="<?php echo esc_url( $directory_url ); ?>"><?php esc_html_e( 'Search all doctors', 'doctor-ak-portal' ); ?></a></p>
 			<?php endif; ?>
@@ -65,11 +61,13 @@ $dak_sf_alert_icon = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor"
 	<?php else : ?>
 		<div class="dak-sf-live dak-visually-hidden" aria-live="polite" data-sf-live></div>
 
+		<?php // Left to right on wide screens, stacked on phones (doctor-ak-symptom-checker.css). ?>
 		<nav class="dak-sf-steps" aria-label="<?php esc_attr_e( 'Progress', 'doctor-ak-portal' ); ?>">
 			<ol data-sf-steps>
-				<li data-sf-step-item="symptoms" aria-current="step"><span class="dak-sf-step-n" aria-hidden="true">1</span><span><?php esc_html_e( 'Your symptoms', 'doctor-ak-portal' ); ?></span></li>
-				<li data-sf-step-item="questions"><span class="dak-sf-step-n" aria-hidden="true">2</span><span><?php esc_html_e( 'A few questions', 'doctor-ak-portal' ); ?></span></li>
-				<li data-sf-step-item="results"><span class="dak-sf-step-n" aria-hidden="true">3</span><span><?php esc_html_e( 'Doctors', 'doctor-ak-portal' ); ?></span></li>
+				<li data-sf-step-item="symptoms" aria-current="step"><span class="dak-sf-step-n" aria-hidden="true">1</span><span class="dak-sf-step-text"><strong><?php esc_html_e( 'Your symptoms', 'doctor-ak-portal' ); ?></strong><small><?php esc_html_e( 'Type or tap', 'doctor-ak-portal' ); ?></small></span></li>
+				<li data-sf-step-item="details"><span class="dak-sf-step-n" aria-hidden="true">2</span><span class="dak-sf-step-text"><strong><?php esc_html_e( 'Details', 'doctor-ak-portal' ); ?></strong><small><?php esc_html_e( 'How long, how bad', 'doctor-ak-portal' ); ?></small></span></li>
+				<li data-sf-step-item="questions"><span class="dak-sf-step-n" aria-hidden="true">3</span><span class="dak-sf-step-text"><strong><?php esc_html_e( 'A few questions', 'doctor-ak-portal' ); ?></strong><small><?php esc_html_e( 'One at a time', 'doctor-ak-portal' ); ?></small></span></li>
+				<li data-sf-step-item="results"><span class="dak-sf-step-n" aria-hidden="true">4</span><span class="dak-sf-step-text"><strong><?php esc_html_e( 'Find my doctor', 'doctor-ak-portal' ); ?></strong><small><?php esc_html_e( 'Specialties & doctors', 'doctor-ak-portal' ); ?></small></span></li>
 			</ol>
 		</nav>
 
@@ -78,7 +76,7 @@ $dak_sf_alert_icon = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor"
 
 		<section class="dak-sf-card" data-sf-step="symptoms" aria-labelledby="dak-sf-input-label">
 			<label class="dak-sf-label dak-sf-label-lg" id="dak-sf-input-label" for="dak-sf-input"><?php esc_html_e( 'What symptoms do you have?', 'doctor-ak-portal' ); ?></label>
-			<p class="dak-sf-hint" id="dak-sf-input-hint"><?php esc_html_e( 'Start typing and choose from the list, or write a few in your own words separated by commas. English and Roman Urdu both work, e.g. “fever” or “bukhar”.', 'doctor-ak-portal' ); ?></p>
+			<p class="dak-sf-hint" id="dak-sf-input-hint"><?php esc_html_e( 'Type or tap below. English or Roman Urdu, e.g. “fever” or “bukhar”.', 'doctor-ak-portal' ); ?></p>
 
 			<div class="dak-sf-combo" data-sf-combo>
 				<input
@@ -105,7 +103,7 @@ $dak_sf_alert_icon = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor"
 			<?php // Every symptom as a tap-to-choose chip, for anyone who'd rather not type (filled in by the page script). ?>
 			<div class="dak-sf-all" data-sf-all hidden>
 				<p class="dak-sf-label" id="dak-sf-all-label"><?php esc_html_e( 'Or tap your symptoms', 'doctor-ak-portal' ); ?></p>
-				<p class="dak-sf-hint"><?php esc_html_e( 'Tap each one you have. Tap it again to remove it.', 'doctor-ak-portal' ); ?></p>
+
 				<div class="dak-sf-all-search">
 					<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M16.5 16.5l-3.6-3.6"/></svg>
 					<input type="search" class="dak-sf-input dak-sf-all-q" autocomplete="off" autocapitalize="none" aria-label="<?php esc_attr_e( 'Search the symptom list', 'doctor-ak-portal' ); ?>" aria-controls="dak-sf-all-list" placeholder="<?php esc_attr_e( 'Search the list, e.g. fever or bukhar', 'doctor-ak-portal' ); ?>" data-sf-all-q data-count-label="<?php /* translators: %d: number of symptoms shown. Keep %d. */ esc_attr_e( '%d symptoms shown', 'doctor-ak-portal' ); ?>">
@@ -123,7 +121,6 @@ $dak_sf_alert_icon = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor"
 
 			<div class="dak-sf-actions">
 				<button type="button" class="dak-button dak-button-primary dak-sf-btn" data-sf-find><?php esc_html_e( 'Continue', 'doctor-ak-portal' ); ?></button>
-				<p class="dak-sf-hint"><?php esc_html_e( 'When we show doctors, your browser will ask to share your location so they can be sorted by distance. It’s only used on this page and is never saved. You can say no.', 'doctor-ak-portal' ); ?></p>
 			</div>
 		</section>
 
@@ -131,14 +128,5 @@ $dak_sf_alert_icon = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor"
 
 		<section class="dak-sf-results" data-sf-results hidden aria-labelledby="dak-sf-results-title"></section>
 
-		<aside class="dak-sf-limits" aria-labelledby="dak-sf-limits-title">
-			<h2 id="dak-sf-limits-title"><?php esc_html_e( 'About this tool', 'doctor-ak-portal' ); ?></h2>
-			<ul>
-				<li><?php esc_html_e( 'It helps you find doctors in specialties linked to the symptoms you choose. It is not a diagnosis and not a substitute for advice from a doctor.', 'doctor-ak-portal' ); ?></li>
-				<li><?php esc_html_e( 'It doesn’t check for every serious condition, and it can’t tell you that something serious has been ruled out.', 'doctor-ak-portal' ); ?></li>
-				<li><?php esc_html_e( 'If your symptoms are severe, sudden or getting worse, or you’re worried, get medical help straight away — don’t wait to book an appointment.', 'doctor-ak-portal' ); ?></li>
-				<li><?php esc_html_e( 'What you type and answer stays on this page in your browser. It isn’t sent to us, saved or added to your appointment.', 'doctor-ak-portal' ); ?></li>
-			</ul>
-		</aside>
 	<?php endif; ?>
 </div>

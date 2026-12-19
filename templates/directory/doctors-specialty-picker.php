@@ -11,10 +11,13 @@
  *
  * @package DoctorAKPortal\Templates
  *
- * @var array  $specialities    { slug, label, count, url, icon (static SVG), keywords }, alphabetical.
- * @var int    $doctors_count   Number of listed doctors.
+ * @var array  $specialities    { slug, label, count, url, icon (static SVG), tint (CSS class), keywords, disabled }, alphabetical.
+ * @var int    $doctors_count   Number of listed doctors (video doctors in the video view).
  * @var string $page_url        This page's URL (the search form's target).
- * @var string $all_doctors_url The unfiltered doctor list (?view=all).
+ * @var string $all_doctors_url The unfiltered doctor list (?view=all; with ?visit=video in the video view).
+ * @var string $mode            'all' (every specialty) or 'video' (Video consult: doctors who offer video visits).
+ * @var string $specialties_url The main Specialties page.
+ * @var string $video_url       The Video consult view, or '' when no doctor offers video.
  */
 
 // Prevent direct file access.
@@ -33,7 +36,18 @@ $dak_spec_icons = array(
 	'users'   => $dak_spec_icon( '<circle cx="7.5" cy="7" r="2.8"/><path d="M2.5 16c.7-2.8 2.7-4.2 5-4.2s4.3 1.4 5 4.2"/><path d="M12.8 4.4a2.6 2.6 0 0 1 0 5.2"/><path d="M14.4 12.1c1.5.5 2.6 1.7 3.1 3.9"/>' ),
 );
 
-$dak_spec_total = count( $specialities );
+$mode            = isset( $mode ) && 'video' === $mode ? 'video' : 'all';
+$specialties_url = isset( $specialties_url ) ? (string) $specialties_url : '';
+$video_url       = isset( $video_url ) ? (string) $video_url : '';
+$dak_is_video    = 'video' === $mode;
+$dak_spec_total  = count(
+	array_filter(
+		$specialities,
+		function ( $dak_s ) {
+			return empty( $dak_s['disabled'] );
+		}
+	)
+);
 
 // Text doctor-ak-directory.js writes (the live count and the empty state).
 $dak_spec_strings = array(
@@ -48,11 +62,17 @@ $dak_spec_strings = array(
 	'searchFor' => __( 'Search doctors for “%s”', 'doctor-ak-portal' ),
 );
 ?>
-<div class="dak-portal dak-dir dak-dir-doctors dak-dir-specs" data-dak-spec-picker data-strings="<?php echo esc_attr( wp_json_encode( $dak_spec_strings ) ); ?>">
+<div class="dak-portal dak-dir dak-dir-doctors dak-dir-specs<?php echo $dak_is_video ? ' is-video' : ''; ?>" data-dak-spec-picker data-strings="<?php echo esc_attr( wp_json_encode( $dak_spec_strings ) ); ?>">
 	<header class="dak-dir-intro">
 		<div class="dak-dir-intro-text">
-			<h1 class="dak-dir-title"><?php esc_html_e( 'Find a doctor by specialty', 'doctor-ak-portal' ); ?></h1>
-			<p class="dak-dir-lead"><?php esc_html_e( 'Choose a specialty to see the doctors who practise it, then book a clinic visit or a video consultation.', 'doctor-ak-portal' ); ?></p>
+			<?php if ( $dak_is_video ) : ?>
+				<span class="dak-spec-kicker"><?php esc_html_e( 'Video consult', 'doctor-ak-portal' ); ?></span>
+				<h1 class="dak-dir-title"><?php esc_html_e( 'See a doctor by video', 'doctor-ak-portal' ); ?></h1>
+				<p class="dak-dir-lead"><?php esc_html_e( 'Choose a specialty to see the doctors who offer video consultations, then book a time that suits you — no travel, no waiting room.', 'doctor-ak-portal' ); ?></p>
+			<?php else : ?>
+				<h1 class="dak-dir-title"><?php esc_html_e( 'Find a doctor by specialty', 'doctor-ak-portal' ); ?></h1>
+				<p class="dak-dir-lead"><?php esc_html_e( 'Choose a specialty to see the doctors who practise it, then book a clinic visit or a video consultation.', 'doctor-ak-portal' ); ?></p>
+			<?php endif; ?>
 		</div>
 
 		<form class="dak-dir-search" role="search" method="get" action="<?php echo esc_url( strtok( $page_url, '?' ) ); ?>" data-dak-spec-search>
@@ -81,33 +101,59 @@ $dak_spec_strings = array(
 		<p class="dak-dir-count" id="dak-spec-count" data-dak-spec-count aria-live="polite" aria-atomic="true">
 			<?php echo esc_html( 1 === $dak_spec_total ? $dak_spec_strings['countOne'] : sprintf( $dak_spec_strings['count'], number_format_i18n( $dak_spec_total ) ) ); ?>
 		</p>
-		<a class="dak-dir-btn dak-dir-btn-secondary dak-spec-all" href="<?php echo esc_url( $all_doctors_url ); ?>">
-			<?php echo $dak_spec_icons['users']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?>
-			<span>
-				<?php
-				/* translators: %s: number of doctors. */
-				echo esc_html( sprintf( _n( 'Show all %s doctor', 'Show all %s doctors', $doctors_count, 'doctor-ak-portal' ), number_format_i18n( $doctors_count ) ) );
-				?>
-			</span>
-		</a>
+		<div class="dak-spec-links">
+			<?php if ( $dak_is_video && '' !== $specialties_url ) : ?>
+				<a class="dak-dir-link-button dak-spec-switch" href="<?php echo esc_url( $specialties_url ); ?>"><?php esc_html_e( 'See all specialties', 'doctor-ak-portal' ); ?></a>
+			<?php elseif ( ! $dak_is_video && '' !== $video_url ) : ?>
+				<a class="dak-dir-link-button dak-spec-switch" href="<?php echo esc_url( $video_url ); ?>"><?php esc_html_e( 'Video consult', 'doctor-ak-portal' ); ?></a>
+			<?php endif; ?>
+			<a class="dak-dir-btn dak-dir-btn-secondary dak-spec-all" href="<?php echo esc_url( $all_doctors_url ); ?>">
+				<?php echo $dak_spec_icons['users']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?>
+				<span>
+					<?php
+					echo esc_html(
+						$dak_is_video
+							/* translators: %s: number of doctors who offer video visits. */
+							? sprintf( _n( 'Show all %s video doctor', 'Show all %s video doctors', $doctors_count, 'doctor-ak-portal' ), number_format_i18n( $doctors_count ) )
+							/* translators: %s: number of doctors. */
+							: sprintf( _n( 'Show all %s doctor', 'Show all %s doctors', $doctors_count, 'doctor-ak-portal' ), number_format_i18n( $doctors_count ) )
+					);
+					?>
+				</span>
+			</a>
+		</div>
 	</div>
 
 	<ul class="dak-spec-grid" data-dak-spec-list>
 		<?php foreach ( $specialities as $dak_speciality ) : ?>
-			<li class="dak-spec-item" data-dak-spec-item data-search="<?php echo esc_attr( trim( mb_strtolower( $dak_speciality['label'] ) . ' ' . $dak_speciality['keywords'] ) ); ?>">
-				<a class="dak-spec-tile" href="<?php echo esc_url( $dak_speciality['url'] ); ?>">
-					<span class="dak-spec-icon"><?php echo $dak_speciality['icon']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG built in Doctors_Directory::specialty_icon(). ?></span>
+			<?php
+			$dak_tile_tint = isset( $dak_speciality['tint'] ) ? $dak_speciality['tint'] : '';
+			$dak_tile_off  = ! empty( $dak_speciality['disabled'] );
+			$dak_tile_tag  = $dak_tile_off ? 'span' : 'a';
+			?>
+			<li class="dak-spec-item<?php echo $dak_tile_off ? ' is-disabled' : ''; ?>" data-dak-spec-item data-search="<?php echo esc_attr( trim( mb_strtolower( $dak_speciality['label'] ) . ' ' . $dak_speciality['keywords'] ) ); ?>">
+				<<?php echo esc_html( $dak_tile_tag ); ?> class="dak-spec-tile <?php echo esc_attr( $dak_tile_tint ); ?>"<?php echo $dak_tile_off ? ' aria-disabled="true"' : ' href="' . esc_url( $dak_speciality['url'] ) . '"'; ?>>
+					<span class="dak-spec-icon"><?php echo $dak_speciality['icon']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG (Specialty_Style::icon()). ?></span>
 					<span class="dak-spec-text">
 						<span class="dak-spec-name"><?php echo esc_html( $dak_speciality['label'] ); ?></span>
 						<span class="dak-spec-meta">
 							<?php
-							/* translators: %s: number of doctors with this specialty. */
-							echo esc_html( sprintf( _n( '%s doctor', '%s doctors', $dak_speciality['count'], 'doctor-ak-portal' ), number_format_i18n( $dak_speciality['count'] ) ) );
+							if ( $dak_tile_off ) {
+								esc_html_e( 'No video doctors yet', 'doctor-ak-portal' );
+							} elseif ( $dak_is_video ) {
+								/* translators: %s: number of doctors in this specialty who offer video visits. */
+								echo esc_html( sprintf( _n( '%s video doctor', '%s video doctors', $dak_speciality['count'], 'doctor-ak-portal' ), number_format_i18n( $dak_speciality['count'] ) ) );
+							} else {
+								/* translators: %s: number of doctors with this specialty. */
+								echo esc_html( sprintf( _n( '%s doctor', '%s doctors', $dak_speciality['count'], 'doctor-ak-portal' ), number_format_i18n( $dak_speciality['count'] ) ) );
+							}
 							?>
 						</span>
 					</span>
-					<span class="dak-spec-go"><?php echo $dak_spec_icons['arrow_r']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?></span>
-				</a>
+					<?php if ( ! $dak_tile_off ) : ?>
+						<span class="dak-spec-go"><?php echo $dak_spec_icons['arrow_r']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?></span>
+					<?php endif; ?>
+				</<?php echo esc_html( $dak_tile_tag ); ?>>
 			</li>
 		<?php endforeach; ?>
 	</ul>

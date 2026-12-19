@@ -140,6 +140,8 @@ class Symptom_Checker {
 
 		wp_enqueue_style( 'doctor-ak-portal-auth', DOCTOR_AK_PORTAL_URL . 'assets/css/doctor-ak-auth.css', array(), Assets::version( 'assets/css/doctor-ak-auth.css' ) );
 		wp_enqueue_style( 'doctor-ak-portal-symptom-checker', DOCTOR_AK_PORTAL_URL . 'assets/css/doctor-ak-symptom-checker.css', array( 'doctor-ak-portal-auth' ), Assets::version( 'assets/css/doctor-ak-symptom-checker.css' ) );
+		// Specialty colours on the results (same as the Specialties page).
+		\DoctorAKPortal\Includes\Specialty_Style::enqueue();
 
 		if ( 'unavailable' === $this->state() ) {
 			return;
@@ -306,10 +308,15 @@ class Symptom_Checker {
 			'mappings'        => $mappings,
 			'rules'           => $rules,
 			'specialtyLabels' => $specialties,
+			'specialtyTints'  => array_map( array( \DoctorAKPortal\Includes\Specialty_Style::class, 'tint_class' ), $specialties ),
 			'doctors'         => $doctors,
 			'locations'       => $locations,
 			'places'          => $places,
 			'directoryUrl'    => $directory_url,
+			// Tap-to-call on the emergency screen — empty (no button) until a
+			// number is set: option doctor_ak_emergency_phone, or the
+			// 'doctor_ak_emergency_phone' filter.
+			'emergencyPhone'  => (string) apply_filters( 'doctor_ak_emergency_phone', (string) get_option( 'doctor_ak_emergency_phone', '' ) ),
 		);
 	}
 

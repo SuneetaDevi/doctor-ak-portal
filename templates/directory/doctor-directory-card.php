@@ -79,6 +79,7 @@ $dak_visit_types   = implode( ',', array_filter( array( $offers_clinic ? 'clinic
 	data-visit="<?php echo esc_attr( $dak_visit_types ); ?>"
 	data-gender="<?php echo esc_attr( $gender ); ?>"
 	data-cities="<?php echo esc_attr( implode( ',', array_keys( $city_options ) ) ); ?>"
+	data-areas="<?php echo esc_attr( implode( ',', array_keys( isset( $area_options ) ? (array) $area_options : array() ) ) ); ?>"
 	data-experience="<?php echo esc_attr( null === $experience_years ? '' : $experience_years ); ?>"
 	data-availability="<?php echo esc_attr( $availability ); ?>"
 	data-next-at="<?php echo esc_attr( $next_at ); ?>"
@@ -139,7 +140,10 @@ $dak_visit_types   = implode( ',', array_filter( array( $offers_clinic ? 'clinic
 
 			<?php if ( ! empty( $dak_specialties ) ) : ?>
 				<p class="dak-dir-doctor-specialty">
-					<?php echo esc_html( implode( ' · ', $dak_specialties ) ); ?>
+					<?php foreach ( $dak_specialties as $dak_spec_i => $dak_spec_label ) : ?>
+						<?php // Each specialty in its colour (the same as its tile on the Specialties page). ?>
+						<span class="dak-spec-tag <?php echo esc_attr( \DoctorAKPortal\Includes\Specialty_Style::tint_class( $dak_spec_label ) ); ?>"><?php echo esc_html( $dak_spec_label ); ?></span>
+					<?php endforeach; ?>
 					<?php if ( $dak_more_specs > 0 ) : ?>
 						<span class="dak-dir-muted">
 							<?php

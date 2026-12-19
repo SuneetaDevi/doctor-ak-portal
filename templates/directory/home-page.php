@@ -23,7 +23,7 @@
  * @var string   $directory_url    URL of the [doctors_directory] page, or '' if not found.
  * @var string   $symptom_checker_url URL of the [symptom_checker] page when it's available to patients, else ''.
  * @var string[] $symptom_chips    Live symptom names for the "How can we help" card's "Common:" chips (Home_Page::symptom_chips()), or empty.
- * @var string   $video_booking_url The booking page with Video preselected (?type=video), or ''.
+ * @var string   $video_booking_url "Video consult": the Specialties page for video doctors (doctors page ?visit=video), else the booking page with Video preselected, or ''.
  * @var string   $doctor_register_url URL of the [doctor_register] page, or '' if not found — for the "Join as a Doctor" section.
  * @var string   $services_url     URL of the [services_directory] page, or '' if not found.
  * @var string   $clinics_url      URL of the [clinics_directory] page, or '' if not found.
@@ -235,7 +235,10 @@ $dak_home_trust_points = array(
 );
 
 // The tile row shows the best-represented handful.
-$dak_home_specialty_tiles = array_slice( $specialties, 0, 14 );
+// "Online Consultation": specialties of doctors who offer video visits (with
+// how many do), in the Specialties page's tile look — up to 12.
+$video_specialties        = isset( $video_specialties ) ? (array) $video_specialties : array();
+$dak_home_specialty_tiles = array_slice( $video_specialties, 0, 12 );
 
 // Best-effort clinic phone for the "call us" block — the first location that
 // has one, since the plugin has no separate global contact-number setting.
@@ -674,6 +677,13 @@ if ( $dak_help_clinics_url && $stats['clinics_count'] > 0 ) {
 						</div>
 					</div>
 
+					<?php // Step 2 of the location: areas in the chosen city (optional). ?>
+					<input type="hidden" name="area" id="dak-home-search-modal-area">
+					<div class="dak-hsm-areas" id="dak-hsm-areas" data-areas="<?php echo esc_attr( wp_json_encode( isset( $city_areas ) ? (object) $city_areas : new stdClass() ) ); ?>" data-any="<?php echo esc_attr( __( 'Anywhere in %s', 'doctor-ak-portal' ) ); ?>" hidden>
+						<span class="dak-hsm-areas-label" id="dak-hsm-areas-label"><?php esc_html_e( 'Area (optional)', 'doctor-ak-portal' ); ?></span>
+						<div class="dak-hsm-area-chips" id="dak-hsm-area-chips" role="group" aria-labelledby="dak-hsm-areas-label"></div>
+					</div>
+
 					<div class="dak-hsm-body" id="dak-home-search-modal-results">
 						<?php // Before typing: a short prompt and real specialties as shortcuts (most doctors first — not labelled "popular"). ?>
 						<div class="dak-hsm-intro" id="dak-hsm-intro">
@@ -937,23 +947,39 @@ if ( $dak_help_clinics_url && $stats['clinics_count'] > 0 ) {
 				<p><?php esc_html_e( 'Private video consultations with verified specialists — pick a specialty to see who is available.', 'doctor-ak-portal' ); ?></p>
 			</div>
 
-			<div class="dak-home-specialties-grid">
+			<?php // The Specialties page's tiles (icon, name, video doctors, arrow), each in its specialty's colour. ?>
+			<ul class="dak-spec-grid dak-spec-set">
 				<?php foreach ( $dak_home_specialty_tiles as $dak_specialty ) : ?>
-					<a class="dak-home-specialty-card" href="<?php echo esc_url( $dak_specialty['url'] ); ?>">
-						<span class="dak-home-specialty-icon" aria-hidden="true"><?php echo $dak_home_specialty_icon( $dak_specialty['slug'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
-						<span class="dak-home-specialty-label"><?php echo esc_html( $dak_specialty['label'] ); ?></span>
-						<span class="dak-home-specialty-action"><?php esc_html_e( 'Consult Now', 'doctor-ak-portal' ); ?></span>
-					</a>
+					<li class="dak-spec-item">
+						<a class="dak-spec-tile <?php echo esc_attr( $dak_specialty['tint'] ); ?>" href="<?php echo esc_url( $dak_specialty['url'] ); ?>">
+							<span class="dak-spec-icon"><?php echo $dak_specialty['icon']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG (Specialty_Style::icon()). ?></span>
+							<span class="dak-spec-text">
+								<span class="dak-spec-name"><?php echo esc_html( $dak_specialty['label'] ); ?></span>
+								<span class="dak-spec-meta">
+									<?php
+									/* translators: %s: number of doctors in this specialty who offer video visits. */
+									echo esc_html( sprintf( _n( '%s video doctor', '%s video doctors', $dak_specialty['count'], 'doctor-ak-portal' ), number_format_i18n( $dak_specialty['count'] ) ) );
+									?>
+								</span>
+							</span>
+							<span class="dak-spec-go" aria-hidden="true"><?php echo $dak_home_icons['arrow']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?></span>
+						</a>
+					</li>
 				<?php endforeach; ?>
-			</div>
+			</ul>
 
-			<?php if ( $directory_url ) : ?>
-				<div class="dak-home-section-footer">
-					<a class="dak-button dak-button-primary" href="<?php echo esc_url( $directory_url ); ?>">
-						<?php esc_html_e( 'See All Specialities', 'doctor-ak-portal' ); ?>
+			<div class="dak-home-section-footer">
+				<?php if ( ! empty( $video_booking_url ) ) : ?>
+					<a class="dak-button dak-button-primary" href="<?php echo esc_url( $video_booking_url ); ?>">
+						<?php esc_html_e( 'All video consult specialties', 'doctor-ak-portal' ); ?>
 					</a>
-				</div>
-			<?php endif; ?>
+				<?php endif; ?>
+				<?php if ( $directory_url ) : ?>
+					<a class="dak-button dak-button-secondary" href="<?php echo esc_url( $directory_url ); ?>">
+						<?php esc_html_e( 'See all specialties', 'doctor-ak-portal' ); ?>
+					</a>
+				<?php endif; ?>
+			</div>
 		</section>
 	<?php endif; ?>
 

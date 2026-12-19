@@ -648,6 +648,15 @@ class Symptom_Mappings {
 				'show_if'     => null,
 			);
 
+			// Which step of the patient's flow asks it: "details" (how long,
+			// how bad — step 2), else the follow-up questions (step 3). Kept
+			// only when set, so questions saved before this existed don't
+			// change (and need no re-review). Display only: it never changes
+			// matching or safety rules.
+			if ( isset( $q['step'] ) && 'details' === $q['step'] ) {
+				$clean['step'] = 'details';
+			}
+
 			if ( 'number' === $type ) {
 				$n   = isset( $q['number'] ) && is_array( $q['number'] ) ? $q['number'] : array();
 				$min = isset( $n['min'] ) && '' !== $n['min'] && null !== $n['min'] ? $n['min'] : null;
@@ -760,6 +769,11 @@ class Symptom_Mappings {
 						'question' => $parent_id,
 						'answers'  => $answers,
 					);
+
+					// A Details question (step 2) can't wait on an answer only given in step 3.
+					if ( isset( $clean['step'] ) && ( ! isset( $parent['step'] ) || 'details' !== $parent['step'] ) ) {
+						$errors[] = $where . ' ' . __( 'a Details question can only depend on another Details question. Move it to “A few questions”, or make the earlier question a Details one too.', 'doctor-ak-portal' );
+					}
 				}
 			}
 
