@@ -793,6 +793,14 @@ class Admin_Labs {
 			self::back( self::return_args(), is_wp_error( $result ) ? '' : 'refunded', is_wp_error( $result ) ? $result : null );
 		}
 
+		// A cancelled booking paid in cash: the money was handed back.
+		if ( 'cash_refund' === $do ) {
+			$reason = isset( $_POST['reason'] ) ? sanitize_text_field( wp_unslash( $_POST['reason'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+			$result = Lab_Orders::mark_cash_refunded( $order_id, $reason, get_current_user_id() );
+
+			self::back( self::return_args(), is_wp_error( $result ) ? '' : 'cash_refunded', is_wp_error( $result ) ? $result : null );
+		}
+
 		$result = Lab_Orders::set_status( $order_id, 'collected' === $do ? Lab_Orders::STATUS_COLLECTED : Lab_Orders::STATUS_CANCELLED );
 
 		self::back( self::return_args(), 'collected' === $do ? 'collected' : 'cancelled', is_wp_error( $result ) ? $result : null );

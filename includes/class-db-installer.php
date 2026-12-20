@@ -285,7 +285,7 @@ class Db_Installer {
 	 * @var string
 	 */
 	const LABS_DB_VERSION_OPTION = 'dak_labs_db_version';
-	const LABS_DB_VERSION        = '1.8.0'; // 1.5.0: labs.area, order items' chosen lab, orders' group_ref / booked_by. 1.6.0: order payment status/method, online payments table. 1.7.0: review-request emails table. 1.8.0: package offers (one package, many labs).
+	const LABS_DB_VERSION        = '1.10.0'; // 1.5.0: labs.area, order items' chosen lab, orders' group_ref / booked_by. 1.6.0: order payment status/method, online payments table. 1.7.0: review-request emails table. 1.8.0: package offers (one package, many labs). 1.9.0: lab billing (ledger + settlements). 1.10.0: orders' refund reason / refunded by / refunded at.
 
 	/**
 	 * Doctor change requests: clinic/session/service/video-price edits a
@@ -1107,6 +1107,9 @@ class Db_Installer {
 			payment_method VARCHAR(20) NOT NULL DEFAULT '',
 			paid_at DATETIME NULL,
 			payment_ref VARCHAR(64) NOT NULL DEFAULT '',
+			refund_reason VARCHAR(255) NOT NULL DEFAULT '',
+			refunded_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			refunded_at DATETIME NULL,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
@@ -1225,6 +1228,60 @@ class Db_Installer {
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY  (order_id),
 			KEY token_hash (token_hash),
+			KEY status (status)
+		) {$charset_collate};"
+		);
+
+		// 1.9.0: lab billing. One ledger row per paid booking (and one per
+		// refund, the same figures negative) — see Lab_Ledger; and one
+		// settlement per lab per settled period — see Lab_Settlements.
+		// Bookings paid before this are added from Billing → Labs (a preview
+		// first), not here.
+		dbDelta(
+			'CREATE TABLE ' . Lab_Ledger::table_name() . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			order_id BIGINT UNSIGNED NOT NULL,
+			lab_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			entry_type VARCHAR(20) NOT NULL DEFAULT 'payment',
+			collected_by VARCHAR(20) NOT NULL DEFAULT 'lab',
+			gross DECIMAL(12,2) NOT NULL DEFAULT 0,
+			platform_share DECIMAL(12,2) NOT NULL DEFAULT 0,
+			lab_share DECIMAL(12,2) NOT NULL DEFAULT 0,
+			balance DECIMAL(12,2) NOT NULL DEFAULT 0,
+			txn_date DATETIME NOT NULL,
+			settlement_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY order_entry (order_id,entry_type),
+			KEY lab_id (lab_id),
+			KEY txn_date (txn_date),
+			KEY settlement_id (settlement_id)
+		) {$charset_collate};"
+		);
+
+		dbDelta(
+			'CREATE TABLE ' . Lab_Settlements::table_name() . " (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			lab_id BIGINT UNSIGNED NOT NULL,
+			period_start DATE NOT NULL,
+			period_end DATE NOT NULL,
+			gross DECIMAL(12,2) NOT NULL DEFAULT 0,
+			platform_share DECIMAL(12,2) NOT NULL DEFAULT 0,
+			lab_share DECIMAL(12,2) NOT NULL DEFAULT 0,
+			held_by_platform DECIMAL(12,2) NOT NULL DEFAULT 0,
+			held_by_lab DECIMAL(12,2) NOT NULL DEFAULT 0,
+			closing_balance DECIMAL(12,2) NOT NULL DEFAULT 0,
+			direction VARCHAR(30) NOT NULL DEFAULT 'settled',
+			status VARCHAR(20) NOT NULL DEFAULT 'pending',
+			settled_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+			settled_at DATETIME NULL,
+			settled_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			notes TEXT NULL,
+			created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			KEY lab_id (lab_id),
 			KEY status (status)
 		) {$charset_collate};"
 		);

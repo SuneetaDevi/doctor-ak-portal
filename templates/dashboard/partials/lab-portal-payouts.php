@@ -10,8 +10,8 @@
  * @var array  $lab    The lab.
  * @var string $month  'Y-m'.
  * @var array  $months 'Y-m' => label, the last 12 months.
- * @var array  $rows   List of { ref, date, total, share, lab, is_paid }.
- * @var array  $totals { count, total, share, lab, unpaid }.
+ * @var array  $rows   List of { ref, date, total, share, lab, is_paid, online, held }.
+ * @var array  $totals { count, total, share, lab, unpaid, online_lab, cash_share }.
  */
 
 // Prevent direct file access.
@@ -47,7 +47,7 @@ $dak_money = function ( $amount ) {
 			echo esc_html(
 				sprintf(
 					/* translators: 1: amount the clinic owes the lab, 2: amount the lab owes the clinic. */
-					__( 'Some patients paid online, so the clinic holds that money: we owe you %1$s for those bookings. For bookings paid to you at collection, you owe the platform share of %2$s.', 'doctor-ak-portal' ),
+					__( 'Some patients paid online or at the clinic, so the clinic holds that money: we owe you %1$s for those bookings. For bookings paid to you at collection, you owe the platform share of %2$s.', 'doctor-ak-portal' ),
 					$dak_money( $totals['online_lab'] ),
 					$dak_money( $totals['cash_share'] )
 				)
@@ -83,7 +83,7 @@ $dak_money = function ( $amount ) {
 							<td data-label="<?php esc_attr_e( 'Total', 'doctor-ak-portal' ); ?>"><?php echo esc_html( $dak_money( $dak_row['total'] ) ); ?></td>
 							<td data-label="<?php esc_attr_e( 'Platform', 'doctor-ak-portal' ); ?>"><?php echo esc_html( $dak_money( $dak_row['share'] ) ); ?></td>
 							<td data-label="<?php esc_attr_e( 'Yours', 'doctor-ak-portal' ); ?>"><strong><?php echo esc_html( $dak_money( $dak_row['lab'] ) ); ?></strong></td>
-							<td data-label="<?php esc_attr_e( 'Paid', 'doctor-ak-portal' ); ?>"><span class="dak-status-pill <?php echo $dak_row['is_paid'] ? 'dak-status-pill-is-active' : 'dak-status-pill-is-pending'; ?>"><?php echo esc_html( $dak_row['is_paid'] ? ( ! empty( $dak_row['online'] ) ? __( 'Paid online', 'doctor-ak-portal' ) : __( 'Paid', 'doctor-ak-portal' ) ) : __( 'Not yet', 'doctor-ak-portal' ) ); ?></span></td>
+							<td data-label="<?php esc_attr_e( 'Paid', 'doctor-ak-portal' ); ?>"><span class="dak-status-pill <?php echo $dak_row['is_paid'] ? 'dak-status-pill-is-active' : 'dak-status-pill-is-pending'; ?>"><?php echo esc_html( $dak_row['is_paid'] ? ( ! empty( $dak_row['online'] ) ? __( 'Paid online', 'doctor-ak-portal' ) : ( ! empty( $dak_row['held'] ) ? __( 'Paid at the clinic', 'doctor-ak-portal' ) : __( 'Paid', 'doctor-ak-portal' ) ) ) : __( 'Not yet', 'doctor-ak-portal' ) ); ?></span></td>
 						</tr>
 					<?php endforeach; ?>
 				</tbody>

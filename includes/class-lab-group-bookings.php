@@ -475,6 +475,13 @@ class Lab_Group_Bookings {
 
 			$order_ids[] = $order_id;
 
+			// "Already paid" at booking: paid from the start, so the paid hook
+			// (Billing's lab ledger) hears about it as Lab_Orders::mark_paid() would.
+			if ( $paid ) {
+				/** This action is documented in Lab_Orders::mark_paid(). */
+				do_action( 'doctor_ak_lab_order_paid', (int) $order_id, $method );
+			}
+
 			// The package's tests (included in its price), then the rest at this lab's price.
 			if ( $pkg ) {
 				foreach ( Lab_Tests::find_many( $pkg['test_ids'] ) as $test ) {

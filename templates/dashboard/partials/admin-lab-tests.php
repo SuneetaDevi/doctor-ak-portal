@@ -34,6 +34,7 @@ $dak_notices = array(
 	'collected'  => __( 'Marked as sample collected.', 'doctor-ak-portal' ),
 	'paid'       => __( 'Payment recorded.', 'doctor-ak-portal' ),
 	'refunded'   => __( 'Refund sent through the payment gateway.', 'doctor-ak-portal' ),
+	'cash_refunded' => __( 'Cash refund recorded. Billing has taken the booking off the lab’s balance.', 'doctor-ak-portal' ),
 	'settings_saved' => __( 'Booking settings saved.', 'doctor-ak-portal' ),
 	'cancelled'  => __( 'Order cancelled.', 'doctor-ak-portal' ),
 	'uploaded'   => __( 'Results uploaded. The patient and doctor have been notified.', 'doctor-ak-portal' ),
@@ -303,6 +304,13 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 							<?php if ( 'online' === $order['payment_method'] && '' !== $order['payment_ref'] ) : ?>
 								<span class="dak-lab-admin-sub"><?php echo esc_html( sprintf( /* translators: %s: payment reference. */ __( 'Ref %s', 'doctor-ak-portal' ), $order['payment_ref'] ) ); ?></span>
 							<?php endif; ?>
+							<?php // A refund: when, who refunded / recorded it, and why. ?>
+							<?php if ( '' !== Lab_Orders::refund_line( $order ) ) : ?>
+								<span class="dak-lab-admin-sub"><?php echo esc_html( Lab_Orders::refund_line( $order ) ); ?></span>
+							<?php endif; ?>
+							<?php if ( Lab_Orders::PAYMENT_REFUNDED === $order['payment_status'] && '' !== $order['refund_reason'] ) : ?>
+								<span class="dak-lab-admin-sub"><?php echo esc_html( sprintf( /* translators: %s: refund reason. */ __( 'Reason: %s', 'doctor-ak-portal' ), $order['refund_reason'] ) ); ?></span>
+							<?php endif; ?>
 						<?php endif; ?>
 						<span class="dak-status-pill <?php echo esc_attr( $dak_pill[ $order['status'] ] ); ?>"><?php echo esc_html( $order['status_label'] ); ?></span>
 					</div>
@@ -352,6 +360,25 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 								<?php echo $dak_hidden(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the closure. ?>
 								<input type="text" name="reason" maxlength="200" placeholder="<?php esc_attr_e( 'Reason (optional)', 'doctor-ak-portal' ); ?>" aria-label="<?php esc_attr_e( 'Refund reason', 'doctor-ak-portal' ); ?>">
 								<button type="submit" class="dak-button dak-button-secondary dak-button-sm"><?php esc_html_e( 'Refund online payment', 'doctor-ak-portal' ); ?></button>
+							</form>
+						<?php endif; ?>
+
+						<?php // Paid in cash, then cancelled: whoever took the cash (the lab, or our desk) hands it back; this records it. ?>
+						<?php if ( Lab_Orders::can_refund_cash( $order ) ) : ?>
+							<?php
+							$dak_cash_holder = \DoctorAKPortal\Includes\Lab_Ledger::BY_PLATFORM === \DoctorAKPortal\Includes\Lab_Ledger::collected_by( $order )
+								/* translators: %s: amount. */
+								? __( 'Record that our desk gave the patient back %s in cash? Billing will take this booking off the lab’s balance. This can’t be undone.', 'doctor-ak-portal' )
+								/* translators: %s: amount. */
+								: __( 'Record that the lab gave the patient back %s in cash? Billing will take this booking off the lab’s balance. This can’t be undone.', 'doctor-ak-portal' );
+							?>
+							<form method="post" action="<?php echo esc_url( $post_url ); ?>" class="dak-lab-refund" onsubmit="return window.confirm('<?php echo esc_js( sprintf( $dak_cash_holder, $dak_money( $order['total'] ) ) ); ?>');">
+								<input type="hidden" name="action" value="<?php echo esc_attr( $actions['order'] ); ?>">
+								<input type="hidden" name="do" value="cash_refund">
+								<?php echo $dak_hidden(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in the closure. ?>
+								<?php // Required: the reason is the cash refund's only record of why (the person recording it is saved too). ?>
+								<input type="text" name="reason" maxlength="200" required placeholder="<?php esc_attr_e( 'Reason (required)', 'doctor-ak-portal' ); ?>" aria-label="<?php esc_attr_e( 'Cash refund reason', 'doctor-ak-portal' ); ?>">
+								<button type="submit" class="dak-button dak-button-secondary dak-button-sm" title="<?php esc_attr_e( 'The patient got their cash back', 'doctor-ak-portal' ); ?>"><?php esc_html_e( 'Cash refunded', 'doctor-ak-portal' ); ?></button>
 							</form>
 						<?php endif; ?>
 

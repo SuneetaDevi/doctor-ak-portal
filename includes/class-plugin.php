@@ -482,6 +482,16 @@ class Plugin {
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_get_doctor_clinic_details', $settlement_handler, 'handle_get_doctor_clinic_details' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_statement_download', $settlement_handler, 'handle_download_statement' );
 
+		// Billing → Labs: lab settlements, a lab's bookings, its statement PDF,
+		// and adding bookings paid before labs were connected to Billing.
+		$lab_billing_handler = new \DoctorAKPortal\Frontend\Lab_Billing_Handler();
+		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_lab_settlement_create', $lab_billing_handler, 'handle_create' );
+		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_lab_settlement_mark_paid', $lab_billing_handler, 'handle_mark_paid' );
+		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_lab_settlement_mark_received', $lab_billing_handler, 'handle_mark_received' );
+		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_lab_billing_details', $lab_billing_handler, 'handle_details' );
+		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_lab_ledger_backfill', $lab_billing_handler, 'handle_backfill' );
+		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_lab_statement_download', $lab_billing_handler, 'handle_download_statement' );
+
 		$admin_dashboard = new Admin_Dashboard( new Template_Loader() );
 		$this->loader->add_action( 'wp_enqueue_scripts', $admin_dashboard, 'enqueue_assets' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_appointments_filter', $admin_dashboard, 'handle_filter_appointments' );
@@ -658,6 +668,11 @@ class Plugin {
 		$this->loader->add_action( 'wp_ajax_' . \DoctorAKPortal\Includes\Lab_Booking_Slip_Pdf::AJAX_ACTION, 'DoctorAKPortal\Includes\Lab_Booking_Slip_Pdf', 'handle_print' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_lab_pay_return', 'DoctorAKPortal\Includes\Lab_Payments', 'handle_return' );
 		$this->loader->add_action( 'wp_ajax_nopriv_doctor_ak_lab_pay_return', 'DoctorAKPortal\Includes\Lab_Payments', 'handle_return' );
+
+		// Billing's lab ledger: a row when a lab booking is paid (cash, desk
+		// or online), reversed when it's refunded. See Lab_Ledger.
+		$this->loader->add_action( 'doctor_ak_lab_order_paid', 'DoctorAKPortal\Includes\Lab_Ledger', 'on_paid', 10, 1 );
+		$this->loader->add_action( 'doctor_ak_lab_order_refunded', 'DoctorAKPortal\Includes\Lab_Ledger', 'on_refunded', 10, 1 );
 
 		$symptom_checker = new Symptom_Checker( new Template_Loader() );
 		$this->loader->add_action( 'init', $symptom_checker, 'register' );

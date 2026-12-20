@@ -579,7 +579,7 @@ class Lab_Payments {
 			array( 'id' => $payment['id'] )
 		);
 
-		Lab_Orders::mark_refunded( $order['id'] );
+		Lab_Orders::mark_refunded( $order['id'], (string) $reason, get_current_user_id() );
 
 		return true;
 	}

@@ -1,7 +1,8 @@
 /**
  * Doctor AK Portal — Admin dashboard "Billing" page: create a settlement for
  * the currently-filtered doctor's outstanding balance, and mark an existing
- * settlement Paid/Received.
+ * settlement Paid/Received. Billing → Labs: the same for a lab, its
+ * bookings, and adding bookings paid before labs were connected to Billing.
  */
 ( function () {
 	'use strict';
@@ -39,6 +40,86 @@
 			} );
 		}
 
+		// Billing → Labs: a settlement for the selected lab.
+		var labPanel = document.getElementById( 'dak-lab-settlement-panel' );
+		var labForm = document.getElementById( 'dak-lab-create-settlement-form' );
+
+		if ( labForm && labPanel ) {
+			labForm.addEventListener( 'submit', function ( event ) {
+				event.preventDefault();
+				hide( 'dak-billing-settlement-error' );
+
+				var submit = labForm.querySelector( 'button[type="submit"]' );
+				var formData = new FormData();
+				formData.append( 'action', 'doctor_ak_admin_lab_settlement_create' );
+				formData.append( 'nonce', window.dakAdminBilling.nonce );
+				formData.append( 'lab_id', labPanel.getAttribute( 'data-lab-id' ) );
+				formData.append( 'period_start', valueOf( 'dak-lab-settlement-period-start' ) );
+				formData.append( 'period_end', valueOf( 'dak-lab-settlement-period-end' ) );
+				formData.append( 'notes', valueOf( 'dak-lab-settlement-notes' ) );
+
+				if ( submit ) { submit.disabled = true; }
+
+				post( formData ).then( function ( result ) {
+					if ( result.success ) {
+						if ( window.dakToast ) { window.dakToast.flash( ( result.data && result.data.message ) || 'Saved' ); }
+						window.location.reload();
+						return;
+					}
+					if ( submit ) { submit.disabled = false; }
+					showError( errorMessage( result ) );
+				} );
+			} );
+		}
+
+		document.querySelectorAll( '.dak-lab-mark-paid, .dak-lab-mark-received' ).forEach( function ( button ) {
+			button.addEventListener( 'click', function () {
+				hide( 'dak-billing-settlement-error' );
+
+				var formData = new FormData();
+				formData.append( 'action', button.classList.contains( 'dak-lab-mark-paid' ) ? 'doctor_ak_admin_lab_settlement_mark_paid' : 'doctor_ak_admin_lab_settlement_mark_received' );
+				formData.append( 'nonce', window.dakAdminBilling.nonce );
+				formData.append( 'settlement_id', button.getAttribute( 'data-settlement-id' ) );
+
+				button.disabled = true;
+
+				post( formData ).then( function ( result ) {
+					if ( result.success ) {
+						if ( window.dakToast ) { window.dakToast.flash( ( result.data && result.data.message ) || 'Saved' ); }
+						window.location.reload();
+						return;
+					}
+					button.disabled = false;
+					showError( errorMessage( result ) );
+				} );
+			} );
+		} );
+
+		// Bookings paid before labs were connected to Billing.
+		var backfillButton = document.getElementById( 'dak-lab-billing-backfill' );
+
+		if ( backfillButton ) {
+			backfillButton.addEventListener( 'click', function () {
+				hide( 'dak-billing-settlement-error' );
+
+				var formData = new FormData();
+				formData.append( 'action', 'doctor_ak_admin_lab_ledger_backfill' );
+				formData.append( 'nonce', window.dakAdminBilling.nonce );
+
+				backfillButton.disabled = true;
+
+				post( formData ).then( function ( result ) {
+					if ( result.success ) {
+						if ( window.dakToast ) { window.dakToast.flash( ( result.data && result.data.message ) || 'Saved' ); }
+						window.location.reload();
+						return;
+					}
+					backfillButton.disabled = false;
+					showError( errorMessage( result ) );
+				} );
+			} );
+		}
+
 		var detailsModal = document.getElementById( 'dak-billing-details-modal' );
 		var detailsClose = document.getElementById( 'dak-billing-details-close' );
 		var detailsBody = document.getElementById( 'dak-billing-details-body' );
@@ -53,6 +134,12 @@
 						button.getAttribute( 'data-doctor-name' ),
 						button.getAttribute( 'data-clinic-name' )
 					);
+				} );
+			} );
+
+			document.querySelectorAll( '.dak-lab-billing-view' ).forEach( function ( button ) {
+				button.addEventListener( 'click', function () {
+					openLabDetails( button.getAttribute( 'data-lab-id' ), button.getAttribute( 'data-lab-name' ) );
 				} );
 			} );
 
@@ -123,6 +210,76 @@
 					'<strong>PKR ' + formatNumber( total ) + '</strong>' +
 					'</div>';
 			} );
+		}
+
+		// One lab's outstanding bookings: each with who was paid and what it
+		// adds to (or takes off) the lab's balance.
+		function openLabDetails( labId, labName ) {
+			detailsTitle.textContent = labName + ' — outstanding bookings';
+			detailsBody.innerHTML = '<p class="dak-empty-state">Loading…</p>';
+			detailsModal.classList.add( 'is-open' );
+			detailsModal.setAttribute( 'aria-hidden', 'false' );
+			document.body.classList.add( 'dak-modal-open' );
+
+			var formData = new FormData();
+			formData.append( 'action', 'doctor_ak_admin_lab_billing_details' );
+			formData.append( 'nonce', window.dakAdminBilling.nonce );
+			formData.append( 'lab_id', labId );
+			formData.append( 'date_from', valueOf( 'dak-billing-date-from' ) );
+			formData.append( 'date_to', valueOf( 'dak-billing-date-to' ) );
+
+			post( formData ).then( function ( result ) {
+				if ( ! result.success ) {
+					detailsBody.innerHTML = '<p class="dak-empty-state">' + escapeHtml( errorMessage( result ) ) + '</p>';
+					return;
+				}
+
+				var items = result.data.items || [];
+
+				if ( 0 === items.length ) {
+					detailsBody.innerHTML = '<p class="dak-empty-state">No outstanding bookings in this period.</p>';
+					return;
+				}
+
+				var balance = 0;
+				var rows = items.map( function ( item ) {
+					balance += Number( item.balance ) || 0;
+
+					return '<li class="dak-billing-details-item' + ( item.refund ? ' is-refund' : '' ) + '">' +
+						'<span class="dak-billing-details-label"><strong>' + escapeHtml( item.ref ) + ( item.refund ? ' (refund)' : '' ) + '</strong>' +
+						'<span class="dak-billing-details-meta">' + escapeHtml( item.patient + ' · ' + item.date + ' · ' + item.via ) + '</span>' +
+						'<span class="dak-billing-details-meta">Total ' + money( item.gross ) + ' · Platform ' + money( item.platform ) + ' · Lab ' + money( item.lab ) + '</span>' +
+						( item.note ? '<span class="dak-billing-details-meta">' + escapeHtml( item.note ) + '</span>' : '' ) + '</span>' +
+						'<span class="dak-billing-details-amount">' + signedMoney( item.balance ) + '</span>' +
+						'</li>';
+				} );
+
+				detailsBody.innerHTML = '<ul class="dak-billing-details-list">' + rows.join( '' ) + '</ul>' +
+					'<div class="dak-billing-details-total">' +
+					'<span>' + ( balance >= 0 ? 'Payable to lab' : 'Receivable from lab' ) + ' <span class="dak-billing-details-meta">(+ we owe the lab · – the lab owes us)</span></span>' +
+					'<strong>' + money( Math.abs( balance ) ) + '</strong>' +
+					'</div>';
+			} );
+		}
+
+		function money( n ) {
+			var value = Number( n ) || 0;
+			return ( value < 0 ? '– ' : '' ) + 'PKR ' + formatNumber( Math.abs( value ) );
+		}
+
+		function signedMoney( n ) {
+			var value = Number( n ) || 0;
+			return ( value < 0 ? '– ' : '+ ' ) + 'PKR ' + formatNumber( Math.abs( value ) );
+		}
+
+		function showError( message ) {
+			show( 'dak-billing-settlement-error', message );
+
+			var el = document.getElementById( 'dak-billing-settlement-error' );
+
+			if ( el && el.scrollIntoView ) {
+				el.scrollIntoView( { block: 'center', behavior: 'smooth' } );
+			}
 		}
 
 		function closeDetailsModal() {

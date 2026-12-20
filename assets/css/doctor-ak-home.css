@@ -3478,7 +3478,7 @@ html[data-theme='dark'] .dak-home-help {
 .dak-home .dak-home-help-eyebrow {
 	margin: 0 0 6px !important;
 	font-size: 13px !important;
-	font-weight: 800 !important;
+	font-weight: 700 !important;
 	line-height: 1.2 !important;
 	letter-spacing: 0.1em !important;
 	text-transform: uppercase !important;
@@ -3489,7 +3489,7 @@ html[data-theme='dark'] .dak-home-help {
 	margin: 0 !important;
 	font-family: var( --dak-font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif ) !important;
 	font-size: 36px !important;
-	font-weight: 800 !important;
+	font-weight: 700 !important; /* 800 renders as a heavier face (Segoe UI Black) than the page's other headings. */
 	line-height: 1.15 !important;
 	letter-spacing: -0.01em !important;
 	text-transform: none !important;
@@ -3555,11 +3555,12 @@ html[data-theme='dark'] .dak-home-help {
 	border-radius: 22px !important;
 }
 
+/* Icon beside the title, like the other cards' icons. */
 .dak-home-help-main-head {
 	display: flex !important;
-	flex-direction: column !important;
-	align-items: flex-start !important;
-	gap: 20px !important;
+	flex-direction: row !important;
+	align-items: center !important;
+	gap: 16px !important;
 }
 
 .dak-home-help-main-icon {
@@ -3582,9 +3583,10 @@ html[data-theme='dark'] .dak-home-help {
 .dak-home .dak-home-help-main-title {
 	margin: 0 !important;
 	font-family: var( --dak-font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif ) !important;
-	font-size: 28px !important;
-	font-weight: 800 !important;
+	font-size: 26px !important;
+	font-weight: 700 !important;
 	line-height: 1.2 !important;
+	letter-spacing: -0.01em !important;
 	text-transform: none !important;
 	color: var( --dak-help-ink ) !important;
 }
@@ -3808,14 +3810,14 @@ html[data-theme='dark'] .dak-home .dak-home-help-input::placeholder {
 
 .dak-home .dak-home-help-card-title {
 	font-size: 18px !important;
-	font-weight: 800 !important;
+	font-weight: 700 !important;
 	line-height: 1.25 !important;
 	color: var( --dak-help-ink ) !important;
 }
 
 .dak-home .dak-home-help-count {
 	font-size: 34px !important;
-	font-weight: 800 !important;
+	font-weight: 700 !important;
 	line-height: 1 !important;
 	letter-spacing: -0.01em !important;
 	margin-right: 4px !important;
@@ -4553,11 +4555,17 @@ html[data-theme='dark'] .dak-home .dak-home-help-input::placeholder {
 	height: 16px !important;
 }
 
+/* The plugin's own font (it fell back to the theme's h2 font), sized to the
+   box, and broken into even lines rather than leaving one word on its own. */
 .dak-home .dak-home-labs h2 {
 	margin: 14px 0 10px !important;
-	font-size: clamp( 1.6rem, 3vw, 2.3rem ) !important;
+	font-family: var( --dak-font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif ) !important;
+	font-size: clamp( 1.5rem, 2.4vw, 2rem ) !important;
 	font-weight: 700 !important;
-	line-height: 1.15 !important;
+	line-height: 1.2 !important;
+	letter-spacing: -0.01em !important;
+	text-transform: none !important;
+	text-wrap: balance !important;
 	color: var( --dak-text ) !important;
 }
 

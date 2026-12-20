@@ -638,17 +638,111 @@ class Lab_Orders {
 	}
 
 	/**
-	 * A refunded online payment.
+	 * A refunded payment (online through the gateway, or cash handed back —
+	 * see mark_cash_refunded()).
 	 *
-	 * @param int $order_id Order ID.
-	 * @return void
+	 * Saves why and who (refund_reason / refunded_by / refunded_at). Only a
+	 * paid order changes.
+	 *
+	 * @param int    $order_id    Order ID.
+	 * @param string $reason      Why ('' if none given).
+	 * @param int    $refunded_by Staff user who refunded / recorded it (0 = unknown).
+	 * @return bool Whether this call marked it refunded.
 	 */
-	public static function mark_refunded( $order_id ) {
+	public static function mark_refunded( $order_id, $reason = '', $refunded_by = 0 ) {
 		global $wpdb;
 
-		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$wpdb->prepare( 'UPDATE ' . self::table_name() . ' SET payment_status = %s, is_paid = 0, updated_at = %s WHERE id = %d AND payment_status = %s', self::PAYMENT_REFUNDED, current_time( 'mysql' ), (int) $order_id, self::PAYMENT_PAID ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
+		$now     = current_time( 'mysql' );
+		$changed = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare( 'UPDATE ' . self::table_name() . ' SET payment_status = %s, is_paid = 0, refund_reason = %s, refunded_by = %d, refunded_at = %s, updated_at = %s WHERE id = %d AND payment_status = %s', self::PAYMENT_REFUNDED, mb_substr( trim( (string) $reason ), 0, 255 ), (int) $refunded_by, $now, $now, (int) $order_id, self::PAYMENT_PAID ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
 		);
+
+		if ( $changed ) {
+			/**
+			 * Fires once when a paid lab order is refunded.
+			 *
+			 * @param int $order_id Order ID.
+			 */
+			do_action( 'doctor_ak_lab_order_refunded', (int) $order_id );
+		}
+
+		return (bool) $changed;
+	}
+
+	/**
+	 * Whether staff can record a cash refund: a cancelled booking that was
+	 * paid in cash (at collection, or "Already paid" at our desk). Online
+	 * payments are refunded through the gateway instead (Lab_Payments).
+	 *
+	 * @param array $order Decoded order.
+	 * @return bool
+	 */
+	public static function can_refund_cash( array $order ) {
+		return self::STATUS_CANCELLED === $order['status']
+			&& self::PAYMENT_PAID === $order['payment_status']
+			&& self::METHOD_ONLINE !== $order['payment_method']
+			&& $order['total'] > 0;
+	}
+
+	/**
+	 * Records that a cancelled cash booking's money was handed back to the
+	 * patient — why, and who recorded it. Nothing is sent anywhere: the
+	 * booking becomes "Refunded" and Billing's lab ledger reverses it (the
+	 * doctor_ak_lab_order_refunded hook in mark_refunded()), so it drops off
+	 * the lab's balance.
+	 *
+	 * @param int    $order_id    Order ID.
+	 * @param string $reason      Why (required).
+	 * @param int    $recorded_by Staff user recording it.
+	 * @return true|\WP_Error
+	 */
+	public static function mark_cash_refunded( $order_id, $reason, $recorded_by ) {
+		$order  = self::find( $order_id );
+		$reason = trim( (string) $reason );
+
+		if ( ! $order || ! self::can_refund_cash( $order ) ) {
+			return new \WP_Error( 'doctor_ak_lab_cash_refund_invalid', __( 'Only a cancelled booking that was paid in cash can be marked as cash refunded.', 'doctor-ak-portal' ) );
+		}
+
+		if ( '' === $reason ) {
+			return new \WP_Error( 'doctor_ak_lab_cash_refund_reason', __( 'Please give a reason for the cash refund.', 'doctor-ak-portal' ) );
+		}
+
+		if ( ! self::mark_refunded( $order['id'], $reason, $recorded_by ) ) {
+			return new \WP_Error( 'doctor_ak_lab_cash_refund_done', __( 'This booking has already been refunded.', 'doctor-ak-portal' ) );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Who recorded a booking's refund and when, as one line ("Refunded
+	 * 15 Dec 2026, 11:00 AM by Sara Ahmed"), or '' if it isn't refunded.
+	 *
+	 * @param array $order Decoded order.
+	 * @return string
+	 */
+	public static function refund_line( array $order ) {
+		if ( self::PAYMENT_REFUNDED !== $order['payment_status'] ) {
+			return '';
+		}
+
+		$when = '' !== $order['refunded_at'] ? Dashboard_Format::datetime( $order['refunded_at'] ) : '';
+		$user = $order['refunded_by'] > 0 ? get_userdata( $order['refunded_by'] ) : false;
+		$name = $user ? trim( $user->first_name . ' ' . $user->last_name ) : '';
+		$name = '' !== $name ? $name : ( $user ? $user->display_name : '' );
+
+		if ( '' !== $when && '' !== $name ) {
+			/* translators: 1: date and time, 2: staff name. */
+			return sprintf( __( 'Refunded %1$s by %2$s', 'doctor-ak-portal' ), $when, $name );
+		}
+
+		if ( '' !== $when ) {
+			/* translators: %s: date and time. */
+			return sprintf( __( 'Refunded %s', 'doctor-ak-portal' ), $when );
+		}
+
+		return '';
 	}
 
 	/**
@@ -1043,6 +1137,10 @@ class Lab_Orders {
 			'payment_method_label' => isset( $row['payment_method'], self::payment_methods()[ $row['payment_method'] ] ) ? self::payment_methods()[ $row['payment_method'] ] : '',
 			'paid_at'           => ! empty( $row['paid_at'] ) ? (string) $row['paid_at'] : '',
 			'payment_ref'       => isset( $row['payment_ref'] ) ? (string) $row['payment_ref'] : '',
+			// A refund: why, who refunded / recorded it, and when (1.10.0).
+			'refund_reason'     => isset( $row['refund_reason'] ) ? (string) $row['refund_reason'] : '',
+			'refunded_by'       => isset( $row['refunded_by'] ) ? (int) $row['refunded_by'] : 0,
+			'refunded_at'       => ! empty( $row['refunded_at'] ) ? (string) $row['refunded_at'] : '',
 			'report_attachment_id' => $report,
 			'report_url'        => $report > 0 ? (string) wp_get_attachment_url( $report ) : '',
 			'booked_at'         => $row['booked_at'] ? (string) $row['booked_at'] : '',

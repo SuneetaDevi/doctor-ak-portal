@@ -380,8 +380,9 @@ class Lab_Portal {
 		);
 
 		$rows   = array();
-		// online_lab: paid online — the clinic holds it and owes the lab its share.
-		// cash_share: paid to the lab — the lab owes the clinic the platform share.
+		// online_lab: paid online or at the clinic's desk — the clinic holds it
+		// and owes the lab its share. cash_share: paid to the lab — the lab owes
+		// the clinic the platform share. Same rule as Billing (Lab_Ledger::collected_by()).
 		$totals = array( 'count' => 0, 'total' => 0.0, 'share' => 0.0, 'lab' => 0.0, 'unpaid' => 0, 'online_lab' => 0.0, 'cash_share' => 0.0 );
 
 		foreach ( (array) $ids as $id ) {
@@ -391,6 +392,8 @@ class Lab_Portal {
 				continue;
 			}
 
+			$held = $order['is_paid'] && \DoctorAKPortal\Includes\Lab_Ledger::BY_PLATFORM === \DoctorAKPortal\Includes\Lab_Ledger::collected_by( $order );
+
 			$rows[] = array(
 				'ref'     => '' !== $order['booking_ref'] ? $order['booking_ref'] : sprintf( 'LAB-%04d', $order['id'] ),
 				'date'    => $order['preferred_date'] ? date_i18n( 'j M', strtotime( $order['preferred_date'] ) ) : '',
@@ -399,6 +402,8 @@ class Lab_Portal {
 				'lab'     => $order['lab_amount'],
 				'is_paid' => $order['is_paid'],
 				'online'  => $order['is_paid'] && Lab_Orders::METHOD_ONLINE === $order['payment_method'],
+				// Paid to the clinic (online or at its desk), not to the lab.
+				'held'    => $held,
 			);
 
 			++$totals['count'];
@@ -407,7 +412,7 @@ class Lab_Portal {
 			$totals['lab']    += $order['lab_amount'];
 			$totals['unpaid'] += $order['is_paid'] ? 0 : 1;
 
-			if ( $order['is_paid'] && Lab_Orders::METHOD_ONLINE === $order['payment_method'] ) {
+			if ( $held ) {
 				$totals['online_lab'] += $order['lab_amount'];
 			} elseif ( $order['is_paid'] ) {
 				$totals['cash_share'] += $order['share_amount'];

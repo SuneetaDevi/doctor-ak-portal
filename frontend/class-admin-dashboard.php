@@ -2567,10 +2567,72 @@ class Admin_Dashboard {
 			$date_from       = isset( $_GET['date_from'] ) ? sanitize_text_field( wp_unslash( $_GET['date_from'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
 			$date_to         = isset( $_GET['date_to'] ) ? sanitize_text_field( wp_unslash( $_GET['date_to'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
 			$view            = isset( $_GET['view'] ) ? sanitize_key( wp_unslash( $_GET['view'] ) ) : 'doctor'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
-			$view            = in_array( $view, array( 'doctor', 'clinic' ), true ) ? $view : 'doctor';
+			$view            = in_array( $view, array( 'doctor', 'clinic', 'lab' ), true ) ? $view : 'doctor';
 
 			$dashboard_url = Page_Finder::url_for_shortcode( self::SHORTCODE_TAG );
 			$billing_url   = $dashboard_url ? add_query_arg( 'section', 'billing', $dashboard_url ) : '';
+
+			// Billing → Labs: each lab's share of paid lab bookings, what's
+			// owed either way, and lab settlements (Lab_Ledger / Lab_Settlements).
+			if ( 'lab' === $view ) {
+				$lab_id      = isset( $_GET['lab_id'] ) ? absint( wp_unslash( $_GET['lab_id'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
+				$lab_options = array();
+
+				foreach ( \DoctorAKPortal\Includes\Labs::all() as $dak_lab ) {
+					$lab_options[ $dak_lab['id'] ] = $dak_lab['name'];
+				}
+
+				$lab_id      = isset( $lab_options[ $lab_id ] ) ? $lab_id : 0;
+				$lab_filters = array(
+					'lab_id'    => $lab_id,
+					'date_from' => $date_from,
+					'date_to'   => $date_to,
+				);
+
+				// Labs A–Z; a lab deleted since keeps its rows under its number.
+				$lab_balances = array();
+
+				foreach ( \DoctorAKPortal\Includes\Lab_Ledger::balances( $lab_filters ) as $dak_lab_id => $dak_balance ) {
+					/* translators: %d: lab ID. */
+					$dak_balance['lab_name']     = isset( $lab_options[ $dak_lab_id ] ) ? $lab_options[ $dak_lab_id ] : sprintf( __( 'Lab #%d', 'doctor-ak-portal' ), $dak_lab_id );
+					$lab_balances[ $dak_lab_id ] = $dak_balance;
+				}
+
+				uasort(
+					$lab_balances,
+					function ( $a, $b ) {
+						return strcasecmp( $a['lab_name'], $b['lab_name'] );
+					}
+				);
+
+				// A new settlement's period starts at the lab's oldest unsettled booking.
+				$oldest = $lab_id > 0 ? \DoctorAKPortal\Includes\Lab_Ledger::entries( array( 'lab_id' => $lab_id ), true, 1 ) : array();
+
+				return $this->template_loader->get_template(
+					'dashboard/partials/admin-billing-labs.php',
+					array(
+						'lab_options'    => $lab_options,
+						'lab_balances'   => $lab_balances,
+						'lab_summary'    => \DoctorAKPortal\Includes\Lab_Ledger::summary( $lab_filters ),
+						'doctor_summary' => Revenue_Ledger::summary(
+							array(
+								'date_from' => $date_from,
+								'date_to'   => $date_to,
+							)
+						),
+						'settlements'    => $lab_id > 0 ? \DoctorAKPortal\Includes\Lab_Settlements::all( $lab_id ) : array(),
+						'outstanding'    => $lab_id > 0 ? ( isset( $lab_balances[ $lab_id ] ) ? $lab_balances[ $lab_id ] : array( 'bookings' => 0, 'held_by_platform' => 0.0, 'held_by_lab' => 0.0, 'balance' => 0.0 ) ) : null,
+						'oldest_date'    => $oldest ? substr( $oldest[0]['txn_date'], 0, 10 ) : '',
+						'backfill'       => \DoctorAKPortal\Includes\Lab_Ledger::backfill_preview(),
+						'billing_url'    => $billing_url,
+						'filters'        => array(
+							'lab_id'    => $lab_id,
+							'date_from' => $date_from,
+							'date_to'   => $date_to,
+						),
+					)
+				);
+			}
 
 			$doctor_options    = $this->doctor_options();
 			$clinics_by_doctor = Clinics::get_for_doctors( array_keys( $doctor_options ) );

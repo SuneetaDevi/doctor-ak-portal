@@ -54,6 +54,11 @@ $dak_direction = function ( $balance, $payable_label, $receivable_label ) {
 		<h1><?php esc_html_e( 'Billing', 'doctor-ak-portal' ); ?></h1>
 		<p><?php esc_html_e( "Doctor + clinic-wise revenue ledger — each clinic's earnings stay separate, even for the same doctor, and video consultations are always accounted on their own.", 'doctor-ak-portal' ); ?></p>
 	</div>
+	<?php // Doctors & clinics | Labs (Lab_Ledger — see admin-billing-labs.php); the dates carry across. ?>
+	<nav class="dak-segmented dak-billing-book" aria-label="<?php esc_attr_e( 'Billing for', 'doctor-ak-portal' ); ?>">
+		<a class="dak-segmented-item is-active" aria-current="page" href="<?php echo esc_url( $billing_url ); ?>"><?php esc_html_e( 'Doctors & clinics', 'doctor-ak-portal' ); ?></a>
+		<a class="dak-segmented-item" href="<?php echo esc_url( add_query_arg( array_filter( array( 'section' => 'billing', 'view' => 'lab', 'date_from' => $filters['date_from'], 'date_to' => $filters['date_to'] ) ), $billing_url ) ); ?>"><?php esc_html_e( 'Labs', 'doctor-ak-portal' ); ?></a>
+	</nav>
 </div>
 
 <div class="dak-summary-grid dak-billing-summary">

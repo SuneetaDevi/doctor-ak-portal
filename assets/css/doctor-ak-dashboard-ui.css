@@ -5529,6 +5529,46 @@ body.dak-app-page .dak-portal .dak-detail-list.dak-settlement-figures {
 	body.dak-app-page .dak-portal .dak-summary-grid.dak-billing-summary {
 		grid-template-columns: repeat( 3, minmax( 0, 1fr ) ) !important;
 	}
+
+	body.dak-app-page .dak-portal .dak-summary-grid.dak-billing-combined {
+		grid-template-columns: repeat( 2, minmax( 0, 1fr ) ) !important;
+	}
+}
+
+/* Billing → Doctors & clinics | Labs switch, and the Labs view's extras. */
+body.dak-app-page .dak-portal .dak-billing-book {
+	flex-wrap: wrap !important;
+}
+
+body.dak-app-page .dak-portal .dak-billing-subhead {
+	margin: 20px 0 10px !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+	letter-spacing: 0.02em !important;
+	text-transform: uppercase !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-billing-combined-note {
+	margin: 8px 0 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-billing-backfill {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	justify-content: space-between !important;
+	gap: 10px 16px !important;
+	margin: 0 0 16px !important;
+}
+
+body.dak-app-page .dak-portal .dak-lab-billing-backfill > span {
+	flex: 1 1 320px !important;
+	min-width: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-billing-details-item.is-refund .dak-billing-details-amount {
+	color: var( --dak-muted ) !important;
 }
 
 body.dak-app-page .dak-portal .dak-locations-editor .dak-country-name,
