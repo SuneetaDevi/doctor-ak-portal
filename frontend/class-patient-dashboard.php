@@ -16,9 +16,12 @@ use DoctorAKPortal\Includes\Lab_Orders;
 use DoctorAKPortal\Includes\Notification_Center;
 use DoctorAKPortal\Includes\Notifications;
 use DoctorAKPortal\Includes\Page_Finder;
+use DoctorAKPortal\Includes\Phone;
 use DoctorAKPortal\Includes\Role_Permissions;
 use DoctorAKPortal\Includes\Roles;
 use DoctorAKPortal\Includes\Template_Loader;
+use DoctorAKPortal\Includes\Whatsapp;
+use DoctorAKPortal\Includes\Whatsapp_Codes;
 
 // Prevent direct file access.
 if ( ! defined( 'ABSPATH' ) ) {
@@ -182,6 +185,9 @@ class Patient_Dashboard {
 
 		// "Reports" shared with an appointment before the consultation.
 		Appointment_Reports_Handler::enqueue();
+
+		// Settings → "WhatsApp number" (only while WhatsApp codes work).
+		Whatsapp_Handler::enqueue();
 
 		wp_enqueue_script(
 			'doctor-ak-portal-appointment-reschedule',
@@ -391,6 +397,15 @@ class Patient_Dashboard {
 	 */
 	private function render_settings_tab( \WP_User $user ) {
 		$notify_preferences = Notifications::user_preferences( $user->ID );
+		$whatsapp_number    = null;
+
+		if ( Whatsapp::can_send( 'login_code' ) ) {
+			$whatsapp_number = array(
+				'display'     => Phone::format_display( (string) get_user_meta( $user->ID, 'doctor_ak_phone_number', true ) ),
+				'verified'    => Whatsapp_Codes::is_verified( $user->ID ),
+				'profile_url' => self::tab_url( Page_Finder::url_for_shortcode( self::SHORTCODE_TAG ), 'profile' ),
+			);
+		}
 
 		return $this->template_loader->get_template(
 			'dashboard/partials/dashboard-settings-tab.php',
@@ -400,6 +415,8 @@ class Patient_Dashboard {
 				'notify_cancelled'      => $notify_preferences['cancelled'],
 				'notify_announcements'  => $notify_preferences['announcements'],
 				'notify_review_request' => $notify_preferences['review_request'],
+				'notify_whatsapp'       => Whatsapp::is_active() ? $notify_preferences['whatsapp'] : null,
+				'whatsapp_number'       => $whatsapp_number,
 			)
 		);
 	}

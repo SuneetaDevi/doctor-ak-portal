@@ -1147,3 +1147,51 @@
 		margin-left: 0 !important;
 	}
 }
+
+/* Login: "Log in with a WhatsApp code". */
+.dak-acct .dak-wa-login {
+	margin: 18px 0 0 !important;
+}
+
+.dak-acct .dak-wa-login-or {
+	display: flex !important;
+	align-items: center !important;
+	gap: 12px !important;
+	margin: 0 0 18px !important;
+	font-size: 0.9rem !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-acct .dak-wa-login-or::before,
+.dak-acct .dak-wa-login-or::after {
+	content: "" !important;
+	flex: 1 1 auto !important;
+	height: 1px !important;
+	background: var( --dak-border ) !important;
+}
+
+.dak-acct .dak-wa-login .dak-acct-hint {
+	margin: 0 0 16px !important;
+}
+
+/* The account buttons set their own display, so hide explicitly. */
+.dak-acct .dak-wa-login .dak-hidden,
+.dak-acct .dak-wa-login.is-open .dak-wa-login-or,
+.dak-acct .dak-wa-login.is-open #dak-wa-login-open {
+	display: none !important;
+}
+
+.dak-acct .dak-wa-login.is-open {
+	margin-top: 0 !important;
+}
+
+.dak-acct .dak-wa-login-back {
+	margin: 16px 0 0 !important;
+	text-align: center !important;
+}
+
+.dak-acct #dak-wa-login-resend:disabled {
+	color: var( --dak-muted ) !important;
+	cursor: default !important;
+	text-decoration: none !important;
+}

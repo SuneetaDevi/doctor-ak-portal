@@ -148,9 +148,10 @@ class Notifications {
 	 * @param bool      $cancelled      Receive "cancellation" emails.
 	 * @param bool      $announcements  Receive "new blog post/service" announcement emails.
 	 * @param bool|null $review_request Receive "How was your appointment?" emails; null leaves it unchanged (only patients see this toggle).
+	 * @param bool|null $whatsapp       Receive WhatsApp messages; null leaves it unchanged (only patients see this toggle, while WhatsApp is on).
 	 * @return void
 	 */
-	public static function save_user_preferences( $user_id, $booking, $paid, $cancelled, $announcements = true, $review_request = null ) {
+	public static function save_user_preferences( $user_id, $booking, $paid, $cancelled, $announcements = true, $review_request = null, $whatsapp = null ) {
 		update_user_meta( $user_id, 'doctor_ak_notify_booking', $booking ? '1' : '0' );
 		update_user_meta( $user_id, 'doctor_ak_notify_paid', $paid ? '1' : '0' );
 		update_user_meta( $user_id, 'doctor_ak_notify_cancelled', $cancelled ? '1' : '0' );
@@ -159,6 +160,10 @@ class Notifications {
 		if ( null !== $review_request ) {
 			update_user_meta( $user_id, 'doctor_ak_notify_review_request', $review_request ? '1' : '0' );
 		}
+
+		if ( null !== $whatsapp ) {
+			update_user_meta( $user_id, 'doctor_ak_notify_whatsapp', $whatsapp ? '1' : '0' );
+		}
 	}
 
 	/**
@@ -166,7 +171,7 @@ class Notifications {
 	 * Settings → Notifications toggles.
 	 *
 	 * @param int $user_id WP user ID.
-	 * @return array { booking: bool, paid: bool, cancelled: bool, announcements: bool, review_request: bool }
+	 * @return array { booking: bool, paid: bool, cancelled: bool, announcements: bool, review_request: bool, whatsapp: bool }
 	 */
 	public static function user_preferences( $user_id ) {
 		return array(
@@ -175,6 +180,7 @@ class Notifications {
 			'cancelled'      => self::user_wants( $user_id, 'cancelled' ),
 			'announcements'  => self::user_wants( $user_id, 'announcements' ),
 			'review_request' => self::user_wants( $user_id, 'review_request' ),
+			'whatsapp'       => self::user_wants( $user_id, 'whatsapp' ),
 		);
 	}
 

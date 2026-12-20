@@ -12,6 +12,7 @@ use DoctorAKPortal\Admin\Locations_Settings;
 use DoctorAKPortal\Admin\Role_Permissions_Settings;
 use DoctorAKPortal\Admin\Notification_Settings;
 use DoctorAKPortal\Admin\Swich_Settings;
+use DoctorAKPortal\Admin\Whatsapp_Settings;
 use DoctorAKPortal\Frontend\Admin_Dashboard;
 use DoctorAKPortal\Frontend\Policy_Pages;
 use DoctorAKPortal\Frontend\Public_Pages;
@@ -52,6 +53,7 @@ use DoctorAKPortal\Frontend\Symptom_Checker;
 use DoctorAKPortal\Frontend\Symptom_Mappings_Handler;
 use DoctorAKPortal\Frontend\Crm_Handler;
 use DoctorAKPortal\Frontend\Login_Handler;
+use DoctorAKPortal\Frontend\Whatsapp_Handler;
 use DoctorAKPortal\Frontend\Notification_Handler;
 use DoctorAKPortal\Frontend\Patient_Appointment_Handler;
 use DoctorAKPortal\Frontend\Patient_Dashboard;
@@ -172,6 +174,16 @@ class Plugin {
 		$role_permissions_settings = new Role_Permissions_Settings();
 		$this->loader->add_action( 'admin_menu', $role_permissions_settings, 'register_menu' );
 		$this->loader->add_action( 'admin_init', $role_permissions_settings, 'register_settings' );
+
+		// Settings → WhatsApp: connect the clinic number (Embedded Signup),
+		// message switches, test send, log; and the "disconnected" notice.
+		$whatsapp_settings = new Whatsapp_Settings();
+		$this->loader->add_action( 'admin_menu', $whatsapp_settings, 'register_menu' );
+		$this->loader->add_action( 'admin_init', $whatsapp_settings, 'register_settings' );
+		$this->loader->add_action( 'admin_enqueue_scripts', $whatsapp_settings, 'enqueue_assets' );
+		$this->loader->add_action( 'wp_ajax_' . Whatsapp_Settings::AJAX_CONNECT, $whatsapp_settings, 'handle_connect' );
+		$this->loader->add_action( 'admin_post_doctor_ak_whatsapp_admin', $whatsapp_settings, 'handle_action' );
+		$this->loader->add_action( 'admin_notices', 'DoctorAKPortal\Includes\Whatsapp', 'render_admin_notice' );
 	}
 
 	/**
@@ -350,6 +362,25 @@ class Plugin {
 		$this->loader->add_action( Notifications::CRON_HOOK, $notifications, 'send_reminders' );
 		$this->loader->add_filter( 'cron_schedules', 'DoctorAKPortal\\Includes\\Notifications', 'add_cron_interval' );
 		$this->loader->add_action( Notifications::VIDEO_LINK_CRON_HOOK, $notifications, 'send_video_link_emails' );
+
+		// WhatsApp: patient messages next to the emails (each switchable on
+		// Settings → WhatsApp), sent in the background; Meta's webhook
+		// (delivery updates, disconnect alerts); the patient's number check;
+		// the message log is trimmed to 90 days.
+		$this->loader->add_action( 'doctor_ak_appointment_created', 'DoctorAKPortal\Includes\Whatsapp_Notifications', 'on_created', 20, 1 );
+		$this->loader->add_action( 'doctor_ak_appointment_paid', 'DoctorAKPortal\Includes\Whatsapp_Notifications', 'on_paid', 20 );
+		$this->loader->add_action( 'doctor_ak_appointment_rescheduled', 'DoctorAKPortal\Includes\Whatsapp_Notifications', 'on_rescheduled', 20 );
+		$this->loader->add_action( 'doctor_ak_appointment_cancelled', 'DoctorAKPortal\Includes\Whatsapp_Notifications', 'on_cancelled', 20 );
+		$this->loader->add_action( 'doctor_ak_lab_booking_sms', 'DoctorAKPortal\Includes\Whatsapp_Notifications', 'on_lab_booking', 10, 3 );
+		$this->loader->add_action( Notifications::CRON_HOOK, 'DoctorAKPortal\Includes\Whatsapp_Notifications', 'send_reminders', 15 );
+		$this->loader->add_action( Notifications::CRON_HOOK, 'DoctorAKPortal\Includes\Whatsapp_Queue', 'purge', 40 );
+		$this->loader->add_action( Notifications::CRON_HOOK, 'DoctorAKPortal\Includes\Whatsapp', 'daily_check', 41 );
+		$this->loader->add_action( Whatsapp_Queue::HOOK, 'DoctorAKPortal\Includes\Whatsapp_Queue', 'process' );
+		$this->loader->add_action( 'wp_ajax_' . Whatsapp::WEBHOOK_ACTION, 'DoctorAKPortal\Includes\Whatsapp_Webhook', 'handle' );
+		$this->loader->add_action( 'wp_ajax_nopriv_' . Whatsapp::WEBHOOK_ACTION, 'DoctorAKPortal\Includes\Whatsapp_Webhook', 'handle' );
+		$whatsapp_handler = new Whatsapp_Handler();
+		$this->loader->add_action( 'wp_ajax_doctor_ak_whatsapp_verify_send', $whatsapp_handler, 'handle_send' );
+		$this->loader->add_action( 'wp_ajax_doctor_ak_whatsapp_verify_check', $whatsapp_handler, 'handle_check' );
 
 		// "How was your appointment?" — scheduled when an appointment is
 		// completed, sent by its own single event (the hourly cron sweeps up
@@ -739,6 +770,9 @@ class Plugin {
 		$this->loader->add_action( 'wp_enqueue_scripts', $login_handler, 'enqueue_assets' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_login', $login_handler, 'handle_login' );
 		$this->loader->add_action( 'wp_ajax_nopriv_doctor_ak_login', $login_handler, 'handle_login' );
+		// "Log in with a WhatsApp code" (patients with a verified number).
+		$this->loader->add_action( 'wp_ajax_nopriv_doctor_ak_whatsapp_login_send', $login_handler, 'handle_whatsapp_send' );
+		$this->loader->add_action( 'wp_ajax_nopriv_doctor_ak_whatsapp_login_check', $login_handler, 'handle_whatsapp_login' );
 
 		$forgot_password_handler = new Forgot_Password_Handler();
 		$this->loader->add_action( 'wp_enqueue_scripts', $forgot_password_handler, 'enqueue_assets' );

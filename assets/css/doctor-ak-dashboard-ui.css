@@ -9370,3 +9370,41 @@ body.dak-app-page .dak-portal .dak-lab-pack-singles summary {
 body.dak-app-page .dak-portal .dak-lab-pack-run {
 	margin-top: 18px !important;
 }
+/* ---- Patient: Settings → WhatsApp number -------------------------------- */
+body.dak-app-page .dak-portal .dak-wa-verify .dak-settings-row .dak-button {
+	flex: 0 0 auto !important;
+	white-space: nowrap !important;
+}
+
+body.dak-app-page .dak-portal .dak-wa-verify-step {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: flex-end !important;
+	gap: 12px !important;
+	margin-top: 12px !important;
+}
+
+body.dak-app-page .dak-portal .dak-wa-verify-step.dak-hidden {
+	display: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-wa-verify-step .dak-field {
+	flex: 0 1 220px !important;
+	margin: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-wa-verify-step input {
+	letter-spacing: 0.3em !important;
+	font-variant-numeric: tabular-nums !important;
+}
+
+@media ( max-width: 600px ) {
+	body.dak-app-page .dak-portal .dak-wa-verify .dak-settings-row {
+		flex-wrap: wrap !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-wa-verify-step .dak-field,
+	body.dak-app-page .dak-portal .dak-wa-verify-step .dak-button {
+		flex: 1 1 100% !important;
+	}
+}

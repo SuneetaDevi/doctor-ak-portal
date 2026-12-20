@@ -316,6 +316,18 @@ $appointment_group_labels = array(
 			</a>
 		<?php endif; ?>
 
+		<?php if ( \DoctorAKPortal\Includes\Whatsapp_Codes::needs_verification( $user->ID ) ) : ?>
+			<?php // Phone number not verified on WhatsApp yet — verifying unlocks code login. ?>
+			<a class="dak-lab-nudge dak-wa-nudge" href="<?php echo esc_url( $settings_url . '#dak-wa-verify' ); ?>">
+				<span class="dak-lab-nudge-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.8a7.2 7.2 0 0 0-6.3 10.7L2.8 17.2l3.8-.9A7.2 7.2 0 1 0 10 2.8z"/><path d="M7.4 7.6c.2 1.9 2.4 4.3 4.6 4.9l1-1.1-1.4-.8-.6.6c-.8-.3-1.8-1.3-2.1-2.1l.6-.6-.8-1.4-1.3.5z"/></svg></span>
+				<span class="dak-lab-nudge-text">
+					<strong><?php esc_html_e( 'Verify your WhatsApp number', 'doctor-ak-portal' ); ?></strong>
+					<span><?php esc_html_e( 'Then you can log in with a code on WhatsApp — no password needed.', 'doctor-ak-portal' ); ?></span>
+				</span>
+				<span class="dak-button dak-button-primary dak-button-sm"><?php esc_html_e( 'Verify', 'doctor-ak-portal' ); ?></span>
+			</a>
+		<?php endif; ?>
+
 		<?php if ( $next_appointment ) : ?>
 			<section class="dak-next-appointment" aria-labelledby="dak-next-appointment-title">
 				<div class="dak-next-appointment-when">

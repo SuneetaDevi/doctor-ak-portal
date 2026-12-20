@@ -298,6 +298,15 @@ class Db_Installer {
 	const CHANGE_REQUESTS_DB_VERSION        = '1.0.0';
 
 	/**
+	 * WhatsApp message log (number, type, delivery status — no message
+	 * text), see Whatsapp_Queue.
+	 *
+	 * @var string
+	 */
+	const WHATSAPP_DB_VERSION_OPTION = 'dak_whatsapp_db_version';
+	const WHATSAPP_DB_VERSION        = '1.0.0';
+
+	/**
 	 * Option name guarding the one-time legacy-data migration so it never
 	 * runs more than once.
 	 *
@@ -392,6 +401,9 @@ class Db_Installer {
 		self::create_change_requests_table();
 		update_option( self::CHANGE_REQUESTS_DB_VERSION_OPTION, self::CHANGE_REQUESTS_DB_VERSION );
 
+		self::create_whatsapp_tables();
+		update_option( self::WHATSAPP_DB_VERSION_OPTION, self::WHATSAPP_DB_VERSION );
+
 		if ( ! get_option( self::MIGRATION_OPTION ) ) {
 			self::migrate_legacy_data();
 			update_option( self::MIGRATION_OPTION, 'yes' );
@@ -439,6 +451,7 @@ class Db_Installer {
 			&& self::CRM_DB_VERSION === get_option( self::CRM_DB_VERSION_OPTION )
 			&& self::LABS_DB_VERSION === get_option( self::LABS_DB_VERSION_OPTION )
 			&& self::CHANGE_REQUESTS_DB_VERSION === get_option( self::CHANGE_REQUESTS_DB_VERSION_OPTION )
+			&& self::WHATSAPP_DB_VERSION === get_option( self::WHATSAPP_DB_VERSION_OPTION )
 		) {
 			return;
 		}
@@ -1289,6 +1302,39 @@ class Db_Installer {
 		// Labs made before 1.5.0 get their main branch's area from their address.
 		Labs::backfill_area();
 		Lab_Demo_Data::upgrade_installed();
+	}
+
+	/**
+	 * Runs dbDelta() against the WhatsApp message log — one row per message
+	 * sent (number, type, template, delivery status, time; never the text).
+	 * See Whatsapp_Queue.
+	 *
+	 * @return void
+	 */
+	private static function create_whatsapp_tables() {
+		global $wpdb;
+
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+		$table_name      = Whatsapp_Queue::table_name();
+		$charset_collate = $wpdb->get_charset_collate();
+
+		$sql = "CREATE TABLE {$table_name} (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			wamid VARCHAR(128) NOT NULL DEFAULT '',
+			recipient VARCHAR(20) NOT NULL DEFAULT '',
+			type VARCHAR(30) NOT NULL DEFAULT '',
+			template VARCHAR(100) NOT NULL DEFAULT '',
+			status VARCHAR(20) NOT NULL DEFAULT 'queued',
+			error VARCHAR(255) NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			KEY wamid (wamid),
+			KEY created_at (created_at)
+		) {$charset_collate};";
+
+		dbDelta( $sql );
 	}
 
 	/**

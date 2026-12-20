@@ -10,7 +10,10 @@ namespace DoctorAKPortal\Frontend;
 use DoctorAKPortal\Includes\Assets;
 use DoctorAKPortal\Includes\Authentication;
 use DoctorAKPortal\Includes\Page_Finder;
+use DoctorAKPortal\Includes\Phone;
 use DoctorAKPortal\Includes\Roles;
+use DoctorAKPortal\Includes\Whatsapp;
+use DoctorAKPortal\Includes\Whatsapp_Codes;
 
 // Prevent direct file access.
 if ( ! defined( 'ABSPATH' ) ) {
@@ -95,6 +98,144 @@ class Login_Handler {
 			array(
 				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
 				'nonce'   => wp_create_nonce( self::NONCE_ACTION ),
+			)
+		);
+
+		// "Log in with a WhatsApp code" (only while WhatsApp codes work).
+		if ( Whatsapp::can_send( 'login_code' ) ) {
+			wp_enqueue_script(
+				'doctor-ak-portal-whatsapp-login',
+				DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-whatsapp-login.js',
+				array( 'doctor-ak-portal-login' ),
+				Assets::version( 'assets/js/doctor-ak-whatsapp-login.js' ),
+				true
+			);
+
+			wp_localize_script(
+				'doctor-ak-portal-whatsapp-login',
+				'dakWhatsappLogin',
+				array(
+					'wait'         => Whatsapp_Codes::RESEND_WAIT,
+					'enterPhone'   => __( 'Enter your WhatsApp number.', 'doctor-ak-portal' ),
+					'enterCode'    => __( 'Enter the 6-digit code from WhatsApp.', 'doctor-ak-portal' ),
+					'sendLabel'    => __( 'Send code', 'doctor-ak-portal' ),
+					'loginLabel'   => __( 'Log in', 'doctor-ak-portal' ),
+					'resendIn'     => __( 'Send a new code in %d s', 'doctor-ak-portal' ),
+					'resend'       => __( 'Send a new code', 'doctor-ak-portal' ),
+					'genericError' => __( 'We couldn’t sign you in just now. Please check your connection and try again.', 'doctor-ak-portal' ),
+				)
+			);
+		}
+	}
+
+	/**
+	 * The WhatsApp number posted by the code-login form, in E.164 form, or ''.
+	 *
+	 * @return string
+	 */
+	private function posted_whatsapp_number() {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- callers verify the nonce first.
+		$combined = Phone::sanitize_from_request(
+			isset( $_POST['phone_country_code'] ) ? sanitize_text_field( wp_unslash( $_POST['phone_country_code'] ) ) : '',
+			isset( $_POST['phone_number'] ) ? sanitize_text_field( wp_unslash( $_POST['phone_number'] ) ) : ''
+		);
+		// phpcs:enable
+
+		return is_wp_error( $combined ) ? '' : Whatsapp::normalize( $combined );
+	}
+
+	/**
+	 * Shared checks for the two code-login endpoints.
+	 *
+	 * @return void Sends a JSON error and exits when a check fails.
+	 */
+	private function guard_whatsapp_login() {
+		if ( ! check_ajax_referer( self::NONCE_ACTION, 'nonce', false ) ) {
+			wp_send_json_error( array( 'message' => __( 'Your session has expired. Please refresh the page and try again.', 'doctor-ak-portal' ) ), 403 );
+		}
+
+		if ( is_user_logged_in() ) {
+			wp_send_json_error( array( 'message' => __( 'You are already logged in.', 'doctor-ak-portal' ) ) );
+		}
+
+		if ( ! Whatsapp::can_send( 'login_code' ) ) {
+			wp_send_json_error( array( 'message' => __( 'WhatsApp codes aren’t available right now. Please sign in with your password.', 'doctor-ak-portal' ) ) );
+		}
+	}
+
+	/**
+	 * AJAX: "Log in with a WhatsApp code", step 1 — sends a code when the
+	 * number is a patient's verified number. The reply is the same either
+	 * way, so it doesn't reveal whether an account has that number.
+	 *
+	 * @return void
+	 */
+	public function handle_whatsapp_send() {
+		$this->guard_whatsapp_login();
+
+		$phone = $this->posted_whatsapp_number();
+
+		if ( '' === $phone ) {
+			wp_send_json_error( array( 'message' => __( 'Enter your WhatsApp number.', 'doctor-ak-portal' ), 'field' => 'phone_number' ) );
+		}
+
+		$throttle = Whatsapp_Codes::throttle( $phone );
+
+		if ( is_wp_error( $throttle ) ) {
+			wp_send_json_error( array( 'message' => $throttle->get_error_message() ) );
+		}
+
+		$user = Whatsapp_Codes::user_for_login( $phone );
+
+		if ( $user ) {
+			// A failed send is logged for the admin; the reply stays the same.
+			Whatsapp_Codes::send( Whatsapp_Codes::PURPOSE_LOGIN, $phone, $user->ID );
+		}
+
+		wp_send_json_success(
+			array(
+				'message' => __( 'If this number is verified on a patient account, a 6-digit code is on its way on WhatsApp. It can take a minute and works for 10 minutes.', 'doctor-ak-portal' ),
+			)
+		);
+	}
+
+	/**
+	 * AJAX: "Log in with a WhatsApp code", step 2 — checks the code and
+	 * signs the patient in.
+	 *
+	 * @return void
+	 */
+	public function handle_whatsapp_login() {
+		$this->guard_whatsapp_login();
+
+		$phone       = $this->posted_whatsapp_number();
+		$code        = isset( $_POST['code'] ) ? sanitize_text_field( wp_unslash( $_POST['code'] ) ) : '';
+		$remember    = ! empty( $_POST['remember'] );
+		$redirect_to = isset( $_POST['redirect_to'] ) ? sanitize_text_field( wp_unslash( $_POST['redirect_to'] ) ) : '';
+
+		$user_id = Whatsapp_Codes::check( Whatsapp_Codes::PURPOSE_LOGIN, $phone, $code );
+
+		if ( is_wp_error( $user_id ) ) {
+			wp_send_json_error( array( 'message' => $user_id->get_error_message(), 'field' => 'code' ) );
+		}
+
+		// Still the same eligible account (not deactivated, number unchanged).
+		$user = Whatsapp_Codes::user_for_login( $phone );
+
+		if ( ! $user || (int) $user->ID !== (int) $user_id ) {
+			wp_send_json_error( array( 'message' => __( 'That code is wrong or has expired. Check the latest WhatsApp message, or ask for a new code.', 'doctor-ak-portal' ), 'field' => 'code' ) );
+		}
+
+		wp_set_current_user( $user->ID );
+		wp_set_auth_cookie( $user->ID, $remember, is_ssl() );
+
+		/** This action is documented in wp-includes/user.php */
+		do_action( 'wp_login', $user->user_login, $user );
+
+		wp_send_json_success(
+			array(
+				'message'  => __( 'Login successful. Redirecting…', 'doctor-ak-portal' ),
+				'redirect' => $this->redirect_url_for_user( $user, $redirect_to ),
 			)
 		);
 	}

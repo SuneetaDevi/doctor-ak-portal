@@ -36,6 +36,12 @@
 				formData.append( 'review_request', reviewRequest.checked ? '1' : '0' );
 			}
 
+			var whatsapp = document.getElementById( 'dak-notify-whatsapp' );
+
+			if ( whatsapp ) {
+				formData.append( 'whatsapp', whatsapp.checked ? '1' : '0' );
+			}
+
 			fetch( window.dakNotifications.ajaxUrl, { method: 'POST', body: formData, credentials: 'same-origin' } )
 				.then( function ( response ) { return response.json(); } )
 				.then( function ( result ) {

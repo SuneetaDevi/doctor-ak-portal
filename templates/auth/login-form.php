@@ -93,6 +93,12 @@ if ( '' !== $redirect_to && $register_url ) {
 				</button>
 			</form>
 
+			<?php
+			if ( \DoctorAKPortal\Includes\Whatsapp::can_send( 'login_code' ) ) {
+				echo $loader->get_template( 'auth/partials/whatsapp-login.php', array( 'redirect_to' => $redirect_to ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- partial escapes its own output.
+			}
+			?>
+
 			<?php if ( $register_url ) : ?>
 				<p class="dak-acct-switch">
 					<?php esc_html_e( 'New here?', 'doctor-ak-portal' ); ?>

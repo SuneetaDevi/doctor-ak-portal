@@ -241,14 +241,15 @@ class Mail_Queue {
 
 	/**
 	 * Schedules a background job: Action Scheduler when available,
-	 * otherwise WP-Cron (spawned at the end of this request).
+	 * otherwise WP-Cron (spawned at the end of this request). Also used by
+	 * Whatsapp_Queue.
 	 *
 	 * @param string $hook  Action hook.
 	 * @param array  $args  Arguments.
 	 * @param int    $delay Seconds from now.
 	 * @return bool
 	 */
-	private static function schedule_hook( $hook, array $args, $delay = 0 ) {
+	public static function schedule_hook( $hook, array $args, $delay = 0 ) {
 		if ( function_exists( 'as_enqueue_async_action' ) && function_exists( 'as_schedule_single_action' ) ) {
 			$action_id = $delay > 0
 				? as_schedule_single_action( time() + $delay, $hook, $args, 'doctor-ak-portal' )

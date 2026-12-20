@@ -107,7 +107,9 @@ class Notification_Handler {
 			isset( $_POST['announcements'] ) && '1' === $_POST['announcements'],
 			// Only the patient dashboard shows this toggle; other dashboards
 			// don't send it, which leaves the stored preference untouched.
-			isset( $_POST['review_request'] ) ? '1' === $_POST['review_request'] : null
+			isset( $_POST['review_request'] ) ? '1' === $_POST['review_request'] : null,
+			// Same for WhatsApp (patients only, while WhatsApp is on).
+			isset( $_POST['whatsapp'] ) ? '1' === $_POST['whatsapp'] : null
 		);
 
 		wp_send_json_success( array( 'message' => __( 'Notification preferences saved.', 'doctor-ak-portal' ) ) );
