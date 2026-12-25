@@ -820,24 +820,27 @@ if ( $dak_help_clinics_url && $stats['clinics_count'] > 0 ) {
 
 	<?php if ( '' !== $lab_tests_url ) : ?>
 		<?php
-		// Lab tests advert: what it is in a line, the perks, and popular tests
-		// one tap from booking. Always shown, like Services; prices and the
+		// Lab tests advert, laid out like "How can we help": heading row, a mint
+		// "three steps" card with the button, and popular tests one tap from
+		// booking. Always shown, like Services; prices and the
 		// popular tests appear once labs are set up.
 		$dak_lab_home = ! $lab_promo || $lab_promo['home'];
 		?>
 		<section class="dak-home-section dak-home-labs<?php echo $lab_promo && ! empty( $lab_promo['popular'] ) ? '' : ' is-compact'; ?>" aria-labelledby="dak-home-labs-title">
-			<div class="dak-home-labs-copy">
-				<span class="dak-home-labs-badge"><?php echo $dak_home_icons['flask']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?><?php esc_html_e( 'Lab tests', 'doctor-ak-portal' ); ?></span>
-				<h2 id="dak-home-labs-title">
-					<?php
-					echo esc_html(
-						$dak_lab_home
-							? __( 'Lab tests at home, results online.', 'doctor-ak-portal' )
-							: __( 'Book lab tests online, get results online.', 'doctor-ak-portal' )
-					);
-					?>
-				</h2>
-				<p>
+			<div class="dak-home-labs-head">
+				<div>
+					<p class="dak-home-labs-eyebrow"><?php esc_html_e( 'Lab tests', 'doctor-ak-portal' ); ?></p>
+					<h2 class="dak-home-labs-title" id="dak-home-labs-title">
+						<?php
+						echo esc_html(
+							$dak_lab_home
+								? __( 'Lab tests at home, results online.', 'doctor-ak-portal' )
+								: __( 'Book lab tests online, get results online.', 'doctor-ak-portal' )
+						);
+						?>
+					</h2>
+				</div>
+				<p class="dak-home-labs-lead">
 					<?php
 					echo esc_html(
 						$lab_promo && $lab_promo['labs'] > 1
@@ -847,50 +850,87 @@ if ( $dak_help_clinics_url && $stats['clinics_count'] > 0 ) {
 					);
 					?>
 				</p>
-				<ul class="dak-home-labs-perks">
-					<?php if ( $dak_lab_home ) : ?>
-						<li><?php echo $dak_home_icons['check']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?><?php esc_html_e( 'Home sample collection', 'doctor-ak-portal' ); ?></li>
-					<?php endif; ?>
-					<li><?php echo $dak_home_icons['check']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?><?php esc_html_e( 'Prices shown before you book', 'doctor-ak-portal' ); ?></li>
-					<li><?php echo $dak_home_icons['check']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?><?php esc_html_e( 'Results in your patient portal', 'doctor-ak-portal' ); ?></li>
-				</ul>
-				<div class="dak-home-labs-actions">
-					<a class="dak-button dak-button-primary dak-button-lg" href="<?php echo esc_url( $lab_tests_url ); ?>">
-						<?php esc_html_e( 'Book a lab test', 'doctor-ak-portal' ); ?>
-						<?php echo $dak_home_icons['arrow']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?>
-					</a>
-					<?php if ( $lab_promo ) : ?>
-						<span class="dak-home-labs-from">
-							<?php
-							/* translators: 1: number of tests, 2: lowest price. */
-							echo esc_html( sprintf( __( '%1$d tests · from PKR %2$s', 'doctor-ak-portal' ), $lab_promo['tests'], number_format_i18n( $lab_promo['from'] ) ) );
-							?>
-						</span>
-					<?php endif; ?>
-				</div>
 			</div>
 
-			<?php if ( $lab_promo && ! empty( $lab_promo['popular'] ) ) : ?>
-				<ul class="dak-home-labs-tests" aria-label="<?php esc_attr_e( 'Popular tests', 'doctor-ak-portal' ); ?>">
-					<?php foreach ( $lab_promo['popular'] as $dak_test ) : ?>
+			<div class="dak-home-labs-grid">
+				<div class="dak-home-labs-main">
+					<div class="dak-home-labs-main-head">
+						<span class="dak-home-labs-main-icon" aria-hidden="true"><?php echo $dak_home_icons['flask']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?></span>
+						<h3 class="dak-home-labs-main-title"><?php esc_html_e( 'Book in three easy steps', 'doctor-ak-portal' ); ?></h3>
+					</div>
+
+					<ol class="dak-home-labs-steps">
 						<li>
-							<a class="dak-home-labs-test" href="<?php echo esc_url( add_query_arg( 'tests', $dak_test['id'], $lab_tests_url ) . '#dak-labs-picker' ); ?>">
-								<span class="dak-home-labs-test-name"><?php echo esc_html( $dak_test['name'] ); ?></span>
-								<span class="dak-home-labs-test-meta"><?php echo esc_html( implode( ' · ', array_filter( array( $dak_test['sample'], $dak_test['report'] ? sprintf( /* translators: %s: e.g. "Same day". */ __( 'Report: %s', 'doctor-ak-portal' ), $dak_test['report'] ) : '' ) ) ) ); ?></span>
-								<span class="dak-home-labs-test-foot">
-									<strong>
-										<?php
-										/* translators: %s: lowest price. */
-										echo esc_html( sprintf( __( 'from PKR %s', 'doctor-ak-portal' ), number_format_i18n( $dak_test['from'] ) ) );
-										?>
-									</strong>
-									<span><?php esc_html_e( 'Book', 'doctor-ak-portal' ); ?> <span aria-hidden="true">→</span></span>
-								</span>
-							</a>
+							<span class="dak-home-labs-step-num" aria-hidden="true">1</span>
+							<span class="dak-home-labs-step-body">
+								<strong><?php esc_html_e( 'Pick your tests', 'doctor-ak-portal' ); ?></strong>
+								<span><?php esc_html_e( 'Prices shown before you book', 'doctor-ak-portal' ); ?></span>
+							</span>
 						</li>
-					<?php endforeach; ?>
-				</ul>
-			<?php endif; ?>
+						<li>
+							<span class="dak-home-labs-step-num" aria-hidden="true">2</span>
+							<span class="dak-home-labs-step-body">
+								<strong><?php echo esc_html( $dak_lab_home ? __( 'Home sample collection', 'doctor-ak-portal' ) : __( 'Visit the lab', 'doctor-ak-portal' ) ); ?></strong>
+								<span><?php echo esc_html( $dak_lab_home ? __( 'Or visit the lab — pay at collection', 'doctor-ak-portal' ) : __( 'Pay at collection', 'doctor-ak-portal' ) ); ?></span>
+							</span>
+						</li>
+						<li>
+							<span class="dak-home-labs-step-num" aria-hidden="true">3</span>
+							<span class="dak-home-labs-step-body">
+								<strong><?php esc_html_e( 'Get your results online', 'doctor-ak-portal' ); ?></strong>
+								<span><?php esc_html_e( 'Results in your patient portal', 'doctor-ak-portal' ); ?></span>
+							</span>
+						</li>
+					</ol>
+
+					<div class="dak-home-labs-actions">
+						<a class="dak-button dak-button-primary" href="<?php echo esc_url( $lab_tests_url ); ?>">
+							<?php esc_html_e( 'Book a lab test', 'doctor-ak-portal' ); ?>
+							<?php echo $dak_home_icons['arrow']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?>
+						</a>
+						<?php if ( $lab_promo ) : ?>
+							<span class="dak-home-labs-from">
+								<?php
+								/* translators: 1: number of tests, 2: lowest price. */
+								echo esc_html( sprintf( __( '%1$d tests · from PKR %2$s', 'doctor-ak-portal' ), $lab_promo['tests'], number_format_i18n( $lab_promo['from'] ) ) );
+								?>
+							</span>
+						<?php endif; ?>
+					</div>
+				</div>
+
+				<?php if ( $lab_promo && ! empty( $lab_promo['popular'] ) ) : ?>
+					<div class="dak-home-labs-popular">
+						<div class="dak-home-labs-popular-head">
+							<h3 class="dak-home-labs-popular-title" id="dak-home-labs-popular-title"><?php esc_html_e( 'Popular tests', 'doctor-ak-portal' ); ?></h3>
+							<a class="dak-home-labs-popular-all" href="<?php echo esc_url( $lab_tests_url ); ?>"><?php esc_html_e( 'View all', 'doctor-ak-portal' ); ?> <span aria-hidden="true">→</span></a>
+						</div>
+						<ul class="dak-home-labs-tests" aria-labelledby="dak-home-labs-popular-title">
+							<?php foreach ( $lab_promo['popular'] as $dak_test ) : ?>
+								<li>
+									<a class="dak-home-labs-test" href="<?php echo esc_url( add_query_arg( 'tests', $dak_test['id'], $lab_tests_url ) . '#dak-labs-picker' ); ?>">
+										<span class="dak-home-labs-test-icon" aria-hidden="true"><?php echo $dak_home_icons['flask']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?></span>
+										<span class="dak-home-labs-test-body">
+											<span class="dak-home-labs-test-name"><?php echo esc_html( $dak_test['name'] ); ?></span>
+											<span class="dak-home-labs-test-meta"><?php echo esc_html( implode( ' · ', array_filter( array( $dak_test['sample'], $dak_test['report'] ? sprintf( /* translators: %s: e.g. "Same day". */ __( 'Report: %s', 'doctor-ak-portal' ), $dak_test['report'] ) : '' ) ) ) ); ?></span>
+										</span>
+										<span class="dak-home-labs-test-price">
+											<span><?php esc_html_e( 'from', 'doctor-ak-portal' ); ?></span>
+											<strong>
+												<?php
+												/* translators: %s: lowest price. */
+												echo esc_html( sprintf( __( 'PKR %s', 'doctor-ak-portal' ), number_format_i18n( $dak_test['from'] ) ) );
+												?>
+											</strong>
+										</span>
+										<span class="dak-home-labs-test-go" aria-hidden="true"><?php echo $dak_home_icons['chevron']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?></span>
+									</a>
+								</li>
+							<?php endforeach; ?>
+						</ul>
+					</div>
+				<?php endif; ?>
+			</div>
 		</section>
 	<?php endif; ?>
 

@@ -2000,6 +2000,23 @@ html.dak-hsm-locked body {
 	margin-right: auto !important;
 }
 
+/* Same size and weight as the page's other big section titles ("How can we
+   help you today?", "Lab tests at home, results online.") — the shared
+   600 weight renders as Segoe UI Semibold, which reads as another font. */
+.dak-home .dak-home-specialties-header h2 {
+	font-size: 36px !important;
+	font-weight: 700 !important;
+	line-height: 1.15 !important;
+	letter-spacing: -0.01em !important;
+	text-wrap: balance !important;
+}
+
+@media ( max-width: 767px ) {
+	.dak-home .dak-home-specialties-header h2 {
+		font-size: 24px !important;
+	}
+}
+
 .dak-home-specialties-grid {
 	display: grid !important;
 	grid-template-columns: repeat( 6, minmax( 0, 1fr ) ) !important;
@@ -4523,87 +4540,197 @@ html[data-theme='dark'] .dak-home .dak-home-help-input::placeholder {
 	}
 }
 
+/* Home "Lab tests" section — laid out like "How can we help you today?"
+   above it: the same heading row (eyebrow, title, supporting line on the
+   right), a light-mint card with the three booking steps and the button,
+   and the popular tests as a clean list in a white card. Local colour
+   tokens are built on the shared --dak-* ones, with dark-mode values. */
 .dak-home-labs {
-	display: grid !important;
-	grid-template-columns: minmax( 0, 1fr ) minmax( 0, 1.1fr ) !important;
-	gap: 32px !important;
-	align-items: center !important;
-	padding: 40px !important;
-	border: 1px solid var( --dak-border ) !important;
-	border-radius: 28px !important;
-	background:
-		radial-gradient( circle at 0% 0%, var( --dak-primary-tint ) 0%, transparent 55% ),
-		var( --dak-bg-card ) !important;
+	--dak-labs-ink: #16202a;
+	--dak-labs-body: #4b5563;
+	--dak-labs-border: #dce5e1;
+	--dak-labs-mint: var( --dak-primary-tint );
+	--dak-labs-mint-border: #d4e7dd;
+	--dak-labs-green: var( --dak-primary );
+	--dak-labs-shadow: 0 10px 24px rgba( 16, 60, 46, 0.12 );
 }
 
-.dak-home-labs-badge {
+html[data-theme='dark'] .dak-home-labs {
+	--dak-labs-ink: var( --dak-text );
+	--dak-labs-body: #b9c0c9;
+	--dak-labs-border: #262d2a;
+	--dak-labs-mint: #0f1f18;
+	--dak-labs-mint-border: #1f3a2d;
+	--dak-labs-green: #7fd3ab;
+	--dak-labs-shadow: 0 10px 24px rgba( 0, 0, 0, 0.6 );
+}
+
+.dak-home-labs-head {
+	display: flex !important;
+	align-items: flex-end !important;
+	justify-content: space-between !important;
+	gap: var( --dak-space-4 ) var( --dak-space-6 ) !important;
+	margin: 0 0 var( --dak-space-5 ) !important;
+}
+
+.dak-home .dak-home-labs-eyebrow {
+	margin: 0 0 6px !important;
+	font-size: 13px !important;
+	font-weight: 700 !important;
+	line-height: 1.2 !important;
+	letter-spacing: 0.1em !important;
+	text-transform: uppercase !important;
+	color: var( --dak-labs-green ) !important;
+}
+
+/* Same face, size and weight as "How can we help you today?". */
+.dak-home .dak-home-labs-title {
+	margin: 0 !important;
+	font-family: var( --dak-font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif ) !important;
+	font-size: 36px !important;
+	font-weight: 700 !important;
+	line-height: 1.15 !important;
+	letter-spacing: -0.01em !important;
+	text-transform: none !important;
+	text-wrap: balance !important;
+	color: var( --dak-labs-ink ) !important;
+}
+
+.dak-home .dak-home-labs-lead {
+	flex: 0 1 26rem !important;
+	margin: 0 !important;
+	padding-bottom: 4px !important;
+	font-size: 16px !important;
+	line-height: 1.5 !important;
+	text-align: right !important;
+	color: var( --dak-labs-body ) !important;
+}
+
+.dak-home-labs-grid {
+	display: grid !important;
+	grid-template-columns: minmax( 0, 1fr ) minmax( 0, 1fr ) !important;
+	gap: 20px !important;
+	align-items: stretch !important;
+}
+
+/* No priced tests yet: just the steps card, full width. */
+.dak-home-labs.is-compact .dak-home-labs-grid {
+	grid-template-columns: minmax( 0, 1fr ) !important;
+}
+
+/* Steps card — light mint, like "Not sure who to see?". */
+.dak-home-labs-main {
+	display: flex !important;
+	flex-direction: column !important;
+	min-width: 0 !important;
+	padding: 32px !important;
+	background: var( --dak-labs-mint ) !important;
+	border: 1px solid var( --dak-labs-mint-border ) !important;
+	border-radius: 22px !important;
+}
+
+.dak-home-labs-main-head {
+	display: flex !important;
+	align-items: center !important;
+	gap: 16px !important;
+}
+
+.dak-home-labs-main-icon {
 	display: inline-flex !important;
 	align-items: center !important;
-	gap: 8px !important;
-	padding: 6px 14px 6px 10px !important;
-	border-radius: 999px !important;
-	background: var( --dak-primary ) !important;
-	color: #fff !important;
-	font-size: 13px !important;
-	font-weight: 800 !important;
-	letter-spacing: 0.05em !important;
-	text-transform: uppercase !important;
+	justify-content: center !important;
+	flex: 0 0 auto !important;
+	width: 56px !important;
+	height: 56px !important;
+	border-radius: 16px !important;
+	background: var( --dak-bg-card ) !important;
+	color: var( --dak-labs-green ) !important;
 }
 
-.dak-home-labs-badge svg {
-	width: 16px !important;
-	height: 16px !important;
+.dak-home-labs-main-icon svg {
+	width: 28px !important;
+	height: 28px !important;
 }
 
-/* The plugin's own font (it fell back to the theme's h2 font), sized to the
-   box, and broken into even lines rather than leaving one word on its own. */
-.dak-home .dak-home-labs h2 {
-	margin: 14px 0 10px !important;
+.dak-home .dak-home-labs-main-title {
+	margin: 0 !important;
 	font-family: var( --dak-font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif ) !important;
-	font-size: clamp( 1.5rem, 2.4vw, 2rem ) !important;
+	font-size: 26px !important;
 	font-weight: 700 !important;
 	line-height: 1.2 !important;
 	letter-spacing: -0.01em !important;
 	text-transform: none !important;
-	text-wrap: balance !important;
-	color: var( --dak-text ) !important;
+	color: var( --dak-labs-ink ) !important;
 }
 
-.dak-home-labs-copy > p {
-	margin: 0 0 16px !important;
-	font-size: 16px !important;
-	line-height: 1.55 !important;
-	color: var( --dak-muted ) !important;
-}
-
-.dak-home-labs-perks {
+/* Numbered steps joined by a thin line. */
+.dak-home-labs-steps {
+	position: relative !important;
 	display: flex !important;
 	flex-direction: column !important;
-	gap: 8px !important;
-	margin: 0 0 22px !important;
+	gap: 18px !important;
+	margin: 24px 0 28px !important;
 	padding: 0 !important;
 	list-style: none !important;
 }
 
-.dak-home-labs-perks li {
+.dak-home-labs-steps::before {
+	content: '' !important;
+	position: absolute !important;
+	top: 18px !important;
+	bottom: 18px !important;
+	left: 17px !important;
+	width: 2px !important;
+	background: var( --dak-labs-mint-border ) !important;
+}
+
+.dak-home-labs-steps li {
+	position: relative !important;
 	display: flex !important;
 	align-items: center !important;
-	gap: 10px !important;
+	gap: 14px !important;
 	margin: 0 !important;
-	font-weight: 600 !important;
-	color: var( --dak-text ) !important;
+	padding: 0 !important;
 	list-style: none !important;
 }
 
-.dak-home-labs-perks svg {
+.dak-home-labs-step-num {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
 	flex: 0 0 auto !important;
-	width: 22px !important;
-	height: 22px !important;
-	padding: 4px !important;
-	box-sizing: border-box !important;
+	width: 36px !important;
+	height: 36px !important;
 	border-radius: 50% !important;
-	background: var( --dak-primary-tint ) !important;
-	color: var( --dak-primary ) !important;
+	background: var( --dak-labs-green ) !important;
+	color: #fff !important;
+	font-size: 15px !important;
+	font-weight: 700 !important;
+	line-height: 1 !important;
+}
+
+html[data-theme='dark'] .dak-home-labs-step-num {
+	color: #0b1410 !important;
+}
+
+.dak-home-labs-step-body {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 2px !important;
+	min-width: 0 !important;
+}
+
+.dak-home-labs-step-body strong {
+	font-size: 16px !important;
+	font-weight: 700 !important;
+	line-height: 1.3 !important;
+	color: var( --dak-labs-ink ) !important;
+}
+
+.dak-home-labs-step-body span {
+	font-size: 14px !important;
+	line-height: 1.4 !important;
+	color: var( --dak-labs-body ) !important;
 }
 
 .dak-home-labs-actions {
@@ -4611,6 +4738,7 @@ html[data-theme='dark'] .dak-home .dak-home-help-input::placeholder {
 	flex-wrap: wrap !important;
 	align-items: center !important;
 	gap: 12px 18px !important;
+	margin-top: auto !important;
 }
 
 .dak-home-labs-actions .dak-button {
@@ -4618,14 +4746,56 @@ html[data-theme='dark'] .dak-home .dak-home-help-input::placeholder {
 }
 
 .dak-home-labs-from {
+	font-size: 15px !important;
 	font-weight: 700 !important;
-	color: var( --dak-primary ) !important;
+	color: var( --dak-labs-green ) !important;
+}
+
+/* Popular tests — a white card with list rows. */
+.dak-home-labs-popular {
+	display: flex !important;
+	flex-direction: column !important;
+	min-width: 0 !important;
+	padding: 24px !important;
+	background: var( --dak-bg-card ) !important;
+	border: 1px solid var( --dak-labs-border ) !important;
+	border-radius: 22px !important;
+}
+
+.dak-home-labs-popular-head {
+	display: flex !important;
+	align-items: baseline !important;
+	justify-content: space-between !important;
+	gap: 12px !important;
+	margin: 0 0 10px !important;
+	padding: 0 8px !important;
+}
+
+.dak-home .dak-home-labs-popular-title {
+	margin: 0 !important;
+	font-family: var( --dak-font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif ) !important;
+	font-size: 20px !important;
+	font-weight: 700 !important;
+	line-height: 1.25 !important;
+	text-transform: none !important;
+	color: var( --dak-labs-ink ) !important;
+}
+
+.dak-home .dak-home-labs-popular-all {
+	font-size: 15px !important;
+	font-weight: 700 !important;
+	color: var( --dak-labs-green ) !important;
+	text-decoration: none !important;
+	white-space: nowrap !important;
+}
+
+.dak-home .dak-home-labs-popular-all:hover {
+	text-decoration: underline !important;
 }
 
 .dak-home-labs-tests {
-	display: grid !important;
-	grid-template-columns: repeat( 2, minmax( 0, 1fr ) ) !important;
-	gap: 14px !important;
+	display: flex !important;
+	flex-direction: column !important;
 	margin: 0 !important;
 	padding: 0 !important;
 	list-style: none !important;
@@ -4633,74 +4803,237 @@ html[data-theme='dark'] .dak-home .dak-home-help-input::placeholder {
 
 .dak-home-labs-tests li {
 	margin: 0 !important;
+	padding: 0 !important;
 	list-style: none !important;
 }
 
-.dak-home-labs-test {
-	display: flex !important;
-	flex-direction: column !important;
-	gap: 6px !important;
-	height: 100% !important;
-	box-sizing: border-box !important;
-	padding: 18px !important;
-	border: 1px solid var( --dak-border ) !important;
-	border-radius: 18px !important;
-	background: var( --dak-bg-card ) !important;
-	box-shadow: 0 8px 22px rgba( 16, 60, 46, 0.07 ) !important;
-	color: var( --dak-text ) !important;
-	text-decoration: none !important;
-	transition: transform 0.15s ease, border-color 0.15s ease !important;
+.dak-home-labs-tests li + li {
+	border-top: 1px solid var( --dak-labs-border ) !important;
 }
 
-.dak-home-labs-test:hover,
-.dak-home-labs-test:focus-visible {
-	border-color: var( --dak-primary ) !important;
-	transform: translateY( -2px ) !important;
+.dak-home .dak-home-labs-test {
+	display: flex !important;
+	align-items: center !important;
+	gap: 14px !important;
+	padding: 14px 8px !important;
+	border-radius: 14px !important;
+	color: var( --dak-labs-ink ) !important;
+	text-decoration: none !important;
+	transition: background-color 0.15s ease !important;
+}
+
+.dak-home .dak-home-labs-test:hover {
+	background: var( --dak-labs-mint ) !important;
+	color: var( --dak-labs-ink ) !important;
+}
+
+.dak-home .dak-home-labs-test:focus-visible {
+	outline: 3px solid var( --dak-labs-green ) !important;
+	outline-offset: 2px !important;
+}
+
+.dak-home-labs-test-icon {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	flex: 0 0 auto !important;
+	width: 42px !important;
+	height: 42px !important;
+	border-radius: 12px !important;
+	background: var( --dak-labs-mint ) !important;
+	color: var( --dak-labs-green ) !important;
+}
+
+.dak-home-labs-test-icon svg {
+	width: 20px !important;
+	height: 20px !important;
+}
+
+.dak-home-labs-test-body {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 3px !important;
+	flex: 1 1 auto !important;
+	min-width: 0 !important;
 }
 
 .dak-home-labs-test-name {
 	font-size: 16px !important;
 	font-weight: 700 !important;
 	line-height: 1.3 !important;
+	color: var( --dak-labs-ink ) !important;
 }
 
 .dak-home-labs-test-meta {
 	font-size: 13px !important;
-	color: var( --dak-muted ) !important;
+	line-height: 1.35 !important;
+	color: var( --dak-labs-body ) !important;
 }
 
-.dak-home-labs-test-foot {
+.dak-home-labs-test-price {
 	display: flex !important;
-	align-items: center !important;
-	justify-content: space-between !important;
-	gap: 8px !important;
-	margin-top: auto !important;
-	padding-top: 8px !important;
-	font-size: 14px !important;
+	flex-direction: column !important;
+	align-items: flex-end !important;
+	flex: 0 0 auto !important;
+	line-height: 1.2 !important;
+	text-align: right !important;
+}
+
+.dak-home-labs-test-price span {
+	font-size: 12px !important;
+	color: var( --dak-labs-body ) !important;
+}
+
+.dak-home-labs-test-price strong {
+	font-size: 15px !important;
 	font-weight: 700 !important;
-	color: var( --dak-primary ) !important;
+	color: var( --dak-labs-ink ) !important;
+	white-space: nowrap !important;
 }
 
-.dak-home-labs-test-foot strong {
-	color: var( --dak-text ) !important;
+.dak-home-labs-test-go {
+	display: inline-flex !important;
+	flex: 0 0 auto !important;
+	color: var( --dak-labs-green ) !important;
+	transition: transform 0.15s ease !important;
 }
 
-@media ( max-width: 960px ) {
-	.dak-home-labs {
-		grid-template-columns: minmax( 0, 1fr ) !important;
-		padding: 26px 20px !important;
+.dak-home-labs-test-go svg {
+	width: 18px !important;
+	height: 18px !important;
+}
+
+.dak-home .dak-home-labs-test:hover .dak-home-labs-test-go {
+	transform: translateX( 3px ) !important;
+}
+
+/* No popular tests beside it: the steps run side by side on wide screens. */
+@media ( min-width: 901px ) {
+	.dak-home-labs.is-compact .dak-home-labs-steps {
+		flex-direction: row !important;
+		gap: 24px !important;
+	}
+
+	.dak-home-labs.is-compact .dak-home-labs-steps::before {
+		display: none !important;
+	}
+
+	.dak-home-labs.is-compact .dak-home-labs-steps li {
+		flex: 1 1 0 !important;
 	}
 }
 
-@media ( max-width: 480px ) {
-	.dak-home-labs-tests {
+/* Tablet: steps card across the top, popular tests beneath it. */
+@media ( max-width: 1100px ) {
+	.dak-home .dak-home-labs-lead {
+		flex-basis: 20rem !important;
+	}
+}
+
+@media ( max-width: 900px ) {
+	.dak-home-labs-grid {
 		grid-template-columns: minmax( 0, 1fr ) !important;
 	}
 }
 
-/* No priced tests yet: just the message, full width. */
-.dak-home-labs.is-compact {
-	grid-template-columns: minmax( 0, 1fr ) !important;
+/* Phones: like the help section — no side line, smaller title and cards. */
+@media ( max-width: 767px ) {
+	.dak-home-labs-head {
+		display: block !important;
+		margin-bottom: var( --dak-space-4 ) !important;
+	}
+
+	.dak-home .dak-home-labs-title {
+		font-size: 24px !important;
+	}
+
+	.dak-home .dak-home-labs-lead {
+		margin-top: 8px !important;
+		padding: 0 !important;
+		font-size: 15px !important;
+		text-align: left !important;
+	}
+
+	.dak-home-labs-grid {
+		gap: 12px !important;
+	}
+
+	.dak-home-labs-main {
+		padding: 20px !important;
+	}
+
+	.dak-home-labs-main-icon {
+		width: 44px !important;
+		height: 44px !important;
+		border-radius: 12px !important;
+	}
+
+	.dak-home-labs-main-icon svg {
+		width: 22px !important;
+		height: 22px !important;
+	}
+
+	.dak-home .dak-home-labs-main-title {
+		font-size: 20px !important;
+	}
+
+	.dak-home-labs-steps {
+		gap: 14px !important;
+		margin: 18px 0 20px !important;
+	}
+
+	.dak-home-labs-steps::before {
+		top: 16px !important;
+		bottom: 16px !important;
+		left: 15px !important;
+	}
+
+	.dak-home-labs-step-num {
+		width: 32px !important;
+		height: 32px !important;
+		font-size: 14px !important;
+	}
+
+	.dak-home-labs-step-body strong {
+		font-size: 15px !important;
+	}
+
+	.dak-home-labs-step-body span {
+		font-size: 13px !important;
+	}
+
+	.dak-home-labs-actions .dak-button {
+		justify-content: center !important;
+		width: 100% !important;
+	}
+
+	.dak-home-labs-from {
+		width: 100% !important;
+		text-align: center !important;
+	}
+
+	.dak-home-labs-popular {
+		padding: 16px 12px !important;
+	}
+
+	.dak-home .dak-home-labs-test {
+		gap: 12px !important;
+		padding: 12px 6px !important;
+	}
+
+	.dak-home-labs-test-icon {
+		width: 36px !important;
+		height: 36px !important;
+		border-radius: 10px !important;
+	}
+
+	.dak-home-labs-test-name {
+		font-size: 15px !important;
+	}
+
+	.dak-home-labs-test-go {
+		display: none !important;
+	}
 }
 
 /* Search popup: the Area step under the location (optional). */
