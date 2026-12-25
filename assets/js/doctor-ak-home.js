@@ -29,7 +29,180 @@
 		initVideoGallery();
 		initHeroSearch();
 		initHomeHelp();
+		initVideoLazyLoad();
+		initReveal();
+		initStatCount();
+		initLabSteps();
+		initFaqAccordion();
+		initClinicTicker();
 	} );
+
+	/**
+	 * Whether the visitor asked for less motion — every animation below is
+	 * skipped when they did.
+	 *
+	 * @return {boolean}
+	 */
+	function reducedMotion() {
+		return !! ( window.matchMedia && window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches );
+	}
+
+	/**
+	 * Scroll reveal: blocks fade up into place the first time they scroll
+	 * into view, those arriving together a little after one another (see
+	 * .dak-reveal in doctor-ak-home.css). Nothing is hidden until this runs,
+	 * so without JavaScript the page simply shows everything; anything
+	 * already on screen when the page loads is left alone (no flash), and
+	 * with "reduce motion" set nothing is hidden at all.
+	 */
+	function initReveal() {
+		var home = document.querySelector( '.dak-home' );
+
+		if ( ! home || reducedMotion() || ! ( 'IntersectionObserver' in window ) ) {
+			return;
+		}
+
+		// Horizontal scrollers (and every card row on a phone) reveal as one
+		// block — a card waiting off to the side would otherwise still be
+		// blank when it is swiped into view.
+		var wide = window.matchMedia && window.matchMedia( '(min-width: 768px)' ).matches;
+
+		var selectors = [
+			'.dak-home-help-head',
+			'.dak-home-help-main',
+			'.dak-home-help-card',
+			'.dak-home-labs-head',
+			'.dak-home-labs-main',
+			'.dak-home-labs-popular',
+			'.dak-home-specialties-header',
+			'.dak-home-specialties .dak-spec-item',
+			'.dak-home-services-header',
+			wide ? '.dak-home-service-row' : '.dak-home-services-list',
+			'.dak-featured-doctors-header',
+			'.dak-featured-doctors-slider',
+			'.dak-home-clinics-header',
+			'.dak-home-clinics-ticker',
+			'.dak-home-videos-header',
+			'.dak-home-videos-slider',
+			'.dak-home-blogs-header',
+			'.dak-home-blogs .dak-blog-card',
+			'.dak-home-faq-intro',
+			'.dak-home-faq-item',
+			'.dak-home-join-doctors-copy',
+			'.dak-home-join-doctors-card',
+			'.dak-home-join-doctors-list li',
+			'.dak-home-best-header',
+			'.dak-home-best-link',
+		];
+
+		var chips = home.querySelectorAll( '.dak-home-help-chip-list li' );
+
+		Array.prototype.forEach.call( chips, function ( chip, index ) {
+			chip.style.setProperty( '--dak-chip-index', index );
+		} );
+
+		var items = Array.prototype.filter.call( home.querySelectorAll( selectors.join( ',' ) ), function ( el ) {
+			// Already on screen at load: leave it as it is.
+			return el.getBoundingClientRect().top > window.innerHeight;
+		} );
+
+		if ( ! items.length ) {
+			return;
+		}
+
+		var observer = new IntersectionObserver( function ( entries ) {
+			var shown = entries.filter( function ( entry ) {
+				return entry.isIntersecting;
+			} ).map( function ( entry ) {
+				return entry.target;
+			} );
+
+			// Stagger in page order: 70ms apart, at most 5 steps.
+			shown.sort( function ( a, b ) {
+				return a.compareDocumentPosition( b ) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+			} );
+
+			shown.forEach( function ( el, index ) {
+				el.style.setProperty( '--dak-reveal-delay', Math.min( index, 5 ) * 70 + 'ms' );
+				el.classList.add( 'is-revealed' );
+				observer.unobserve( el );
+			} );
+		}, { rootMargin: '0px 0px -4% 0px', threshold: 0.08 } );
+
+		items.forEach( function ( el ) {
+			el.classList.add( 'dak-reveal' );
+			observer.observe( el );
+		} );
+
+		home.classList.add( 'dak-reveal-ready' );
+	}
+
+	/**
+	 * Stats strip: each number counts up from 0 once, the first time the
+	 * strip is on screen. The real value is already in the HTML (and is put
+	 * back exactly at the end); the width is held while counting so nothing
+	 * around it moves.
+	 */
+	function initStatCount() {
+		var strip = document.querySelector( '[data-dak-stats]' );
+
+		if ( ! strip || reducedMotion() || ! ( 'IntersectionObserver' in window ) || ! window.requestAnimationFrame ) {
+			return;
+		}
+
+		var numbers = strip.querySelectorAll( '[data-dak-count]' );
+		var format;
+
+		try {
+			format = new Intl.NumberFormat( document.documentElement.lang || undefined );
+		} catch ( e ) {
+			format = { format: String };
+		}
+
+		function count( el ) {
+			var target = parseInt( el.getAttribute( 'data-dak-count' ), 10 );
+			var suffix = el.getAttribute( 'data-dak-suffix' ) || '';
+			var finalText = el.textContent;
+			var duration = 1400;
+			var start = null;
+
+			if ( ! target || target < 1 ) {
+				return;
+			}
+
+			el.style.minWidth = Math.ceil( el.getBoundingClientRect().width ) + 'px';
+
+			function step( now ) {
+				if ( null === start ) {
+					start = now;
+				}
+
+				var progress = Math.min( ( now - start ) / duration, 1 );
+				var eased = 1 - Math.pow( 1 - progress, 3 );
+
+				el.textContent = format.format( Math.round( target * eased ) ) + suffix;
+
+				if ( progress < 1 ) {
+					window.requestAnimationFrame( step );
+				} else {
+					el.textContent = finalText;
+				}
+			}
+
+			window.requestAnimationFrame( step );
+		}
+
+		var observer = new IntersectionObserver( function ( entries ) {
+			if ( ! entries.some( function ( entry ) { return entry.isIntersecting; } ) ) {
+				return;
+			}
+
+			observer.disconnect();
+			Array.prototype.forEach.call( numbers, count );
+		}, { threshold: 0.5 } );
+
+		observer.observe( strip );
+	}
 
 	/**
 	 * Hero slides: one shown at a time, cross-fading. The active dot's fill
@@ -1666,5 +1839,163 @@
 
 	function toRad( degrees ) {
 		return degrees * ( Math.PI / 180 );
+	}
+
+	/**
+	 * Lab steps: the green line down the step track draws itself the first
+	 * time the card is on screen (CSS keeps it drawn when this never runs).
+	 */
+	function initLabSteps() {
+		var steps = document.querySelector( '.dak-home-labs-steps' );
+
+		if ( ! steps ) {
+			return;
+		}
+
+		if ( reducedMotion() || ! ( 'IntersectionObserver' in window ) ) {
+			steps.classList.add( 'is-drawn' );
+			return;
+		}
+
+		var observer = new IntersectionObserver( function ( entries ) {
+			if ( entries[ 0 ].isIntersecting ) {
+				steps.classList.add( 'is-drawn' );
+				observer.disconnect();
+			}
+		}, { threshold: 0.5 } );
+
+		observer.observe( steps );
+	}
+
+	/**
+	 * FAQ: the <details> items open and close with a short height glide
+	 * instead of snapping. Plain <details> behaviour (no script, or reduced
+	 * motion) is unchanged.
+	 */
+	function initFaqAccordion() {
+		if ( reducedMotion() ) {
+			return;
+		}
+
+		Array.prototype.forEach.call( document.querySelectorAll( '.dak-home-faq-item' ), function ( item ) {
+			var summary = item.querySelector( 'summary' );
+			var running = null;
+
+			if ( ! summary || 'function' !== typeof item.animate ) {
+				return;
+			}
+
+			summary.addEventListener( 'click', function ( event ) {
+				var start   = item.offsetHeight;
+				var opening = ! item.open || item.classList.contains( 'is-closing' );
+				var end;
+
+				event.preventDefault();
+
+				if ( running ) {
+					running.cancel();
+				}
+
+				if ( opening ) {
+					item.classList.remove( 'is-closing' );
+					item.open = true;
+					end = item.offsetHeight;
+				} else {
+					item.classList.add( 'is-closing' );
+					end = summary.offsetHeight + ( item.offsetHeight - item.clientHeight );
+				}
+
+				item.style.overflow = 'hidden';
+
+				running = item.animate(
+					{ height: [ start + 'px', end + 'px' ] },
+					{ duration: 280, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' }
+				);
+
+				running.onfinish = function () {
+					running = null;
+					item.style.overflow = '';
+
+					if ( ! opening ) {
+						item.open = false;
+						item.classList.remove( 'is-closing' );
+					}
+				};
+
+				running.oncancel = function () {
+					running = null;
+				};
+			} );
+		} );
+	}
+
+	/**
+	 * Clinics ticker: a pause/resume button (it keeps moving otherwise —
+	 * WCAG 2.2.2), and a touch pauses it for a moment so a card can be read
+	 * and tapped on a phone. Hover and keyboard focus pause it in CSS.
+	 */
+	function initClinicTicker() {
+		var ticker = document.querySelector( '[data-dak-marquee]' );
+		var button = ticker ? ticker.querySelector( '[data-dak-marquee-toggle]' ) : null;
+		var resume;
+
+		if ( ! ticker || ! button || reducedMotion() ) {
+			return;
+		}
+
+		ticker.classList.add( 'is-ready' );
+
+		button.addEventListener( 'click', function () {
+			var paused = ticker.classList.toggle( 'is-paused' );
+
+			button.setAttribute( 'aria-pressed', paused ? 'true' : 'false' );
+		} );
+
+		ticker.addEventListener( 'touchstart', function () {
+			window.clearTimeout( resume );
+			ticker.classList.add( 'is-touching' );
+		}, { passive: true } );
+
+		[ 'touchend', 'touchcancel' ].forEach( function ( type ) {
+			ticker.addEventListener( type, function () {
+				resume = window.setTimeout( function () {
+					ticker.classList.remove( 'is-touching' );
+				}, 2500 );
+			}, { passive: true } );
+		} );
+	}
+
+	/**
+	 * Clinic clips are served with preload="none", so the page downloads
+	 * nothing for them up front; each one fetches its first frame only as
+	 * it comes near the screen (initVideoGallery() then plays the ones in
+	 * view).
+	 */
+	function initVideoLazyLoad() {
+		var videos = document.querySelectorAll( '.dak-home-videos [data-gallery-video]' );
+
+		if ( ! videos.length ) {
+			return;
+		}
+
+		if ( ! ( 'IntersectionObserver' in window ) ) {
+			Array.prototype.forEach.call( videos, function ( video ) {
+				video.preload = 'metadata';
+			} );
+			return;
+		}
+
+		var observer = new IntersectionObserver( function ( entries ) {
+			entries.forEach( function ( entry ) {
+				if ( entry.isIntersecting ) {
+					entry.target.preload = 'metadata';
+					observer.unobserve( entry.target );
+				}
+			} );
+		}, { rootMargin: '400px 0px' } );
+
+		Array.prototype.forEach.call( videos, function ( video ) {
+			observer.observe( video );
+		} );
 	}
 } )();

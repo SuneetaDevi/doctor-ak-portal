@@ -35,14 +35,24 @@ $dak_home_doctor_specialty = ! empty( $specialization_labels )
 	: __( 'General Physician', 'doctor-ak-portal' );
 
 $dak_home_doctor_discount = isset( $video_discount_percent ) ? (int) $video_discount_percent : 0;
+
+// Up to two initials for the no-photo placeholder ("Ayesha Khan" → "AK").
+$dak_home_doctor_initials = '';
+foreach ( array_slice( preg_split( '/\s+/u', trim( (string) $name ), -1, PREG_SPLIT_NO_EMPTY ), 0, 2 ) as $dak_name_part ) {
+	$dak_home_doctor_initials .= mb_strtoupper( mb_substr( $dak_name_part, 0, 1 ) );
+}
 ?>
 <div class="dak-home-doctor-card" data-search-video="<?php echo esc_attr( $video_consultation ? '1' : '0' ); ?>">
 	<a class="dak-home-doctor-card-photo" href="<?php echo esc_url( $profile_url ); ?>" tabindex="-1" aria-hidden="true">
 		<?php if ( $avatar_url ) : ?>
 			<img src="<?php echo esc_url( $avatar_url ); ?>" alt="">
 		<?php else : ?>
-			<span class="dak-home-doctor-card-placeholder" aria-hidden="true">
-				<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="7" r="3.2"/><path d="M4 17c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/></svg>
+			<span class="dak-home-doctor-card-placeholder<?php echo '' !== $dak_home_doctor_initials ? ' has-initials' : ''; ?>" aria-hidden="true">
+				<?php if ( '' !== $dak_home_doctor_initials ) : ?>
+					<span class="dak-home-doctor-card-initials"><?php echo esc_html( $dak_home_doctor_initials ); ?></span>
+				<?php else : ?>
+					<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="7" r="3.2"/><path d="M4 17c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/></svg>
+				<?php endif; ?>
 			</span>
 		<?php endif; ?>
 
@@ -98,8 +108,9 @@ $dak_home_doctor_discount = isset( $video_discount_percent ) ? (int) $video_disc
 			</span>
 		<?php endif; ?>
 
-		<span class="dak-home-doctor-card-go" aria-hidden="true">
-			<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10h12"/><path d="M11 5.5l4.5 4.5-4.5 4.5"/></svg>
+		<span class="dak-home-doctor-card-go">
+			<span class="dak-home-doctor-card-go-label"><?php esc_html_e( 'Book now', 'doctor-ak-portal' ); ?></span>
+			<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10h12"/><path d="M11 5.5l4.5 4.5-4.5 4.5"/></svg>
 		</span>
 	</a>
 </div>

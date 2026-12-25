@@ -5094,3 +5094,1802 @@ html[data-theme='dark'] .dak-home-labs-step-num {
 	outline: 2px solid var( --dak-primary, #16634b ) !important;
 	outline-offset: 2px !important;
 }
+
+/* ==========================================================================
+   Home redesign (December 2026) — the shared motion system, then sections
+   1–3 (hero, stats strip, "How can we help"). Everything is scoped to
+   .dak-home and only uses the existing --dak-* colours.
+
+   Motion rules: transform/translate and opacity only; reveals fade up 20px
+   over ~500ms with a 70ms stagger and play once. The scroll reveal only
+   hides anything after doctor-ak-home.js has added .dak-reveal-ready, so
+   the page reads normally without JavaScript, and "reduce motion" turns
+   every animation here off (see the end of this block).
+   ========================================================================== */
+
+.dak-home {
+	--dak-home-radius: 22px;
+	--dak-home-ease: cubic-bezier( 0.2, 0.7, 0.2, 1 );
+	--dak-home-lift: 0 14px 30px rgba( 16, 60, 46, 0.14 );
+}
+
+html[data-theme='dark'] .dak-home {
+	--dak-home-lift: 0 14px 30px rgba( 0, 0, 0, 0.6 );
+}
+
+/* ---- Scroll reveal (initReveal() in doctor-ak-home.js) -------------------
+   `translate` (not `transform`) so a card's own hover lift, which uses
+   transform, keeps working after it has been revealed. The transition list
+   carries the hover properties too, since it replaces the card's own. */
+.dak-home.dak-reveal-ready .dak-reveal {
+	opacity: 0 !important;
+	translate: 0 20px !important;
+	transition:
+		opacity 500ms ease var( --dak-reveal-delay, 0ms ),
+		translate 550ms var( --dak-home-ease ) var( --dak-reveal-delay, 0ms ),
+		transform 200ms ease,
+		box-shadow 200ms ease,
+		border-color 200ms ease,
+		background-color 200ms ease !important;
+}
+
+.dak-home.dak-reveal-ready .dak-reveal.is-revealed {
+	opacity: 1 !important;
+	translate: none !important;
+}
+
+/* ---- 1. Hero ---------------------------------------------------------------
+   Each time a slide shows, its badge, text, buttons and offer cards rise in
+   one after another. The heading only moves — it is never hidden or held
+   back, so it shows (and counts as painted) straight away. The photo zooms
+   out very slowly. */
+@keyframes dak-home-rise {
+	from {
+		opacity: 0;
+		translate: 0 18px;
+	}
+
+	to {
+		opacity: 1;
+		translate: none;
+	}
+}
+
+@keyframes dak-home-rise-solid {
+	from {
+		translate: 0 14px;
+	}
+
+	to {
+		translate: none;
+	}
+}
+
+@keyframes dak-home-hero-zoom {
+	from {
+		transform: scale( 1.1 );
+	}
+
+	to {
+		transform: scale( 1 );
+	}
+}
+
+.dak-home-hero-slide.is-active .dak-home-hero-banner-img {
+	animation: dak-home-hero-zoom 18s ease-out both !important;
+}
+
+.dak-home-hero-slide.is-active .dak-home-hero-eyebrow {
+	animation: dak-home-rise 500ms var( --dak-home-ease ) both !important;
+}
+
+.dak-home-hero-slide.is-active .dak-home-hero-title {
+	animation: dak-home-rise-solid 600ms var( --dak-home-ease ) 60ms both !important;
+}
+
+.dak-home-hero-slide.is-active .dak-home-hero-banner-content > p {
+	animation: dak-home-rise 500ms var( --dak-home-ease ) 140ms both !important;
+}
+
+.dak-home-hero-slide.is-active .dak-home-hero-actions {
+	animation: dak-home-rise 500ms var( --dak-home-ease ) 210ms both !important;
+}
+
+.dak-home-hero-slide.is-active .dak-home-hero-offers li {
+	animation: dak-home-rise 500ms var( --dak-home-ease ) 280ms both !important;
+}
+
+.dak-home-hero-slide.is-active .dak-home-hero-offers li:nth-child( 2 ) {
+	animation-delay: 350ms !important;
+}
+
+.dak-home-hero-slide.is-active .dak-home-hero-offers li:nth-child( 3 ) {
+	animation-delay: 420ms !important;
+}
+
+.dak-home-hero-slide.is-active .dak-home-hero-offers li:nth-child( n + 4 ) {
+	animation-delay: 490ms !important;
+}
+
+/* Offer cards and the main button lift a little on hover. */
+.dak-home-hero-offer {
+	transition: transform 200ms ease, box-shadow 200ms ease, background-color 200ms ease !important;
+}
+
+.dak-home-hero-offer:hover,
+.dak-home-hero-offer:focus-visible {
+	transform: translateY( -2px ) !important;
+}
+
+.dak-home-hero-actions .dak-button-primary {
+	transition: transform 200ms ease, box-shadow 200ms ease, background-color 200ms ease !important;
+}
+
+.dak-home-hero-actions .dak-button-primary:hover {
+	transform: translateY( -2px ) !important;
+	box-shadow: 0 12px 26px rgba( 0, 0, 0, 0.28 ) !important;
+}
+
+/* Search card: overlaps the bottom of the banner (as before), lifts with a
+   stronger shadow on hover. */
+.dak-home-hero-search {
+	transition: box-shadow 200ms ease, transform 200ms ease !important;
+}
+
+.dak-home-hero-search:hover {
+	transform: translateY( -2px ) !important;
+	box-shadow: 0 22px 50px rgba( 20, 30, 40, 0.18 ) !important;
+}
+
+/* Tablets: one row (location, search field, button) instead of a stack. */
+@media ( min-width: 641px ) and ( max-width: 1024px ) {
+	.dak-home-hero-search {
+		flex-direction: row !important;
+		align-items: center !important;
+		gap: var( --dak-space-3 ) !important;
+		padding: var( --dak-space-3 ) !important;
+	}
+
+	.dak-home-hero-search-field--location {
+		flex: 0 0 auto !important;
+		max-width: 11rem !important;
+		padding: 0 var( --dak-space-3 ) 0 0 !important;
+		border-right: 1px solid var( --dak-border ) !important;
+		border-bottom: 0 !important;
+	}
+
+	.dak-home-hero-search-field--location .dak-home-hero-search-icon {
+		display: none !important;
+	}
+
+	.dak-home-hero-search-field--query {
+		flex: 1 1 auto !important;
+		min-width: 0 !important;
+	}
+
+	.dak-home-hero-search-submit {
+		padding: 0.9rem 1.4rem !important;
+	}
+}
+
+/* Phones: a compact two-line card — the city on a small line, then the
+   search field with a round search button inside the same row. */
+@media ( max-width: 640px ) {
+	.dak-home-hero-searchbar {
+		margin: -3rem 0 0 !important;
+	}
+
+	.dak-home-hero-search {
+		flex-direction: row !important;
+		flex-wrap: wrap !important;
+		align-items: center !important;
+		gap: 8px !important;
+		padding: 10px 12px 12px !important;
+		border-radius: 18px !important;
+	}
+
+	.dak-home-hero-search-field--location {
+		flex: 1 1 100% !important;
+		gap: 8px !important;
+		padding: 0 4px !important;
+		border: 0 !important;
+	}
+
+	.dak-home-hero-search-field--location .dak-home-hero-search-icon {
+		width: 28px !important;
+		height: 28px !important;
+		background: transparent !important;
+	}
+
+	.dak-home-hero-search-field--location .dak-home-hero-search-icon svg {
+		width: 18px !important;
+		height: 18px !important;
+	}
+
+	.dak-home-hero-search-field--location .dak-home-hero-search-control {
+		flex-direction: row !important;
+		align-items: baseline !important;
+		gap: 6px !important;
+	}
+
+	.dak-home-hero-search-field--location .dak-home-hero-search-control strong,
+	.dak-home-hero-search-field--location .dak-home-hero-search-control em {
+		font-size: 0.875rem !important;
+	}
+
+	.dak-home-hero-search-field--location .dak-home-hero-search-control strong::after {
+		content: ':' !important;
+	}
+
+	.dak-home-hero-search-field--query {
+		flex: 1 1 0 !important;
+		min-width: 0 !important;
+		min-height: 52px !important;
+		padding: 6px 10px 6px 6px !important;
+		border-bottom: 1.5px solid var( --dak-primary ) !important;
+	}
+
+	.dak-home-hero-search-field--query .dak-home-hero-search-icon {
+		width: 38px !important;
+		height: 38px !important;
+	}
+
+	.dak-home-hero-search-field--query .dak-home-hero-search-control strong {
+		display: -webkit-box !important;
+		-webkit-box-orient: vertical !important;
+		-webkit-line-clamp: 2 !important;
+		overflow: hidden !important;
+		font-size: 0.875rem !important;
+		line-height: 1.25 !important;
+		white-space: normal !important;
+	}
+
+	/* The example line is long for a phone — kept for screen readers. */
+	.dak-home-hero-search-field--query .dak-home-hero-search-control em {
+		position: absolute !important;
+		width: 1px !important;
+		height: 1px !important;
+		overflow: hidden !important;
+		clip: rect( 0 0 0 0 ) !important;
+		white-space: nowrap !important;
+	}
+
+	/* Icon-only button; its "Search" text stays in the accessible name. */
+	.dak-home-hero-search-submit {
+		flex: 0 0 52px !important;
+		width: 52px !important;
+		height: 52px !important;
+		min-height: 52px !important;
+		padding: 0 !important;
+		border-radius: 16px !important;
+		font-size: 0 !important;
+	}
+
+	.dak-home-hero-search-submit svg {
+		width: 22px !important;
+		height: 22px !important;
+		margin: 0 !important;
+	}
+}
+
+/* ---- 2. Stats strip ----------------------------------------------------------
+   One clean, evenly divided strip under the search card. The numbers count
+   up once when the strip comes into view (initStatCount()); the real values
+   are in the HTML. Tabular figures so the count doesn't wobble. */
+.dak-home .dak-home-hero-stats {
+	display: grid !important;
+	grid-template-columns: none !important;
+	grid-auto-flow: column !important;
+	grid-auto-columns: minmax( 0, 1fr ) !important;
+	max-width: 1080px !important;
+	margin: var( --dak-space-5 ) auto 0 !important;
+	padding: 0 !important;
+}
+
+.dak-home .dak-home-hero-stat {
+	justify-content: center !important;
+	gap: 0.8rem !important;
+	padding: 0.5rem 1.25rem !important;
+}
+
+.dak-home .dak-home-hero-stat-icon {
+	width: 44px !important;
+	height: 44px !important;
+	border-radius: 14px !important;
+	transition: transform 250ms var( --dak-home-ease ) !important;
+}
+
+.dak-home .dak-home-hero-stat:hover .dak-home-hero-stat-icon {
+	transform: translateY( -2px ) rotate( -6deg ) !important;
+}
+
+.dak-home .dak-home-hero-stat-icon svg {
+	width: 21px !important;
+	height: 21px !important;
+}
+
+.dak-home .dak-home-hero-stat-text strong {
+	font-size: 1.5rem !important;
+	font-weight: 700 !important;
+	line-height: 1.1 !important;
+	letter-spacing: -0.01em !important;
+	font-variant-numeric: tabular-nums !important;
+}
+
+.dak-home .dak-home-hero-stat-text span {
+	font-size: 0.82rem !important;
+}
+
+@media ( max-width: 1024px ) {
+	.dak-home .dak-home-hero-stats {
+		grid-template-columns: repeat( 2, minmax( 0, 1fr ) ) !important;
+		grid-auto-flow: row !important;
+		row-gap: 0 !important;
+		max-width: 40rem !important;
+		margin-top: var( --dak-space-4 ) !important;
+		padding: 0 var( --dak-space-4 ) !important;
+	}
+
+	.dak-home .dak-home-hero-stat {
+		justify-content: flex-start !important;
+		padding: 0.6rem 0.5rem !important;
+		border-right: 0 !important;
+	}
+}
+
+@media ( max-width: 640px ) {
+	.dak-home .dak-home-hero-stat {
+		gap: 0.6rem !important;
+	}
+
+	.dak-home .dak-home-hero-stat-icon {
+		width: 34px !important;
+		height: 34px !important;
+		border-radius: 10px !important;
+	}
+
+	.dak-home .dak-home-hero-stat-icon svg {
+		width: 17px !important;
+		height: 17px !important;
+	}
+
+	.dak-home .dak-home-hero-stat-text strong {
+		font-size: 1.15rem !important;
+	}
+
+	.dak-home .dak-home-hero-stat-text span {
+		font-size: 0.74rem !important;
+		line-height: 1.25 !important;
+	}
+}
+
+/* ---- 3. "How can we help you today?" -----------------------------------------
+   "Not sure who to see?" is the feature: a soft glow in its corner, a clear
+   focus ring on the box, and the symptom chips popping in one by one. The
+   three option cards each get their own colour — video teal, services
+   amber, clinics blue — on the icon, the link and the hover border. */
+.dak-home-help {
+	--dak-help-teal-bg: var( --dak-tint-teal );
+	--dak-help-teal: #0f766e;
+}
+
+html[data-theme='dark'] .dak-home-help {
+	--dak-help-teal: #5fd4c6;
+}
+
+.dak-home-help-main {
+	position: relative !important;
+	overflow: hidden !important;
+	isolation: isolate !important;
+}
+
+.dak-home-help-main::before {
+	content: '' !important;
+	position: absolute !important;
+	z-index: -1 !important;
+	right: -160px !important;
+	bottom: -200px !important;
+	width: 460px !important;
+	height: 460px !important;
+	border-radius: 50% !important;
+	background: radial-gradient( circle, color-mix( in srgb, var( --dak-help-green ) 10%, transparent ) 0%, color-mix( in srgb, var( --dak-help-green ) 4%, transparent ) 45%, transparent 70% ) !important;
+	pointer-events: none !important;
+}
+
+.dak-home .dak-home-help-search {
+	transition: border-color 200ms ease, box-shadow 200ms ease !important;
+}
+
+.dak-home .dak-home-help-search:focus-within {
+	border-color: var( --dak-help-green ) !important;
+	box-shadow:
+		0 0 0 4px color-mix( in srgb, var( --dak-help-green ) 22%, transparent ),
+		0 10px 28px color-mix( in srgb, var( --dak-help-green ) 18%, transparent ) !important;
+}
+
+/* Chips: 44px tap targets, a small lift on hover, and (with JavaScript) a
+   pop-in one after another when the card scrolls into view. */
+.dak-home .dak-home-help-chip {
+	min-height: 44px !important;
+	transition: background-color 200ms ease, color 200ms ease, transform 200ms ease, box-shadow 200ms ease !important;
+}
+
+.dak-home .dak-home-help-chip:hover,
+.dak-home .dak-home-help-chip:focus-visible {
+	background: var( --dak-help-green ) !important;
+	color: #fff !important;
+	transform: translateY( -2px ) !important;
+	box-shadow: 0 6px 14px color-mix( in srgb, var( --dak-help-green ) 28%, transparent ) !important;
+}
+
+html[data-theme='dark'] .dak-home .dak-home-help-chip:hover,
+html[data-theme='dark'] .dak-home .dak-home-help-chip:focus-visible {
+	color: #0b1410 !important;
+}
+
+@keyframes dak-home-chip-pop {
+	0% {
+		opacity: 0;
+		transform: scale( 0.85 );
+	}
+
+	70% {
+		opacity: 1;
+		transform: scale( 1.04 );
+	}
+
+	100% {
+		opacity: 1;
+		transform: scale( 1 );
+	}
+}
+
+.dak-home.dak-reveal-ready .dak-home-help-main.dak-reveal:not( .is-revealed ) .dak-home-help-chip-list li {
+	opacity: 0 !important;
+}
+
+.dak-home.dak-reveal-ready .dak-home-help-main.is-revealed .dak-home-help-chip-list li {
+	animation: dak-home-chip-pop 420ms var( --dak-home-ease ) both !important;
+	animation-delay: calc( 350ms + var( --dak-chip-index, 0 ) * 80ms ) !important;
+}
+
+/* Option cards: one colour each. */
+.dak-home-help-card--video {
+	--dak-help-card-bg: var( --dak-help-teal-bg );
+	--dak-help-card: var( --dak-help-teal );
+}
+
+.dak-home-help-card--services {
+	--dak-help-card-bg: var( --dak-help-amber-bg );
+	--dak-help-card: var( --dak-help-amber );
+}
+
+.dak-home-help-card--clinics {
+	--dak-help-card-bg: var( --dak-help-blue-bg );
+	--dak-help-card: var( --dak-help-blue );
+}
+
+.dak-home .dak-home-help-card[class*='dak-home-help-card--'] {
+	position: relative !important;
+	overflow: hidden !important;
+	isolation: isolate !important;
+}
+
+/* A soft wash of the card's colour that fades in on hover. */
+.dak-home .dak-home-help-card[class*='dak-home-help-card--']::before {
+	content: '' !important;
+	position: absolute !important;
+	z-index: -1 !important;
+	inset: 0 !important;
+	background: linear-gradient( 135deg, var( --dak-help-card-bg ) 0%, transparent 65% ) !important;
+	opacity: 0 !important;
+	transition: opacity 250ms ease !important;
+	pointer-events: none !important;
+}
+
+.dak-home .dak-home-help-card[class*='dak-home-help-card--']:hover::before,
+.dak-home .dak-home-help-card[class*='dak-home-help-card--']:focus-visible::before {
+	opacity: 1 !important;
+}
+
+.dak-home .dak-home-help-card[class*='dak-home-help-card--']:hover {
+	border-color: var( --dak-help-card ) !important;
+	box-shadow: var( --dak-home-lift ) !important;
+}
+
+.dak-home-help-card[class*='dak-home-help-card--'] .dak-home-help-icon {
+	background: var( --dak-help-card-bg ) !important;
+	color: var( --dak-help-card ) !important;
+	transition: transform 250ms var( --dak-home-ease ), background-color 250ms ease, color 250ms ease !important;
+}
+
+.dak-home-help-card[class*='dak-home-help-card--']:hover .dak-home-help-icon {
+	transform: scale( 1.08 ) rotate( -6deg ) !important;
+	background: var( --dak-help-card ) !important;
+	color: var( --dak-bg-card ) !important;
+}
+
+.dak-home .dak-home-help-card[class*='dak-home-help-card--'] .dak-home-help-link,
+.dak-home .dak-home-help-card[class*='dak-home-help-card--'] .dak-home-help-chevron {
+	color: var( --dak-help-card ) !important;
+}
+
+/* ---- Reduce motion: no movement at all ------------------------------------ */
+@media ( prefers-reduced-motion: reduce ) {
+	.dak-home.dak-reveal-ready .dak-reveal,
+	.dak-home.dak-reveal-ready .dak-reveal.is-revealed {
+		opacity: 1 !important;
+		translate: none !important;
+		transition: none !important;
+	}
+
+	.dak-home-hero-slide.is-active .dak-home-hero-banner-img,
+	.dak-home-hero-slide.is-active .dak-home-hero-eyebrow,
+	.dak-home-hero-slide.is-active .dak-home-hero-title,
+	.dak-home-hero-slide.is-active .dak-home-hero-banner-content > p,
+	.dak-home-hero-slide.is-active .dak-home-hero-actions,
+	.dak-home-hero-slide.is-active .dak-home-hero-offers li,
+	.dak-home.dak-reveal-ready .dak-home-help-main .dak-home-help-chip-list li {
+		animation: none !important;
+		opacity: 1 !important;
+	}
+
+	.dak-home-hero-offer:hover,
+	.dak-home-hero-offer:focus-visible,
+	.dak-home-hero-actions .dak-button-primary:hover,
+	.dak-home-hero-search:hover,
+	.dak-home .dak-home-hero-stat:hover .dak-home-hero-stat-icon,
+	.dak-home .dak-home-help-chip:hover,
+	.dak-home .dak-home-help-chip:focus-visible,
+	.dak-home-help-card[class*='dak-home-help-card--']:hover .dak-home-help-icon {
+		transform: none !important;
+	}
+}
+
+/* ==========================================================================
+   Home redesign, part 2 — sections 4–13 (labs → best doctors).
+   Background rhythm down the page: white (help, labs) → soft mint band
+   (specialties) → white (services) → green-gradient band (doctors) → white
+   (clinics) → dark (videos) → white (blog) → soft mint band (FAQ) → dark
+   card (join) → white (best doctors). Bands are full-bleed; their content
+   lines up with every other section (padding = the page's own side space).
+   ========================================================================== */
+
+.dak-home .dak-home-specialties,
+.dak-home .dak-home-doctors,
+.dak-home .dak-home-faq {
+	position: relative !important;
+	width: 100vw !important;
+	max-width: none !important;
+	box-sizing: border-box !important;
+	margin-left: calc( 50% - 50vw ) !important;
+	margin-right: calc( 50% - 50vw ) !important;
+	padding: 64px calc( 50vw - 50% ) !important;
+	border-radius: 0 !important;
+}
+
+.dak-home .dak-home-specialties,
+.dak-home .dak-home-faq {
+	background: var( --dak-primary-tint ) !important;
+}
+
+.dak-home .dak-home-doctors {
+	background:
+		radial-gradient( 900px 420px at 0% 0%, color-mix( in srgb, var( --dak-primary ) 9%, transparent ) 0%, transparent 70% ),
+		linear-gradient( 180deg, color-mix( in srgb, var( --dak-primary-tint ) 85%, var( --dak-bg-card ) ) 0%, var( --dak-bg-card ) 100% ) !important;
+}
+
+/* Footers wrap rather than push a second button off a phone's edge. */
+.dak-home .dak-home-section-footer {
+	flex-wrap: wrap !important;
+	gap: 12px !important;
+}
+
+.dak-home .dak-home-section-footer .dak-button {
+	max-width: 100% !important;
+	white-space: normal !important;
+	text-align: center !important;
+}
+
+/* ---- 4. Lab tests --------------------------------------------------------- */
+
+/* A green line draws down the step track when the card scrolls in, lighting
+   each number as it passes. Without JS (or with reduced motion) it is
+   simply drawn. */
+.dak-home-labs-steps::after {
+	content: '' !important;
+	position: absolute !important;
+	top: 18px !important;
+	bottom: 18px !important;
+	left: 17px !important;
+	width: 2px !important;
+	background: var( --dak-labs-green ) !important;
+	transform-origin: 50% 0 !important;
+	transition: transform 0.9s var( --dak-home-ease ) 0.15s !important;
+}
+
+.dak-home.dak-reveal-ready .dak-home-labs-steps:not( .is-drawn )::after {
+	transform: scaleY( 0 ) !important;
+}
+
+.dak-home-labs-steps .dak-home-labs-step-num {
+	position: relative !important;
+	z-index: 1 !important;
+	transition: transform 0.35s var( --dak-home-ease ), opacity 0.35s ease !important;
+}
+
+.dak-home-labs-steps li:nth-child( 2 ) .dak-home-labs-step-num {
+	transition-delay: 0.45s !important;
+}
+
+.dak-home-labs-steps li:nth-child( 3 ) .dak-home-labs-step-num {
+	transition-delay: 0.9s !important;
+}
+
+.dak-home.dak-reveal-ready .dak-home-labs-steps:not( .is-drawn ) li:not( :first-child ) .dak-home-labs-step-num {
+	opacity: 0.45 !important;
+	transform: scale( 0.8 ) !important;
+}
+
+@media ( min-width: 901px ) {
+	.dak-home-labs.is-compact .dak-home-labs-steps::after {
+		display: none !important;
+	}
+}
+
+/* Prices stand out as a small mint pill. */
+.dak-home .dak-home-labs-test-price strong {
+	margin-top: 2px !important;
+	padding: 3px 10px !important;
+	border-radius: 999px !important;
+	background: var( --dak-labs-mint ) !important;
+	color: var( --dak-labs-green ) !important;
+	font-variant-numeric: tabular-nums !important;
+}
+
+.dak-home .dak-home-labs-test {
+	transition: background-color 0.2s ease, transform 0.2s var( --dak-home-ease ) !important;
+}
+
+.dak-home .dak-home-labs-test-icon {
+	transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s var( --dak-home-ease ) !important;
+}
+
+.dak-home .dak-home-labs-test:hover .dak-home-labs-test-icon,
+.dak-home .dak-home-labs-test:focus-visible .dak-home-labs-test-icon {
+	background: var( --dak-labs-green ) !important;
+	color: var( --dak-bg-card ) !important;
+	transform: rotate( -6deg ) !important;
+}
+
+.dak-home .dak-home-labs-test:hover .dak-home-labs-test-price strong {
+	background: var( --dak-bg-card ) !important;
+}
+
+/* ---- 5. Specialties ------------------------------------------------------- */
+
+.dak-home .dak-home-specialties .dak-spec-set {
+	grid-template-columns: repeat( 6, minmax( 0, 1fr ) ) !important;
+	gap: 14px !important;
+	margin: 28px 0 0 !important;
+}
+
+.dak-home .dak-home-specialties .dak-spec-tile {
+	position: relative !important;
+	isolation: isolate !important;
+	overflow: hidden !important;
+	flex-direction: column !important;
+	align-items: flex-start !important;
+	gap: 12px !important;
+	min-height: 0 !important;
+	padding: 16px !important;
+	border-radius: 18px !important;
+	border-color: transparent !important;
+	box-shadow: 0 1px 2px rgba( 15, 23, 42, 0.05 ), 0 4px 14px rgba( 16, 60, 46, 0.05 ) !important;
+	transition: transform 0.22s var( --dak-home-ease ), box-shadow 0.22s ease, border-color 0.22s ease !important;
+}
+
+/* The specialty's colour washes in from the icon corner on hover. */
+.dak-home .dak-home-specialties .dak-spec-tile::before {
+	content: '' !important;
+	position: absolute !important;
+	inset: 0 !important;
+	z-index: -1 !important;
+	border-radius: inherit !important;
+	background: var( --spec-bg, var( --dak-primary-tint ) ) !important;
+	opacity: 0 !important;
+	transform: scale( 0.4 ) !important;
+	transform-origin: 16% 18% !important;
+	transition: opacity 0.25s ease, transform 0.35s var( --dak-home-ease ) !important;
+}
+
+html[data-theme='dark'] .dak-home .dak-home-specialties .dak-spec-tile::before {
+	background: color-mix( in srgb, var( --spec-fg, var( --dak-primary ) ) 24%, var( --dak-bg-card ) ) !important;
+}
+
+.dak-home .dak-home-specialties .dak-spec-tile:hover,
+.dak-home .dak-home-specialties .dak-spec-tile:focus-visible {
+	border-color: color-mix( in srgb, var( --spec-fg, var( --dak-primary ) ) 35%, transparent ) !important;
+	box-shadow: var( --dak-home-lift ) !important;
+	transform: translateY( -3px ) !important;
+}
+
+.dak-home .dak-home-specialties .dak-spec-tile:hover::before,
+.dak-home .dak-home-specialties .dak-spec-tile:focus-visible::before {
+	opacity: 1 !important;
+	transform: none !important;
+}
+
+.dak-home .dak-home-specialties .dak-spec-icon {
+	transition: transform 0.3s var( --dak-home-ease ), background-color 0.25s ease, color 0.25s ease !important;
+}
+
+.dak-home .dak-home-specialties .dak-spec-tile:hover .dak-spec-icon,
+.dak-home .dak-home-specialties .dak-spec-tile:focus-visible .dak-spec-icon {
+	background: var( --spec-fg, var( --dak-primary ) ) !important;
+	color: #fff !important;
+	transform: translateY( -2px ) rotate( -8deg ) !important;
+}
+
+.dak-home .dak-home-specialties .dak-spec-name {
+	font-size: 15px !important;
+	font-weight: 700 !important;
+}
+
+.dak-home .dak-home-specialties .dak-spec-meta {
+	font-size: 12.5px !important;
+}
+
+/* Arrow tucked top-right, sliding in on hover. */
+.dak-home .dak-home-specialties .dak-spec-go {
+	position: absolute !important;
+	top: 16px !important;
+	right: 14px !important;
+	display: inline-flex !important;
+	color: var( --spec-fg, var( --dak-primary ) ) !important;
+	opacity: 0 !important;
+	transform: translateX( -6px ) !important;
+	transition: opacity 0.2s ease, transform 0.25s var( --dak-home-ease ) !important;
+}
+
+.dak-home .dak-home-specialties .dak-spec-tile:hover .dak-spec-go,
+.dak-home .dak-home-specialties .dak-spec-tile:focus-visible .dak-spec-go {
+	opacity: 1 !important;
+	transform: none !important;
+}
+
+html[data-theme='dark'] .dak-home .dak-home-specialties .dak-spec-tile:hover .dak-spec-go {
+	color: var( --dak-text ) !important;
+}
+
+.dak-home .dak-home-specialties .dak-home-section-footer {
+	margin-top: 28px !important;
+}
+
+@media ( max-width: 1279px ) {
+	.dak-home .dak-home-specialties .dak-spec-set {
+		grid-template-columns: repeat( 4, minmax( 0, 1fr ) ) !important;
+	}
+}
+
+@media ( max-width: 900px ) {
+	.dak-home .dak-home-specialties .dak-spec-set {
+		grid-template-columns: repeat( 3, minmax( 0, 1fr ) ) !important;
+	}
+}
+
+@media ( max-width: 640px ) {
+	.dak-home .dak-home-specialties .dak-spec-set {
+		grid-template-columns: repeat( 2, minmax( 0, 1fr ) ) !important;
+		gap: 10px !important;
+		margin-top: 20px !important;
+	}
+
+	.dak-home .dak-home-specialties .dak-spec-tile {
+		gap: 10px !important;
+		padding: 14px !important;
+		border-radius: 16px !important;
+	}
+
+	.dak-home .dak-home-specialties .dak-spec-icon {
+		flex-basis: 40px !important;
+		width: 40px !important;
+		height: 40px !important;
+	}
+
+	.dak-home .dak-home-specialties .dak-spec-icon svg {
+		width: 22px !important;
+		height: 22px !important;
+	}
+
+	.dak-home .dak-home-specialties .dak-spec-name {
+		font-size: 14px !important;
+	}
+
+	.dak-home .dak-home-specialties .dak-spec-go {
+		display: none !important;
+	}
+
+	/* Eight tiles on a phone; the "All video consult specialties" button
+	   below lists every one. */
+	.dak-home .dak-home-specialties .dak-spec-item:nth-child( n + 9 ) {
+		display: none !important;
+	}
+}
+
+/* ---- 6. Services: bento ---------------------------------------------------- */
+
+.dak-home .dak-home-services .dak-home-services-list {
+	display: grid !important;
+	grid-template-columns: repeat( 4, minmax( 0, 1fr ) ) !important;
+	grid-auto-rows: 1fr !important;
+	gap: 18px !important;
+	margin-top: 28px !important;
+}
+
+.dak-home .dak-home-services .dak-home-service-row {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 0 !important;
+	min-width: 0 !important;
+	padding: 10px !important;
+	border-radius: var( --dak-home-radius ) !important;
+}
+
+.dak-home .dak-home-services .dak-home-service-row:hover {
+	box-shadow: var( --dak-home-lift ) !important;
+}
+
+/* One consistent picture shape for every small card. */
+.dak-home .dak-home-services .dak-home-service-row-media {
+	flex: 0 0 auto !important;
+	height: auto !important;
+	aspect-ratio: 16 / 9 !important;
+	border-radius: 16px !important;
+}
+
+.dak-home .dak-home-services .dak-home-service-row-media img {
+	transition: transform 0.6s var( --dak-home-ease ) !important;
+}
+
+.dak-home .dak-home-services .dak-home-service-row:hover .dak-home-service-row-media img {
+	transform: scale( 1.05 ) !important;
+}
+
+.dak-home .dak-home-services .dak-home-service-row-body {
+	gap: 6px !important;
+	padding: 14px 6px 6px !important;
+	/* Room for the round arrow, whether or not there is a description. */
+	padding-right: 3.4rem !important;
+	min-height: 64px !important;
+}
+
+.dak-home .dak-home-services .dak-home-service-row-body > p {
+	padding-right: 0 !important;
+	-webkit-line-clamp: 2 !important;
+}
+
+/* With five services: the first is the large feature (two columns, two
+   rows) and the other four fill the grid beside it, leaving no gap. */
+@media ( min-width: 1024px ) {
+	.dak-home .dak-home-services .dak-home-service-row:first-child:nth-last-child( 5 ) {
+		grid-column: span 2 !important;
+		grid-row: span 2 !important;
+	}
+
+	.dak-home .dak-home-services .dak-home-service-row:first-child:nth-last-child( 5 ) .dak-home-service-row-media {
+		flex: 1 1 auto !important;
+		aspect-ratio: auto !important;
+		min-height: 220px !important;
+	}
+
+	.dak-home .dak-home-services .dak-home-service-row:first-child:nth-last-child( 5 ) h3 {
+		font-size: 1.35rem !important;
+	}
+
+	.dak-home .dak-home-services .dak-home-service-row:first-child:nth-last-child( 5 ) .dak-home-service-row-body > p {
+		-webkit-line-clamp: 3 !important;
+		font-size: var( --dak-text-md ) !important;
+	}
+}
+
+@media ( max-width: 1023px ) and ( min-width: 768px ) {
+	.dak-home .dak-home-services .dak-home-services-list {
+		grid-template-columns: repeat( 2, minmax( 0, 1fr ) ) !important;
+	}
+
+	.dak-home .dak-home-services .dak-home-service-row:first-child:nth-last-child( odd ) {
+		grid-column: span 2 !important;
+	}
+
+	.dak-home .dak-home-services .dak-home-service-row:first-child:nth-last-child( odd ) .dak-home-service-row-media {
+		aspect-ratio: 21 / 8 !important;
+	}
+}
+
+/* Phones: one swipeable row (the next card peeks in), not a tall stack. */
+@media ( max-width: 767px ) {
+	.dak-home .dak-home-services .dak-home-services-list {
+		display: flex !important;
+		flex-direction: row !important;
+		gap: 12px !important;
+		margin: 20px calc( var( --dak-home-gutter ) * -1 ) 0 !important;
+		padding: 4px var( --dak-home-gutter ) 12px !important;
+		overflow-x: auto !important;
+		overscroll-behavior-x: contain !important;
+		scroll-snap-type: x mandatory !important;
+		scroll-padding-inline: var( --dak-home-gutter ) !important;
+		scrollbar-width: none !important;
+	}
+
+	.dak-home .dak-home-services .dak-home-services-list::-webkit-scrollbar {
+		display: none !important;
+	}
+
+	.dak-home .dak-home-services .dak-home-service-row {
+		flex: 0 0 78% !important;
+		max-width: 300px !important;
+		scroll-snap-align: start !important;
+	}
+}
+
+/* ---- 7. Doctors ------------------------------------------------------------ */
+
+.dak-home .dak-home-doctor-card-photo {
+	height: 230px !important;
+	border-radius: var( --dak-home-radius ) !important;
+}
+
+.dak-home .dak-home-doctor-card-info {
+	gap: 0.35rem !important;
+	padding: 16px !important;
+	border-radius: 18px !important;
+}
+
+.dak-home .dak-home-doctor-card:hover,
+.dak-home .dak-home-doctor-card:focus-within {
+	transform: translateY( -4px ) !important;
+}
+
+.dak-home .dak-home-doctor-card:hover .dak-home-doctor-card-info {
+	box-shadow: var( --dak-home-lift ) !important;
+}
+
+/* Branded initials in place of the grey silhouette. */
+.dak-home .dak-home-doctor-card-placeholder.has-initials {
+	opacity: 1 !important;
+	background:
+		radial-gradient( 220px 160px at 85% 10%, rgba( 22, 182, 165, 0.45 ) 0%, rgba( 22, 182, 165, 0 ) 70% ),
+		linear-gradient( 155deg, #1c7a5c 0%, #104d3a 100% ) !important;
+	color: #fff !important;
+}
+
+.dak-home .dak-home-doctor-card-initials {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 104px !important;
+	height: 104px !important;
+	margin-bottom: 1.6rem !important;
+	border: 2px solid rgba( 255, 255, 255, 0.35 ) !important;
+	border-radius: 50% !important;
+	background: rgba( 255, 255, 255, 0.12 ) !important;
+	font-size: 2.4rem !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.02em !important;
+	line-height: 1 !important;
+}
+
+/* "Available": the dot breathes with a soft ring. */
+.dak-home .dak-home-doctor-card-badge:not( .dak-home-doctor-card-badge-consult )::after {
+	content: '' !important;
+	position: absolute !important;
+	top: 50% !important;
+	left: 0.75rem !important;
+	width: 7px !important;
+	height: 7px !important;
+	margin-top: -3.5px !important;
+	border-radius: 50% !important;
+	background: currentColor !important;
+	animation: dak-home-dot-pulse 2s ease-out infinite !important;
+}
+
+@keyframes dak-home-dot-pulse {
+	0% {
+		opacity: 0.6;
+		transform: scale( 1 );
+	}
+	80%,
+	100% {
+		opacity: 0;
+		transform: scale( 2.8 );
+	}
+}
+
+/* A clear "Book now" pill at the foot of each card (it is part of the same
+   profile link — no extra link or tab stop). */
+.dak-home .dak-home-doctor-card-go {
+	position: static !important;
+	align-self: stretch !important;
+	gap: 8px !important;
+	width: auto !important;
+	height: 44px !important;
+	margin-top: auto !important;
+	padding: 0 18px !important;
+	border-radius: 999px !important;
+	background: var( --dak-primary ) !important;
+	color: #fff !important;
+	font-size: 14px !important;
+	font-weight: 700 !important;
+	transition: background-color 0.2s ease !important;
+}
+
+.dak-home .dak-home-doctor-card-info .dak-home-doctor-card-line:last-of-type {
+	margin-bottom: 10px !important;
+}
+
+.dak-home .dak-home-doctor-card-go svg,
+.dak-home .dak-home-doctor-card:hover .dak-home-doctor-card-go svg {
+	width: 16px !important;
+	height: 16px !important;
+	stroke: currentColor !important;
+	transition: transform 0.2s var( --dak-home-ease ) !important;
+}
+
+.dak-home .dak-home-doctor-card:hover .dak-home-doctor-card-go,
+.dak-home .dak-home-doctor-card-info:focus-visible .dak-home-doctor-card-go {
+	background: var( --dak-primary-dark ) !important;
+}
+
+.dak-home .dak-home-doctor-card:hover .dak-home-doctor-card-go svg {
+	transform: translateX( 3px ) !important;
+}
+
+html[data-theme='dark'] .dak-home .dak-home-doctor-card-go {
+	color: #0b1410 !important;
+}
+
+html[data-theme='dark'] .dak-home .dak-home-doctor-card:hover .dak-home-doctor-card-go {
+	background: #7fd3ab !important;
+}
+
+/* Smooth, contained swiping. */
+.dak-home .dak-featured-doctors-track {
+	overscroll-behavior-x: contain !important;
+}
+
+@media ( max-width: 640px ) {
+	.dak-home .dak-home-doctor-card-photo {
+		height: 210px !important;
+	}
+}
+
+/* ---- 8. Clinics ------------------------------------------------------------ */
+
+.dak-home .dak-home-clinics {
+	padding: 0 !important;
+	border-radius: 0 !important;
+	background: none !important;
+}
+
+.dak-home .dak-home-clinics-ticker {
+	position: relative !important;
+	margin-top: 24px !important;
+}
+
+.dak-home .dak-home-clinics-marquee {
+	margin-top: 0 !important;
+}
+
+.dak-home .dak-home-clinics-track {
+	padding: 8px 0 14px !important;
+}
+
+.dak-home .dak-home-clinics-ticker.is-paused .dak-home-clinics-track,
+.dak-home .dak-home-clinics-ticker.is-touching .dak-home-clinics-track {
+	animation-play-state: paused !important;
+}
+
+/* Compact card: pin, name (two lines at most), area and city. */
+.dak-home .dak-home-clinic-card {
+	flex: 0 0 260px !important;
+	display: grid !important;
+	grid-template-columns: 44px minmax( 0, 1fr ) !important;
+	grid-template-rows: auto auto !important;
+	align-content: center !important;
+	align-items: center !important;
+	column-gap: 12px !important;
+	row-gap: 2px !important;
+	margin-right: 14px !important;
+	padding: 14px 16px !important;
+	text-align: left !important;
+	border-radius: 18px !important;
+}
+
+.dak-home .dak-home-clinic-card:hover {
+	transform: translateY( -3px ) !important;
+	box-shadow: var( --dak-home-lift ) !important;
+}
+
+.dak-home .dak-home-clinic-avatar {
+	grid-row: 1 / span 2 !important;
+	width: 44px !important;
+	height: 44px !important;
+	margin: 0 !important;
+	border-radius: 14px !important;
+	background: var( --dak-primary-tint ) !important;
+	color: var( --dak-primary-dark ) !important;
+	font-size: 0 !important;
+	transition: background-color 0.2s ease, color 0.2s ease, transform 0.25s var( --dak-home-ease ) !important;
+}
+
+html[data-theme='dark'] .dak-home .dak-home-clinic-avatar {
+	color: #7fd3ab !important;
+}
+
+.dak-home .dak-home-clinic-avatar svg {
+	width: 22px !important;
+	height: 22px !important;
+}
+
+.dak-home .dak-home-clinic-card:hover .dak-home-clinic-avatar {
+	background: var( --dak-primary ) !important;
+	color: #fff !important;
+	transform: translateY( -2px ) !important;
+}
+
+.dak-home .dak-home-clinic-card strong {
+	display: -webkit-box !important;
+	overflow: hidden !important;
+	font-size: 15px !important;
+	line-height: 1.3 !important;
+	-webkit-line-clamp: 2 !important;
+	-webkit-box-orient: vertical !important;
+}
+
+.dak-home .dak-home-clinic-sub {
+	overflow: hidden !important;
+	font-size: 13px !important;
+	white-space: nowrap !important;
+	text-overflow: ellipsis !important;
+}
+
+/* Pause / resume — sits on the faded right edge, shown once JS is ready. */
+.dak-home .dak-home-clinics-pause {
+	position: absolute !important;
+	z-index: 2 !important;
+	top: 50% !important;
+	right: 0 !important;
+	display: none !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 44px !important;
+	height: 44px !important;
+	margin: -22px 0 0 !important;
+	padding: 0 !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: 50% !important;
+	background: var( --dak-bg-card ) !important;
+	color: var( --dak-primary-dark ) !important;
+	box-shadow: 0 6px 16px rgba( 15, 23, 42, 0.14 ) !important;
+	cursor: pointer !important;
+	transition: transform 0.2s var( --dak-home-ease ), border-color 0.2s ease !important;
+}
+
+html[data-theme='dark'] .dak-home .dak-home-clinics-pause {
+	color: #7fd3ab !important;
+}
+
+.dak-home .dak-home-clinics-ticker.is-ready .dak-home-clinics-pause {
+	display: inline-flex !important;
+}
+
+.dak-home .dak-home-clinics-pause:hover {
+	border-color: var( --dak-primary ) !important;
+	transform: scale( 1.06 ) !important;
+}
+
+.dak-home .dak-home-clinics-pause:focus-visible {
+	outline: 3px solid var( --dak-primary ) !important;
+	outline-offset: 2px !important;
+}
+
+.dak-home .dak-home-clinics-pause svg {
+	width: 18px !important;
+	height: 18px !important;
+}
+
+.dak-home .dak-home-clinics-play-icon,
+.dak-home .dak-home-clinics-ticker.is-paused .dak-home-clinics-pause-icon {
+	display: none !important;
+}
+
+.dak-home .dak-home-clinics-ticker.is-paused .dak-home-clinics-play-icon {
+	display: block !important;
+}
+
+@media ( max-width: 640px ) {
+	.dak-home .dak-home-clinic-card {
+		flex-basis: 230px !important;
+		padding: 12px 14px !important;
+	}
+}
+
+/* ---- 9. Videos ------------------------------------------------------------- */
+
+.dak-home .dak-home-videos {
+	padding-block: 56px !important;
+}
+
+.dak-home .dak-home-videos-inner {
+	gap: 48px !important;
+}
+
+.dak-home .dak-home-video-card {
+	flex: 0 0 clamp( 150px, 11.5vw, 200px ) !important;
+	border-radius: 18px !important;
+}
+
+.dak-home .dak-home-video-card:nth-child( even ) {
+	margin-top: 0 !important;
+}
+
+.dak-home .dak-home-video-card:hover,
+.dak-home .dak-home-video-card:focus-visible {
+	transform: scale( 1.03 ) !important;
+}
+
+/* A round play button in the middle, gently pulsing. */
+.dak-home .dak-home-video-play {
+	top: 50% !important;
+	left: 50% !important;
+	right: auto !important;
+	translate: -50% -50% !important;
+	justify-content: center !important;
+	gap: 0 !important;
+	width: 52px !important;
+	height: 52px !important;
+	padding: 0 !important;
+	border-radius: 50% !important;
+	background: transparent !important;
+	box-shadow: 0 8px 22px rgba( 0, 0, 0, 0.4 ) !important;
+	transition: transform 0.25s var( --dak-home-ease ) !important;
+}
+
+.dak-home .dak-home-video-play::after {
+	content: none !important;
+}
+
+.dak-home .dak-home-video-play::before {
+	content: '' !important;
+	position: absolute !important;
+	inset: 0 !important;
+	border: 2px solid rgba( 255, 255, 255, 0.85 ) !important;
+	border-radius: 50% !important;
+	animation: dak-home-play-pulse 2.4s ease-out infinite !important;
+}
+
+@keyframes dak-home-play-pulse {
+	0% {
+		opacity: 0.8;
+		transform: scale( 1 );
+	}
+	75%,
+	100% {
+		opacity: 0;
+		transform: scale( 1.75 );
+	}
+}
+
+.dak-home .dak-home-video-play svg {
+	box-sizing: border-box !important;
+	width: 52px !important;
+	height: 52px !important;
+	padding: 16px 14px 16px 18px !important;
+	background: var( --dak-primary ) !important;
+}
+
+.dak-home .dak-home-video-card:hover .dak-home-video-play,
+.dak-home .dak-home-video-card:focus-visible .dak-home-video-play {
+	transform: scale( 1.12 ) !important;
+}
+
+@media ( max-width: 1024px ) {
+	.dak-home .dak-home-videos {
+		padding-block: 44px !important;
+	}
+
+	.dak-home .dak-home-videos-inner {
+		gap: 24px !important;
+	}
+
+	.dak-home .dak-home-video-card {
+		flex-basis: clamp( 140px, 40vw, 190px ) !important;
+	}
+}
+
+/* ---- 10. Blog: one feature + two compact ----------------------------------- */
+
+@media ( min-width: 900px ) {
+	.dak-home .dak-home-blogs .dak-blog-grid {
+		grid-template-columns: minmax( 0, 1.2fr ) minmax( 0, 1fr ) !important;
+		gap: 18px 24px !important;
+	}
+
+	.dak-home .dak-home-blogs .dak-blog-card:first-child:nth-last-child( n + 3 ) {
+		grid-row: span 2 !important;
+	}
+
+	.dak-home .dak-home-blogs .dak-blog-card:first-child:nth-last-child( n + 3 ) .dak-blog-card-title {
+		font-size: 1.45rem !important;
+	}
+}
+
+.dak-home .dak-home-blogs .dak-blog-card {
+	border-radius: var( --dak-home-radius ) !important;
+	transition: transform 0.22s var( --dak-home-ease ), border-color 0.2s ease, box-shadow 0.22s ease !important;
+}
+
+.dak-home .dak-home-blogs .dak-blog-card:hover {
+	transform: translateY( -3px ) !important;
+	box-shadow: var( --dak-home-lift ) !important;
+}
+
+/* The smaller posts: picture on the left, text on the right. */
+.dak-home .dak-home-blogs .dak-blog-card:not( :first-child ) {
+	flex-direction: row !important;
+}
+
+.dak-home .dak-home-blogs .dak-blog-card:not( :first-child ) .dak-blog-card-media {
+	flex: 0 0 38% !important;
+	aspect-ratio: auto !important;
+	min-height: 100% !important;
+	border-bottom: 0 !important;
+	border-right: 1px solid var( --dak-border ) !important;
+}
+
+.dak-home .dak-home-blogs .dak-blog-card:not( :first-child ) .dak-blog-card-excerpt {
+	-webkit-line-clamp: 2 !important;
+}
+
+.dak-home .dak-home-blogs .dak-blog-card:not( :first-child ) .dak-blog-card-title {
+	font-size: 1.05rem !important;
+}
+
+/* No photo: a branded panel in place of the grey box (colours vary per card). */
+.dak-home .dak-home-blogs .dak-blog-card-media.is-empty {
+	border-color: transparent !important;
+	background:
+		radial-gradient( circle at 85% 15%, rgba( 255, 255, 255, 0.18 ) 0, rgba( 255, 255, 255, 0.18 ) 60px, transparent 61px ),
+		radial-gradient( circle at 8% 100%, rgba( 255, 255, 255, 0.1 ) 0, rgba( 255, 255, 255, 0.1 ) 90px, transparent 91px ),
+		linear-gradient( 135deg, #16634b 0%, #16b6a5 100% ) !important;
+}
+
+.dak-home .dak-home-blogs .dak-blog-card:nth-child( 3n + 2 ) .dak-blog-card-media.is-empty {
+	background:
+		radial-gradient( circle at 85% 15%, rgba( 255, 255, 255, 0.18 ) 0, rgba( 255, 255, 255, 0.18 ) 50px, transparent 51px ),
+		radial-gradient( circle at 8% 100%, rgba( 255, 255, 255, 0.1 ) 0, rgba( 255, 255, 255, 0.1 ) 70px, transparent 71px ),
+		linear-gradient( 135deg, #0f5e68 0%, #1f9bb0 100% ) !important;
+}
+
+.dak-home .dak-home-blogs .dak-blog-card:nth-child( 3n ) .dak-blog-card-media.is-empty {
+	background:
+		radial-gradient( circle at 85% 15%, rgba( 255, 255, 255, 0.18 ) 0, rgba( 255, 255, 255, 0.18 ) 50px, transparent 51px ),
+		radial-gradient( circle at 8% 100%, rgba( 255, 255, 255, 0.1 ) 0, rgba( 255, 255, 255, 0.1 ) 70px, transparent 71px ),
+		linear-gradient( 135deg, #104d3a 0%, #3f8f5f 100% ) !important;
+}
+
+.dak-home .dak-home-blogs .dak-blog-card-media.is-empty .dak-blog-card-placeholder {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 76px !important;
+	height: 76px !important;
+	border: 1px solid rgba( 255, 255, 255, 0.35 ) !important;
+	border-radius: 50% !important;
+	background: rgba( 255, 255, 255, 0.14 ) !important;
+	color: #fff !important;
+	opacity: 1 !important;
+	transition: transform 0.4s var( --dak-home-ease ) !important;
+}
+
+.dak-home .dak-home-blogs .dak-blog-card-media.is-empty .dak-blog-card-placeholder svg {
+	width: 34px !important;
+	height: 34px !important;
+}
+
+.dak-home .dak-home-blogs .dak-blog-card:hover .dak-blog-card-media.is-empty .dak-blog-card-placeholder {
+	transform: scale( 1.08 ) rotate( -4deg ) !important;
+}
+
+.dak-home .dak-home-blogs .dak-blog-card:not( :first-child ) .dak-blog-card-media.is-empty .dak-blog-card-placeholder {
+	width: 56px !important;
+	height: 56px !important;
+}
+
+.dak-home .dak-home-blogs .dak-blog-card:not( :first-child ) .dak-blog-card-media.is-empty .dak-blog-card-placeholder svg {
+	width: 26px !important;
+	height: 26px !important;
+}
+
+/* Phones and tablets: feature on top, the rest as short rows. */
+@media ( max-width: 899px ) {
+	.dak-home .dak-home-blogs .dak-blog-grid {
+		grid-template-columns: minmax( 0, 1fr ) !important;
+		gap: 14px !important;
+	}
+
+	.dak-home .dak-home-blogs .dak-blog-card:not( :first-child ) .dak-blog-card-media {
+		flex-basis: 112px !important;
+	}
+
+	.dak-home .dak-home-blogs .dak-blog-card:not( :first-child ) .dak-blog-card-body {
+		gap: 6px !important;
+		padding: 14px 16px !important;
+	}
+
+	.dak-home .dak-home-blogs .dak-blog-card:not( :first-child ) .dak-blog-card-excerpt,
+	.dak-home .dak-home-blogs .dak-blog-card:not( :first-child ) .dak-blog-card-foot {
+		display: none !important;
+	}
+
+	.dak-home .dak-home-blogs .dak-blog-card:first-child .dak-blog-card-excerpt {
+		-webkit-line-clamp: 2 !important;
+	}
+}
+
+/* ---- 11. FAQ: heading + contact left, questions right --------------------- */
+
+.dak-home .dak-home-faq-item {
+	border-radius: 16px !important;
+	transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.dak-home .dak-home-faq-item summary {
+	min-height: 44px !important;
+	transition: color 0.2s ease !important;
+}
+
+.dak-home .dak-home-faq-item summary:hover {
+	color: var( --dak-primary-dark ) !important;
+}
+
+html[data-theme='dark'] .dak-home .dak-home-faq-item summary:hover {
+	color: #7fd3ab !important;
+}
+
+.dak-home .dak-home-faq-item summary:focus-visible {
+	outline: 3px solid var( --dak-primary ) !important;
+	outline-offset: 2px !important;
+	border-radius: 16px !important;
+}
+
+/* The plus turns into a cross as it opens. */
+.dak-home .dak-home-faq-toggle {
+	transition: transform 0.3s var( --dak-home-ease ), background-color 0.2s ease !important;
+}
+
+.dak-home .dak-home-faq-toggle::before,
+.dak-home .dak-home-faq-toggle::after,
+.dak-home .dak-home-faq-item[open] .dak-home-faq-toggle::after {
+	transition: background-color 0.2s ease !important;
+}
+
+.dak-home .dak-home-faq-item[open] .dak-home-faq-toggle::after {
+	transform: translate( -50%, -50% ) rotate( 90deg ) !important;
+}
+
+.dak-home .dak-home-faq-item[open] .dak-home-faq-toggle {
+	background: var( --dak-primary ) !important;
+	transform: rotate( 45deg ) !important;
+}
+
+.dak-home .dak-home-faq-item[open] .dak-home-faq-toggle::before,
+.dak-home .dak-home-faq-item[open] .dak-home-faq-toggle::after {
+	background: #fff !important;
+}
+
+/* Closing (see initFaqAccordion()): the cross turns back straight away. */
+.dak-home .dak-home-faq-item.is-closing .dak-home-faq-toggle {
+	background: var( --dak-primary-tint ) !important;
+	transform: none !important;
+}
+
+.dak-home .dak-home-faq-item.is-closing .dak-home-faq-toggle::before,
+.dak-home .dak-home-faq-item.is-closing .dak-home-faq-toggle::after {
+	background: var( --dak-primary-dark ) !important;
+}
+
+@media ( min-width: 1024px ) {
+	.dak-home .dak-home-faq {
+		display: grid !important;
+		grid-template-columns: minmax( 280px, 0.8fr ) minmax( 0, 1.5fr ) !important;
+		gap: 56px !important;
+		align-items: start !important;
+	}
+
+	.dak-home .dak-home-faq-intro {
+		position: sticky !important;
+		top: 110px !important;
+		display: flex !important;
+		flex-direction: column !important;
+		align-items: flex-start !important;
+	}
+
+	.dak-home .dak-home-faq-intro .dak-home-faq-call {
+		margin-top: 24px !important;
+	}
+}
+
+@media ( max-width: 767px ) {
+	.dak-home .dak-home-faq {
+		gap: 20px !important;
+	}
+
+	.dak-home .dak-home-faq-item summary {
+		padding: 14px 16px !important;
+		font-size: 15px !important;
+	}
+
+	.dak-home .dak-home-faq-item p {
+		padding-left: 16px !important;
+		padding-right: 16px !important;
+	}
+}
+
+/* ---- 12. Join as a doctor -------------------------------------------------- */
+
+/* Same band, minus the static lines — they now drift slowly on a layer of
+   their own (transform only), faded at the sides so the edges never show. */
+.dak-home .dak-home-join-doctors {
+	position: relative !important;
+	isolation: isolate !important;
+	background:
+		radial-gradient( 620px 420px at 88% -10%, rgba( 22, 182, 165, 0.22 ) 0%, rgba( 22, 182, 165, 0 ) 70% ),
+		linear-gradient( 160deg, #1d3a33 0%, #142521 40%, #101d1a 100% ) !important;
+	background-color: #101d1a !important;
+	border-radius: var( --dak-home-radius ) !important;
+}
+
+.dak-home .dak-home-join-doctors::before {
+	content: '' !important;
+	position: absolute !important;
+	z-index: -1 !important;
+	inset: 0 48px !important;
+	background: url( "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%201200%20700'%20preserveAspectRatio='none'%3E%3Cg%20fill='none'%20stroke='%23ffffff'%20stroke-opacity='0.09'%20stroke-width='1.2'%3E%3Cpath%20d='M-60%2070%20C%20240%20-10%20520%2050%20780%20150%201000%20236%201120%20272%201260%20250'/%3E%3Cpath%20d='M-60%20152%20C%20240%2072%20520%20132%20780%20232%201000%20318%201120%20354%201260%20332'/%3E%3Cpath%20d='M-60%20234%20C%20240%20154%20520%20214%20780%20314%201000%20400%201120%20436%201260%20414'/%3E%3Cpath%20d='M-60%20316%20C%20240%20236%20520%20296%20780%20396%201000%20482%201120%20518%201260%20496'/%3E%3Cpath%20d='M-60%20398%20C%20240%20318%20520%20378%20780%20478%201000%20564%201120%20600%201260%20578'/%3E%3Cpath%20d='M-60%20480%20C%20240%20400%20520%20460%20780%20560%201000%20646%201120%20682%201260%20660'/%3E%3Cpath%20d='M-60%20562%20C%20240%20482%20520%20542%20780%20642%201000%20728%201120%20764%201260%20742'/%3E%3C/g%3E%3C/svg%3E" ) center / 100% 100% no-repeat !important;
+	-webkit-mask-image: linear-gradient( 90deg, transparent 0, #000 14%, #000 86%, transparent 100% ) !important;
+	mask-image: linear-gradient( 90deg, transparent 0, #000 14%, #000 86%, transparent 100% ) !important;
+	pointer-events: none !important;
+	animation: dak-home-join-drift 20s ease-in-out infinite alternate !important;
+}
+
+@keyframes dak-home-join-drift {
+	from {
+		transform: translate3d( -36px, 6px, 0 );
+	}
+	to {
+		transform: translate3d( 36px, -6px, 0 );
+	}
+}
+
+/* Main call to action: white on the dark band, so it can't be missed. */
+.dak-home .dak-home-join-doctors-copy .dak-button-primary {
+	background: #fff !important;
+	border-color: #fff !important;
+	color: #104d3a !important;
+	box-shadow: 0 10px 24px rgba( 0, 0, 0, 0.3 ) !important;
+	transition: transform 0.2s var( --dak-home-ease ), box-shadow 0.2s ease, background-color 0.2s ease !important;
+}
+
+.dak-home .dak-home-join-doctors-copy .dak-button-primary:hover,
+.dak-home .dak-home-join-doctors-copy .dak-button-primary:focus-visible {
+	background: #eaf4ef !important;
+	color: #104d3a !important;
+	transform: translateY( -2px ) !important;
+	box-shadow: 0 14px 30px rgba( 0, 0, 0, 0.35 ) !important;
+}
+
+.dak-home .dak-home-join-doctors-copy .dak-button-primary:focus-visible {
+	outline: 3px solid #7fd3ab !important;
+	outline-offset: 3px !important;
+}
+
+.dak-home .dak-home-join-doctors-card .dak-button {
+	min-height: 48px !important;
+	background: var( --dak-primary ) !important;
+	border-color: var( --dak-primary ) !important;
+	color: #fff !important;
+	font-weight: 700 !important;
+	transition: transform 0.2s var( --dak-home-ease ), background-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.dak-home .dak-home-join-doctors-card .dak-button:hover,
+.dak-home .dak-home-join-doctors-card .dak-button:focus-visible {
+	background: var( --dak-primary-dark ) !important;
+	border-color: var( --dak-primary-dark ) !important;
+	color: #fff !important;
+	transform: translateY( -2px ) !important;
+	box-shadow: var( --dak-home-lift ) !important;
+}
+
+html[data-theme='dark'] .dak-home .dak-home-join-doctors-card .dak-button {
+	color: #0b1410 !important;
+}
+
+html[data-theme='dark'] .dak-home .dak-home-join-doctors-card .dak-button:hover {
+	background: #7fd3ab !important;
+	border-color: #7fd3ab !important;
+	color: #0b1410 !important;
+}
+
+.dak-home .dak-home-join-doctors-card {
+	border-radius: var( --dak-home-radius ) !important;
+}
+
+/* Checklist ticks pop in one by one as the items reveal. */
+.dak-home.dak-reveal-ready .dak-home-join-doctors-list li.dak-reveal:not( .is-revealed ) .dak-home-join-doctors-check {
+	transform: scale( 0.4 ) !important;
+}
+
+.dak-home .dak-home-join-doctors-check {
+	transition: transform 0.4s var( --dak-home-ease ) 0.15s !important;
+}
+
+@media ( max-width: 767px ) {
+	.dak-home .dak-home-join-doctors {
+		margin-top: 48px !important;
+		padding: 32px 20px !important;
+	}
+
+	.dak-home .dak-home-join-doctors-inner {
+		gap: 24px !important;
+	}
+
+	.dak-home .dak-home-join-doctors-copy .dak-button {
+		margin-bottom: 0 !important;
+	}
+
+	.dak-home .dak-home-booking-contact {
+		margin-top: 20px !important;
+	}
+
+	.dak-home .dak-home-join-doctors-card {
+		padding: 22px !important;
+	}
+
+	.dak-home .dak-home-join-doctors-card h3 {
+		margin-bottom: 16px !important;
+	}
+
+	.dak-home .dak-home-join-doctors-list {
+		margin-bottom: 20px !important;
+	}
+
+	.dak-home .dak-home-join-doctors::before {
+		inset: 0 16px !important;
+	}
+}
+
+/* ---- 13. Best doctors by speciality: link pills --------------------------- */
+
+.dak-home .dak-home-best-links {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 10px !important;
+	margin-top: 22px !important;
+}
+
+.dak-home .dak-home-best-link {
+	flex: 0 1 auto !important;
+	gap: 10px !important;
+	min-height: 44px !important;
+	padding: 8px 16px 8px 18px !important;
+	border-radius: 999px !important;
+	transition: transform 0.2s var( --dak-home-ease ), border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.dak-home .dak-home-best-link:hover,
+.dak-home .dak-home-best-link:focus-visible {
+	background: var( --dak-primary-tint ) !important;
+	border-color: var( --dak-primary ) !important;
+	transform: translateY( -2px ) !important;
+	box-shadow: none !important;
+}
+
+.dak-home .dak-home-best-link-icon {
+	display: none !important;
+}
+
+.dak-home .dak-home-best-link-text {
+	flex-direction: row !important;
+	flex-wrap: wrap !important;
+	align-items: baseline !important;
+	gap: 0 8px !important;
+}
+
+.dak-home .dak-home-best-link-title {
+	font-size: 14.5px !important;
+	overflow-wrap: normal !important;
+}
+
+.dak-home .dak-home-best-link-count {
+	padding-left: 8px !important;
+	border-left: 1px solid var( --dak-border ) !important;
+	font-size: 13px !important;
+	line-height: 1.1 !important;
+}
+
+.dak-home .dak-home-best-link-arrow {
+	color: var( --dak-primary ) !important;
+	transition: transform 0.2s var( --dak-home-ease ) !important;
+}
+
+html[data-theme='dark'] .dak-home .dak-home-best-link-arrow {
+	color: #7fd3ab !important;
+}
+
+.dak-home .dak-home-best-link:hover .dak-home-best-link-arrow {
+	transform: translateX( 3px ) !important;
+}
+
+/* ---- Bands and spacing on smaller screens --------------------------------- */
+
+@media ( max-width: 767px ) {
+	.dak-home .dak-home-specialties,
+	.dak-home .dak-home-doctors,
+	.dak-home .dak-home-faq {
+		padding-top: 40px !important;
+		padding-bottom: 40px !important;
+	}
+
+	.dak-home .dak-home-section {
+		margin-top: 48px !important;
+	}
+}
+
+/* ---- Reduce motion: sections 4–13 ----------------------------------------- */
+@media ( prefers-reduced-motion: reduce ) {
+	.dak-home .dak-home-doctor-card-badge::after,
+	.dak-home .dak-home-video-play::before,
+	.dak-home .dak-home-join-doctors::before {
+		animation: none !important;
+	}
+
+	.dak-home .dak-home-doctor-card-badge::after,
+	.dak-home .dak-home-video-play::before {
+		opacity: 0 !important;
+	}
+
+	.dak-home .dak-home-clinics-ticker .dak-home-clinics-pause {
+		display: none !important;
+	}
+
+	.dak-home .dak-home-labs-steps::after,
+	.dak-home .dak-home-labs-steps .dak-home-labs-step-num,
+	.dak-home .dak-home-join-doctors-check {
+		transition: none !important;
+	}
+
+	.dak-home .dak-home-specialties .dak-spec-tile,
+	.dak-home .dak-home-specialties .dak-spec-tile::before,
+	.dak-home .dak-home-specialties .dak-spec-icon,
+	.dak-home .dak-home-services .dak-home-service-row-media img,
+	.dak-home .dak-home-blogs .dak-blog-card,
+	.dak-home .dak-home-faq-toggle {
+		transition: none !important;
+	}
+
+	.dak-home .dak-home-specialties .dak-spec-tile:hover,
+	.dak-home .dak-home-specialties .dak-spec-tile:hover .dak-spec-icon,
+	.dak-home .dak-home-services .dak-home-service-row:hover .dak-home-service-row-media img,
+	.dak-home .dak-home-doctor-card:hover,
+	.dak-home .dak-home-clinic-card:hover,
+	.dak-home .dak-home-video-card:hover,
+	.dak-home .dak-home-blogs .dak-blog-card:hover,
+	.dak-home .dak-home-best-link:hover,
+	.dak-home .dak-home-labs-test:hover .dak-home-labs-test-icon,
+	.dak-home .dak-home-join-doctors-copy .dak-button-primary:hover,
+	.dak-home .dak-home-join-doctors-card .dak-button:hover {
+		transform: none !important;
+	}
+}

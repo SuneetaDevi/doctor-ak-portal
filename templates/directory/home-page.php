@@ -240,6 +240,40 @@ $dak_home_trust_points = array(
 $video_specialties        = isset( $video_specialties ) ? (array) $video_specialties : array();
 $dak_home_specialty_tiles = array_slice( $video_specialties, 0, 12 );
 
+// Home-only glyphs for the specialties that share Specialty_Style's generic
+// stethoscope (ENT, endocrinology, oncology, surgery, family / internal
+// medicine), so each tile in the grid reads differently at a glance. The
+// shared Specialty_Style look (used by the Specialties page) is unchanged.
+$dak_home_spec_glyphs = array(
+	'ent'      => '<path d="M6.2 8.2a3.8 3.8 0 1 1 7.6 0c0 2.2-1.6 2.9-2.2 4.2-.5 1.1-.6 3.8-3 3.8a2 2 0 0 1-2-1.8"/><path d="M8.4 8.4a1.6 1.6 0 1 1 3.2 0c0 .9-.8 1.3-.8 2.1"/>',
+	'hormone'  => '<path d="M10 3.2s4.8 5 4.8 8.2a4.8 4.8 0 0 1-9.6 0C5.2 8.2 10 3.2 10 3.2z"/><path d="M8 12.2a2 2 0 0 0 2 1.8"/>',
+	'cell'     => '<path d="M10 9.6C8.4 7.8 7.4 6.4 7.4 5a2.6 2.6 0 0 1 5.2 0c0 1.4-1 2.8-2.6 4.6z"/><path d="M10 9.6l-3.6 6.6M10 9.6l3.6 6.6"/>',
+	'surgery'  => '<path d="M3.5 16.5l7.8-7.8"/><path d="M11.3 8.7l3.4-3.4a1.6 1.6 0 0 1 2.3 2.3l-5.2 4.7z"/>',
+	'family'   => '<path d="M3.8 9.2L10 4l6.2 5.2"/><path d="M5.4 8v8h9.2V8"/><path d="M10 14.2s-2-1.3-2-2.6a1 1 0 0 1 2-.4 1 1 0 0 1 2 .4c0 1.3-2 2.6-2 2.6z"/>',
+	'internal' => '<rect x="5" y="4" width="10" height="13" rx="1.5"/><path d="M8 4V3h4v1"/><path d="M10 8.2v4.6M7.7 10.5h4.6"/>',
+);
+$dak_home_spec_svg    = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">%s</svg>';
+
+foreach ( $dak_home_specialty_tiles as $dak_spec_i => $dak_spec_tile ) {
+	$dak_spec_label = mb_strtolower( (string) $dak_spec_tile['label'] );
+	$dak_spec_group = \DoctorAKPortal\Includes\Specialty_Style::group( $dak_spec_label );
+	$dak_spec_look  = '';
+
+	if ( preg_match( '/family|general practi/u', $dak_spec_label ) ) {
+		$dak_spec_look = 'family';
+		$dak_home_specialty_tiles[ $dak_spec_i ]['tint'] = 'is-tint-teal';
+	} elseif ( preg_match( '/internal|medicine specialist/u', $dak_spec_label ) ) {
+		$dak_spec_look = 'internal';
+		$dak_home_specialty_tiles[ $dak_spec_i ]['tint'] = 'is-tint-blue';
+	} elseif ( isset( $dak_home_spec_glyphs[ $dak_spec_group ] ) ) {
+		$dak_spec_look = $dak_spec_group;
+	}
+
+	if ( '' !== $dak_spec_look ) {
+		$dak_home_specialty_tiles[ $dak_spec_i ]['icon'] = sprintf( $dak_home_spec_svg, $dak_home_spec_glyphs[ $dak_spec_look ] );
+	}
+}
+
 // Best-effort clinic phone for the "call us" block — the first location that
 // has one, since the plugin has no separate global contact-number setting.
 $dak_home_booking_phone = '';
@@ -550,11 +584,11 @@ if ( $dak_help_clinics_url && $stats['clinics_count'] > 0 ) {
 	<?php endif; ?>
 
 	<?php // Trust strip: headline numbers, under the search bar. ?>
-	<div class="dak-home-hero-stats" aria-label="<?php esc_attr_e( 'At a glance', 'doctor-ak-portal' ); ?>">
+	<div class="dak-home-hero-stats" data-dak-stats aria-label="<?php esc_attr_e( 'At a glance', 'doctor-ak-portal' ); ?>">
 		<div class="dak-home-hero-stat">
 			<span class="dak-home-hero-stat-icon" aria-hidden="true"><?php echo $dak_home_icons['user']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
 			<span class="dak-home-hero-stat-text">
-				<strong><?php echo esc_html( number_format_i18n( 100000 ) ); ?>+</strong>
+				<strong data-dak-count="100000" data-dak-suffix="+"><?php echo esc_html( number_format_i18n( 100000 ) ); ?>+</strong>
 				<span><?php esc_html_e( 'Patients Cared For', 'doctor-ak-portal' ); ?></span>
 			</span>
 		</div>
@@ -562,7 +596,7 @@ if ( $dak_help_clinics_url && $stats['clinics_count'] > 0 ) {
 			<div class="dak-home-hero-stat">
 				<span class="dak-home-hero-stat-icon" aria-hidden="true"><?php echo $dak_home_specialty_icons['stethoscope']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
 				<span class="dak-home-hero-stat-text">
-					<strong><?php echo esc_html( number_format_i18n( $stats['doctors_count'] ) ); ?></strong>
+					<strong data-dak-count="<?php echo esc_attr( (int) $stats['doctors_count'] ); ?>"><?php echo esc_html( number_format_i18n( $stats['doctors_count'] ) ); ?></strong>
 					<span><?php esc_html_e( 'Verified Doctors', 'doctor-ak-portal' ); ?></span>
 				</span>
 			</div>
@@ -571,7 +605,7 @@ if ( $dak_help_clinics_url && $stats['clinics_count'] > 0 ) {
 			<div class="dak-home-hero-stat">
 				<span class="dak-home-hero-stat-icon" aria-hidden="true"><?php echo $dak_home_icons['pulse']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
 				<span class="dak-home-hero-stat-text">
-					<strong><?php echo esc_html( number_format_i18n( count( $specialties ) ) ); ?></strong>
+					<strong data-dak-count="<?php echo esc_attr( count( $specialties ) ); ?>"><?php echo esc_html( number_format_i18n( count( $specialties ) ) ); ?></strong>
 					<span><?php esc_html_e( 'Specialities Covered', 'doctor-ak-portal' ); ?></span>
 				</span>
 			</div>
@@ -581,7 +615,7 @@ if ( $dak_help_clinics_url && $stats['clinics_count'] > 0 ) {
 				<span class="dak-home-hero-stat-icon" aria-hidden="true"><?php echo $dak_home_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
 				<span class="dak-home-hero-stat-text">
 					<?php // The real count, matching the Clinics slide's own number. ?>
-					<strong><?php echo esc_html( number_format_i18n( $stats['clinics_count'] ) ); ?></strong>
+					<strong data-dak-count="<?php echo esc_attr( (int) $stats['clinics_count'] ); ?>"><?php echo esc_html( number_format_i18n( $stats['clinics_count'] ) ); ?></strong>
 					<span><?php esc_html_e( 'Clinic Locations', 'doctor-ak-portal' ); ?></span>
 				</span>
 			</div>
@@ -1115,31 +1149,38 @@ if ( $dak_help_clinics_url && $stats['clinics_count'] > 0 ) {
 				$dak_clinic_cycle = array_merge( $dak_clinic_cycle, $clinic_locations );
 			}
 			?>
-			<div class="dak-home-clinics-marquee">
-				<div class="dak-home-clinics-track" style="--dak-marquee-duration: <?php echo esc_attr( count( $dak_clinic_cycle ) * 4 ); ?>s;">
-					<?php foreach ( array( false, true ) as $dak_is_duplicate ) : ?>
-						<?php foreach ( $dak_clinic_cycle as $dak_clinic ) : ?>
-							<?php
-							$dak_clinic_card_url = $clinic_profile_url ? \DoctorAKPortal\Includes\Clinic_Pages::url( $dak_clinic['id'] ) : '';
-							$dak_clinic_subtitle = implode( ', ', array_filter( array( $dak_clinic['area_label'], $dak_clinic['city_label'] ) ) );
-							if ( '' === $dak_clinic_subtitle ) {
-								$dak_clinic_subtitle = $dak_clinic['address'];
-							}
-							$dak_clinic_card_attrs = $dak_is_duplicate ? ' aria-hidden="true" tabindex="-1"' : '';
-							?>
-							<?php if ( $dak_clinic_card_url ) : ?>
-								<a class="dak-home-clinic-card" href="<?php echo esc_url( $dak_clinic_card_url ); ?>"<?php echo $dak_clinic_card_attrs; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
-							<?php else : ?>
-								<div class="dak-home-clinic-card"<?php echo $dak_is_duplicate ? ' aria-hidden="true"' : ''; ?>>
-							<?php endif; ?>
-								<span class="dak-home-clinic-avatar" aria-hidden="true"><?php echo esc_html( mb_strtoupper( mb_substr( $dak_clinic['name'], 0, 1 ) ) ); ?></span>
-								<strong><?php echo esc_html( $dak_clinic['name'] ); ?></strong>
-								<?php if ( '' !== $dak_clinic_subtitle ) : ?>
-									<span class="dak-home-clinic-sub"><?php echo esc_html( $dak_clinic_subtitle ); ?></span>
+			<div class="dak-home-clinics-ticker" data-dak-marquee>
+				<?php // Pause / resume control for the moving row (WCAG 2.2.2); hidden when motion is reduced, since the row doesn't move then. ?>
+				<button type="button" class="dak-home-clinics-pause" data-dak-marquee-toggle aria-pressed="false" aria-label="<?php esc_attr_e( 'Pause scrolling clinics', 'doctor-ak-portal' ); ?>">
+					<svg class="dak-home-clinics-pause-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="5.5" y="4.5" width="3" height="11" rx="1"/><rect x="11.5" y="4.5" width="3" height="11" rx="1"/></svg>
+					<svg class="dak-home-clinics-play-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.5 4.3v11.4a1 1 0 0 0 1.53.85l9-5.7a1 1 0 0 0 0-1.7l-9-5.7A1 1 0 0 0 6.5 4.3z"/></svg>
+				</button>
+				<div class="dak-home-clinics-marquee">
+					<div class="dak-home-clinics-track" style="--dak-marquee-duration: <?php echo esc_attr( count( $dak_clinic_cycle ) * 4 ); ?>s;">
+						<?php foreach ( array( false, true ) as $dak_is_duplicate ) : ?>
+							<?php foreach ( $dak_clinic_cycle as $dak_clinic ) : ?>
+								<?php
+								$dak_clinic_card_url = $clinic_profile_url ? \DoctorAKPortal\Includes\Clinic_Pages::url( $dak_clinic['id'] ) : '';
+								$dak_clinic_subtitle = implode( ', ', array_filter( array( $dak_clinic['area_label'], $dak_clinic['city_label'] ) ) );
+								if ( '' === $dak_clinic_subtitle ) {
+									$dak_clinic_subtitle = $dak_clinic['address'];
+								}
+								$dak_clinic_card_attrs = $dak_is_duplicate ? ' aria-hidden="true" tabindex="-1"' : '';
+								?>
+								<?php if ( $dak_clinic_card_url ) : ?>
+									<a class="dak-home-clinic-card" href="<?php echo esc_url( $dak_clinic_card_url ); ?>"<?php echo $dak_clinic_card_attrs; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
+								<?php else : ?>
+									<div class="dak-home-clinic-card"<?php echo $dak_is_duplicate ? ' aria-hidden="true"' : ''; ?>>
 								<?php endif; ?>
-							<?php echo $dak_clinic_card_url ? '</a>' : '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+									<span class="dak-home-clinic-avatar" aria-hidden="true"><?php echo $dak_home_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?></span>
+									<strong><?php echo esc_html( $dak_clinic['name'] ); ?></strong>
+									<?php if ( '' !== $dak_clinic_subtitle ) : ?>
+										<span class="dak-home-clinic-sub"><?php echo esc_html( $dak_clinic_subtitle ); ?></span>
+									<?php endif; ?>
+								<?php echo $dak_clinic_card_url ? '</a>' : '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+							<?php endforeach; ?>
 						<?php endforeach; ?>
-					<?php endforeach; ?>
+					</div>
 				</div>
 			</div>
 
@@ -1194,7 +1235,7 @@ if ( $dak_help_clinics_url && $stats['clinics_count'] > 0 ) {
 							data-video-title="<?php echo esc_attr( sprintf( /* translators: %d: video number. */ __( 'Marketing Video %d', 'doctor-ak-portal' ), $dak_marketing_video_index + 1 ) ); ?>"
 							aria-label="<?php echo esc_attr( sprintf( /* translators: %d: video number. */ __( 'Play marketing video %d', 'doctor-ak-portal' ), $dak_marketing_video_index + 1 ) ); ?>"
 						>
-							<video src="<?php echo esc_url( $dak_marketing_video_url ); ?>" muted loop playsinline preload="metadata" data-gallery-video></video>
+							<video src="<?php echo esc_url( $dak_marketing_video_url ); ?>" muted loop playsinline preload="none" data-gallery-video></video>
 							<span class="dak-home-video-play" data-label="<?php esc_attr_e( 'Watch with sound', 'doctor-ak-portal' ); ?>" aria-hidden="true"><?php echo $dak_home_icons['play']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
 						</button>
 					<?php endforeach; ?>
@@ -1208,7 +1249,7 @@ if ( $dak_help_clinics_url && $stats['clinics_count'] > 0 ) {
 							data-video-title="<?php echo esc_attr( $dak_video['title'] ); ?>"
 							aria-label="<?php echo esc_attr( '' !== $dak_video['title'] ? $dak_video['title'] : __( 'Play video', 'doctor-ak-portal' ) ); ?>"
 						>
-							<video src="<?php echo esc_url( $dak_video['video_url'] ); ?>" muted loop playsinline preload="metadata" data-gallery-video></video>
+							<video src="<?php echo esc_url( $dak_video['video_url'] ); ?>" muted loop playsinline preload="none" data-gallery-video></video>
 							<span class="dak-home-video-play" data-label="<?php esc_attr_e( 'Watch with sound', 'doctor-ak-portal' ); ?>" aria-hidden="true"><?php echo $dak_home_icons['play']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
 							<?php if ( '' !== $dak_video['title'] ) : ?>
 								<span class="dak-home-video-title"><?php echo esc_html( $dak_video['title'] ); ?></span>
