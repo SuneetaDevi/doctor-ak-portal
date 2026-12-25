@@ -2476,10 +2476,15 @@ class Appointments {
 	 * PayIn transaction for the appointment succeeds (via callback, or the
 	 * return-page inquiry fallback).
 	 *
-	 * @param int $appointment_id Appointment post ID.
+	 * @param int    $appointment_id Appointment post ID.
+	 * @param string $payment_mode   Optional PAYMENT_MODE_* to record with it — Swich passes PAYMENT_MODE_ONLINE, so a "Pay later" booking the patient then paid online is no longer treated as cash collected at the clinic. Default '': leave the mode as booked.
 	 * @return void
 	 */
-	public static function mark_paid( $appointment_id ) {
+	public static function mark_paid( $appointment_id, $payment_mode = '' ) {
+		if ( self::PAYMENT_MODE_ONLINE === $payment_mode || self::PAYMENT_MODE_MANUAL === $payment_mode ) {
+			update_post_meta( $appointment_id, 'doctor_ak_appointment_payment_mode', $payment_mode );
+		}
+
 		update_post_meta( $appointment_id, 'doctor_ak_appointment_payment_status', self::PAYMENT_STATUS_PAID );
 		update_post_meta( $appointment_id, 'doctor_ak_appointment_status', self::STATUS_PAID );
 
@@ -3234,7 +3239,8 @@ class Appointments {
 		foreach ( $paid as $row ) {
 			$split = Revenue_Split::split_for_appointment( $row );
 
-			if ( self::PAYMENT_MODE_ONLINE === $row['payment_mode'] ) {
+			// Video is always paid to the clinic, never to the doctor in person (see Revenue_Calculator).
+			if ( self::PAYMENT_MODE_ONLINE === $row['payment_mode'] || self::TYPE_VIDEO === $row['type'] ) {
 				$owed_to_doctor += $split['doctor_share'];
 			} else {
 				$owed_by_doctor += $split['hospital_share'];

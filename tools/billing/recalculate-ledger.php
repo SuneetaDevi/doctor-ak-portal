@@ -21,8 +21,8 @@
  *                           screen's URL), -1 for video consultations only, or one Clinics row ID.
  *                           Default: every clinic and video.
  *   fee=keep|current        keep (default): keep each row's stored platform fee.
- *                           current: work it out again — today's video fee settings for a video
- *                           appointment's own charge, and none on extra charges added at the visit.
+ *                           current: drop it — the video platform fee setting was removed, so a
+ *                           video charge is now split by the doctor's video share alone.
  *   mode=dry-run|apply      dry-run (default): print only. apply: write the new amounts to the
  *                           unsettled rows that change, after saving a JSON backup of their old
  *                           values to the uploads folder.
@@ -119,8 +119,6 @@ WP_CLI::line( str_repeat( '=', 100 ) );
 WP_CLI::line( sprintf( 'Revenue ledger recalculation — %s', $dak_apply ? 'APPLY (writes unsettled rows)' : 'DRY RUN (nothing is written)' ) );
 WP_CLI::line( sprintf( 'Scope: doctor=%s  from=%s  to=%s  clinic=%s  fee=%s', $dak_doctor_id ? $dak_doctor_id : 'all', '' !== $dak_args['from'] ? $dak_args['from'] : '—', '' !== $dak_args['to'] ? $dak_args['to'] : '—', '' !== $dak_args['clinic'] ? $dak_args['clinic'] : 'all', $dak_args['fee'] ) );
 
-$dak_fee = Revenue_Calculator::video_platform_fee_settings();
-WP_CLI::line( sprintf( 'Video platform fee settings today: %s%% + PKR %s flat', $dak_money( $dak_fee['percent'] ), $dak_money( $dak_fee['flat'] ) ) );
 
 // The doctor's own settings, so every "correct share" below can be checked by hand.
 if ( $dak_doctor_id > 0 ) {

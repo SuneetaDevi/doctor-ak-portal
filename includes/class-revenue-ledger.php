@@ -225,7 +225,7 @@ class Revenue_Ledger {
 	 * Used by the ledger recalculation tool (tools/billing/recalculate-ledger.php).
 	 *
 	 * @param array $row      Decoded ledger row (see decode_row()).
-	 * @param bool  $keep_fee True to keep the row's stored platform fee; false to work it out again (video fee settings for a video appointment's own charge, none for extra charges).
+	 * @param bool  $keep_fee True to keep the row's stored platform fee; false for no fee (the video platform fee setting was removed).
 	 * @return array|null|\WP_Error Calculate_for_appointment()'s breakdown; null for a row that is never recalculated (a refund/reversal, or not posted); WP_Error when its appointment/encounter no longer exists.
 	 */
 	public static function recalculated_breakdown( array $row, $keep_fee = true ) {

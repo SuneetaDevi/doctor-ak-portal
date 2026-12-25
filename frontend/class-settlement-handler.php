@@ -13,7 +13,6 @@ namespace DoctorAKPortal\Frontend;
 
 use DoctorAKPortal\Includes\Clinics;
 use DoctorAKPortal\Includes\Doctor_Statement_Pdf;
-use DoctorAKPortal\Includes\Revenue_Calculator;
 use DoctorAKPortal\Includes\Revenue_Ledger;
 use DoctorAKPortal\Includes\Settlement_Manager;
 
@@ -183,38 +182,6 @@ class Settlement_Handler {
 		echo $pdf_bytes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- raw binary PDF bytes, not HTML output.
 
 		exit;
-	}
-
-	/**
-	 * AJAX handler: saves the video platform/gateway fee (percentage + flat)
-	 * applied to video_consultation ledger entries. Part of the admin
-	 * dashboard's unified "Save Settings" button.
-	 *
-	 * @return void
-	 */
-	public function handle_save_platform_fee() {
-		if ( ! check_ajax_referer( Admin_Dashboard::NONCE_ACTION, 'nonce', false ) ) {
-			wp_send_json_error( array( 'message' => __( 'Your session has expired. Please refresh the page and try again.', 'doctor-ak-portal' ) ), 403 );
-		}
-
-		if ( ! Admin_Dashboard::staff_can( 'billing' ) ) {
-			wp_send_json_error( array( 'message' => __( 'You do not have permission to do this.', 'doctor-ak-portal' ) ), 403 );
-		}
-
-		$percent = isset( $_POST['fee_percent'] ) ? (float) wp_unslash( $_POST['fee_percent'] ) : 0;
-		$flat    = isset( $_POST['fee_flat'] ) ? (float) wp_unslash( $_POST['fee_flat'] ) : 0;
-
-		if ( $percent < 0 || $percent > 100 ) {
-			wp_send_json_error( array( 'errors' => array( 'fee_percent' => __( 'Percentage must be between 0 and 100.', 'doctor-ak-portal' ) ) ) );
-		}
-
-		if ( $flat < 0 ) {
-			wp_send_json_error( array( 'errors' => array( 'fee_flat' => __( 'Flat fee cannot be negative.', 'doctor-ak-portal' ) ) ) );
-		}
-
-		Revenue_Calculator::save_video_platform_fee_settings( $percent, $flat );
-
-		wp_send_json_success( array( 'message' => __( 'Platform fee settings saved.', 'doctor-ak-portal' ) ) );
 	}
 
 	/**

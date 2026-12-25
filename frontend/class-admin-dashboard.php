@@ -26,7 +26,6 @@ use DoctorAKPortal\Includes\Notification_Center;
 use DoctorAKPortal\Includes\Notifications;
 use DoctorAKPortal\Includes\Page_Finder;
 use DoctorAKPortal\Includes\Patient_Age;
-use DoctorAKPortal\Includes\Revenue_Calculator;
 use DoctorAKPortal\Includes\Revenue_Ledger;
 use DoctorAKPortal\Includes\Revenue_Split;
 use DoctorAKPortal\Includes\Role_Permissions;
@@ -695,15 +694,6 @@ class Admin_Dashboard {
 					array( 'doctor-ak-portal-admin-clinic-branding', 'doctor-ak-portal-admin-home-videos', 'doctor-ak-portal-admin-home-testimonials', 'doctor-ak-portal-notification-preferences' ),
 					Assets::version( 'assets/js/doctor-ak-admin-settings-save.js' ),
 					true
-				);
-
-				wp_localize_script(
-					'doctor-ak-portal-admin-settings-save',
-					'dakPlatformFee',
-					array(
-						'ajaxUrl' => admin_url( 'admin-ajax.php' ),
-						'nonce'   => wp_create_nonce( self::NONCE_ACTION ),
-					)
 				);
 			}
 		}
@@ -2905,7 +2895,6 @@ class Admin_Dashboard {
 
 		if ( 'settings' === $section ) {
 			$notify_preferences = Notifications::user_preferences( get_current_user_id() );
-			$video_fee_settings = Revenue_Calculator::video_platform_fee_settings();
 			$settings_tab_html  = $this->template_loader->get_template(
 				'dashboard/partials/dashboard-settings-tab.php',
 				array(
@@ -2938,8 +2927,6 @@ class Admin_Dashboard {
 					'clinic_name'       => get_option( Site_Footer::OPTION_CLINIC_NAME, '' ),
 					'clinic_phone'      => get_option( Site_Footer::OPTION_CLINIC_PHONE, '' ),
 					'clinic_logo_url'   => Site_Footer::bundled_logo_url(),
-					'video_fee_percent' => $video_fee_settings['percent'],
-					'video_fee_flat'    => $video_fee_settings['flat'],
 					'google_place_id'   => Google_Reviews::get_place_id(),
 					'google_api_key'    => Google_Reviews::get_api_key(),
 				)

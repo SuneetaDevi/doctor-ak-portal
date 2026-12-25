@@ -248,7 +248,7 @@ class Swich_Payment {
 			update_post_meta( $appointment_id, self::META_ORDER_ID, $order_id );
 
 			if ( 'success' === strtolower( $status ) ) {
-				Appointments::mark_paid( $appointment_id );
+				Appointments::mark_paid( $appointment_id, Appointments::PAYMENT_MODE_ONLINE );
 			}
 		}
 
@@ -315,7 +315,7 @@ class Swich_Payment {
 			}
 
 			if ( 'success' === $gateway_status ) {
-				Appointments::mark_paid( $appointment_id );
+				Appointments::mark_paid( $appointment_id, Appointments::PAYMENT_MODE_ONLINE );
 				$appointment['payment_status'] = Appointments::PAYMENT_STATUS_PAID;
 			}
 		}
