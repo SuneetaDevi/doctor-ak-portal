@@ -1833,3 +1833,173 @@ html[data-theme='dark'] .dak-dir .dak-dir-pill:has( input[name='discount'] ) .da
 	letter-spacing: 0 !important;
 	opacity: 0.95 !important;
 }
+
+
+/* ---------------------------------------------------------------- Specialty picker: home-page tile look
+   The Specialties page, the Video consult view and the doctors page's first
+   step use the same tiles as the home page's "Online Consultation" section:
+   on a soft mint panel, icon above the name, the specialty's colour washing
+   in from the icon corner on hover, the icon filling with that colour, and
+   an arrow sliding in top-right. Six a row on wide screens, then 4, 3, 2. */
+.dak-dir.dak-dir-specs .dak-spec-grid {
+	grid-template-columns: repeat( 6, minmax( 0, 1fr ) ) !important;
+	gap: 14px !important;
+	margin: 0 0 24px !important;
+	padding: 20px !important;
+	border-radius: 22px !important;
+	background: var( --dir-tint ) !important;
+}
+
+.dak-dir.dak-dir-specs .dak-spec-tile {
+	position: relative !important;
+	isolation: isolate !important;
+	overflow: hidden !important;
+	flex-direction: column !important;
+	align-items: flex-start !important;
+	gap: 12px !important;
+	min-height: 0 !important;
+	padding: 16px !important;
+	border-color: transparent !important;
+	border-radius: 18px !important;
+	text-decoration: none !important;
+	box-shadow: 0 1px 2px rgba( 15, 23, 42, 0.05 ), 0 4px 14px rgba( 16, 60, 46, 0.05 ) !important;
+	transition: transform 0.22s cubic-bezier( 0.22, 1, 0.36, 1 ), box-shadow 0.22s ease, border-color 0.22s ease !important;
+}
+
+.dak-dir.dak-dir-specs .dak-spec-tile::before {
+	content: '' !important;
+	position: absolute !important;
+	inset: 0 !important;
+	z-index: -1 !important;
+	border-radius: inherit !important;
+	background: var( --spec-bg, var( --dir-tint ) ) !important;
+	opacity: 0 !important;
+	transform: scale( 0.4 ) !important;
+	transform-origin: 16% 18% !important;
+	transition: opacity 0.25s ease, transform 0.35s cubic-bezier( 0.22, 1, 0.36, 1 ) !important;
+}
+
+html[data-theme='dark'] .dak-dir.dak-dir-specs .dak-spec-tile::before {
+	background: color-mix( in srgb, var( --spec-fg, var( --dir-primary ) ) 24%, var( --dir-surface ) ) !important;
+}
+
+.dak-dir.dak-dir-specs a.dak-spec-tile:hover,
+.dak-dir.dak-dir-specs a.dak-spec-tile:focus-visible {
+	border-color: color-mix( in srgb, var( --spec-fg, var( --dir-primary ) ) 35%, transparent ) !important;
+	box-shadow: 0 14px 32px rgba( 16, 60, 46, 0.14 ) !important;
+	transform: translateY( -3px ) !important;
+}
+
+.dak-dir.dak-dir-specs a.dak-spec-tile:hover::before,
+.dak-dir.dak-dir-specs a.dak-spec-tile:focus-visible::before {
+	opacity: 1 !important;
+	transform: none !important;
+}
+
+.dak-dir.dak-dir-specs .dak-spec-icon {
+	transition: transform 0.3s cubic-bezier( 0.22, 1, 0.36, 1 ), background-color 0.25s ease, color 0.25s ease !important;
+}
+
+.dak-dir.dak-dir-specs a.dak-spec-tile:hover .dak-spec-icon,
+.dak-dir.dak-dir-specs a.dak-spec-tile:focus-visible .dak-spec-icon {
+	background: var( --spec-fg, var( --dir-primary ) ) !important;
+	color: #fff !important;
+	transform: translateY( -2px ) rotate( -8deg ) !important;
+}
+
+.dak-dir.dak-dir-specs .dak-spec-name {
+	font-size: 15px !important;
+	font-weight: 700 !important;
+}
+
+.dak-dir.dak-dir-specs .dak-spec-meta {
+	font-size: 12.5px !important;
+}
+
+/* Arrow tucked top-right, sliding in on hover. */
+.dak-dir.dak-dir-specs .dak-spec-go {
+	position: absolute !important;
+	top: 16px !important;
+	right: 14px !important;
+	display: inline-flex !important;
+	color: var( --spec-fg, var( --dir-primary ) ) !important;
+	opacity: 0 !important;
+	transform: translateX( -6px ) !important;
+	transition: opacity 0.2s ease, transform 0.25s cubic-bezier( 0.22, 1, 0.36, 1 ) !important;
+}
+
+.dak-dir.dak-dir-specs a.dak-spec-tile:hover .dak-spec-go,
+.dak-dir.dak-dir-specs a.dak-spec-tile:focus-visible .dak-spec-go {
+	opacity: 1 !important;
+	transform: none !important;
+}
+
+html[data-theme='dark'] .dak-dir.dak-dir-specs a.dak-spec-tile:hover .dak-spec-go {
+	color: var( --dir-text ) !important;
+}
+
+/* Video consult's "No video doctors yet" tiles: greyed, no hover. */
+.dak-dir.dak-dir-specs .dak-spec-item.is-disabled .dak-spec-tile {
+	box-shadow: none !important;
+}
+
+.dak-dir.dak-dir-specs .dak-spec-item.is-disabled .dak-spec-tile::before {
+	display: none !important;
+}
+
+@media ( max-width: 1279px ) {
+	.dak-dir.dak-dir-specs .dak-spec-grid {
+		grid-template-columns: repeat( 4, minmax( 0, 1fr ) ) !important;
+	}
+}
+
+@media ( max-width: 900px ) {
+	.dak-dir.dak-dir-specs .dak-spec-grid {
+		grid-template-columns: repeat( 3, minmax( 0, 1fr ) ) !important;
+	}
+}
+
+@media ( max-width: 640px ) {
+	.dak-dir.dak-dir-specs .dak-spec-grid {
+		grid-template-columns: repeat( 2, minmax( 0, 1fr ) ) !important;
+		gap: 10px !important;
+		padding: 12px !important;
+		border-radius: 18px !important;
+	}
+
+	.dak-dir.dak-dir-specs .dak-spec-tile {
+		gap: 10px !important;
+		padding: 14px !important;
+		border-radius: 16px !important;
+	}
+
+	.dak-dir.dak-dir-specs .dak-spec-icon {
+		flex-basis: 40px !important;
+		width: 40px !important;
+		height: 40px !important;
+	}
+
+	.dak-dir.dak-dir-specs .dak-spec-icon svg {
+		width: 22px !important;
+		height: 22px !important;
+	}
+
+	.dak-dir.dak-dir-specs .dak-spec-name {
+		font-size: 14px !important;
+		hyphens: auto !important;
+		-webkit-hyphens: auto !important;
+	}
+
+	.dak-dir.dak-dir-specs .dak-spec-go {
+		display: none !important;
+	}
+}
+
+@media ( prefers-reduced-motion: reduce ) {
+	.dak-dir.dak-dir-specs a.dak-spec-tile:hover,
+	.dak-dir.dak-dir-specs a.dak-spec-tile:focus-visible,
+	.dak-dir.dak-dir-specs a.dak-spec-tile:hover .dak-spec-icon,
+	.dak-dir.dak-dir-specs a.dak-spec-tile:focus-visible .dak-spec-icon {
+		transform: none !important;
+	}
+}

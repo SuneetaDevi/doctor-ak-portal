@@ -2078,11 +2078,12 @@
 	}
 
 	/**
-	 * "Visit Us" ring: once the visitor's location is known (see
-	 * shareLocation() in initHeroSearch()), its clinics become the ones
+	 * "Visit Us" rings: once the visitor's location is known (see
+	 * shareLocation() in initHeroSearch()), their clinics become the ones
 	 * nearest to them — by map coordinates where a clinic has them,
-	 * otherwise by its city's centre. Phones show the first eight, so the
-	 * nearest come first. Unknown location: the cities mix stays.
+	 * otherwise by its city's centre. The nearest go to the marks the
+	 * screen actually shows (phones hide some of each ring). Unknown
+	 * location: the cities mix stays.
 	 */
 	function initNearbyClinics() {
 		var orbit = document.querySelector( '.dak-home-clinics-orbit' );
@@ -2094,35 +2095,63 @@
 
 		var slots = Array.prototype.slice.call( orbit.querySelectorAll( '.dak-home-clinics-orbit-slot' ) );
 		var applied = false;
-		// The plain pin, for a clinic without a logo (the hub shows the same one).
-		var hubIcon = orbit.querySelector( '.dak-home-clinics-orbit-hub-icon' );
-		var pinSvg = hubIcon ? hubIcon.innerHTML : '';
 
-		function setPin( pin, logo ) {
+		// Shown marks first (outer ring, then inner), then any the screen hides.
+		function visibleFirst() {
+			var shown = [];
+			var hidden = [];
+
+			slots.forEach( function ( slot ) {
+				( 'none' === window.getComputedStyle( slot ).display ? hidden : shown ).push( slot );
+			} );
+
+			return shown.concat( hidden );
+		}
+
+		// "Al Momina Hospital" → "AM", as the template does.
+		function initials( name ) {
+			var letters = '';
+
+			String( name || '' ).split( /\s+/ ).some( function ( word ) {
+				var clean = word.replace( /[^0-9A-Za-z\u00C0-\uFFFF]/g, '' );
+
+				if ( clean ) {
+					letters += clean.charAt( 0 );
+				}
+
+				return letters.length >= 2;
+			} );
+
+			return letters.toUpperCase();
+		}
+
+		// The clinic's logo, or its initials when it has none.
+		function setMark( pin, clinic ) {
 			if ( ! pin ) {
 				return;
 			}
 
-			if ( logo ) {
-				var img = pin.querySelector( 'img' ) || document.createElement( 'img' );
+			pin.innerHTML = '';
+
+			if ( clinic.logo ) {
+				var img = document.createElement( 'img' );
 
 				img.alt = '';
 				img.decoding = 'async';
-				img.src = logo;
-
-				if ( ! img.parentNode ) {
-					pin.innerHTML = '';
-					pin.appendChild( img );
-				}
-
+				img.width = 60;
+				img.height = 60;
+				img.src = clinic.logo;
+				pin.appendChild( img );
 				pin.classList.add( 'has-logo' );
 				return;
 			}
 
-			if ( pin.classList.contains( 'has-logo' ) ) {
-				pin.innerHTML = pinSvg;
-				pin.classList.remove( 'has-logo' );
-			}
+			var text = document.createElement( 'span' );
+
+			text.className = 'dak-home-clinics-orbit-initials';
+			text.textContent = initials( clinic.name );
+			pin.appendChild( text );
+			pin.classList.remove( 'has-logo' );
 		}
 
 		function cityCentre( label ) {
@@ -2157,22 +2186,20 @@
 				item.setAttribute( 'href', clinic.url );
 			}
 
-			if ( name ) {
-				name.textContent = clinic.name;
+			if ( item ) {
+				item.setAttribute( 'aria-label', clinic.city ? clinic.name + ', ' + clinic.city : clinic.name );
 			}
 
-			setPin( slot.querySelector( '.dak-home-clinics-orbit-pin' ), clinic.logo || '' );
-
-			if ( ! city && clinic.city && item ) {
-				city = document.createElement( 'span' );
-				city.className = 'dak-home-clinics-orbit-city';
-				item.appendChild( city );
+			if ( name ) {
+				name.textContent = clinic.name;
 			}
 
 			if ( city ) {
 				city.textContent = clinic.city || '';
 				city.hidden = ! clinic.city;
 			}
+
+			setMark( slot.querySelector( '.dak-home-clinics-orbit-pin' ), clinic );
 		}
 
 		document.addEventListener( 'dak-home-location', function ( event ) {
@@ -2202,8 +2229,9 @@
 			var names = chosen.map( function ( clinic ) {
 				return clinic.name;
 			} );
+			var ordered = visibleFirst();
 
-			slots.forEach( function ( slot ) {
+			ordered.forEach( function ( slot ) {
 				if ( chosen.length >= slots.length ) {
 					return;
 				}
@@ -2223,7 +2251,7 @@
 			applied = null !== here.lat;
 
 			var swap = function () {
-				slots.forEach( function ( slot, i ) {
+				ordered.forEach( function ( slot, i ) {
 					if ( chosen[ i ] ) {
 						fillSlot( slot, chosen[ i ] );
 					}

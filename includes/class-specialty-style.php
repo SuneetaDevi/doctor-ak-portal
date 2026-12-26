@@ -32,6 +32,10 @@ class Specialty_Style {
 	 * isn't found in "neurologist".
 	 */
 	const GROUPS = array(
+		// First, so "Family / Internal Medicine" get their own look rather
+		// than the generic one.
+		'family|general practi'        => 'family',
+		'internal|medicine specialist' => 'internal',
 		'cardio'     => 'heart',
 		'neuro'      => 'brain',
 		'psych'      => 'mind',
@@ -76,11 +80,13 @@ class Specialty_Style {
 		'women'   => array( 'baby', 'fuchsia' ),
 		'skin'    => array( 'skin', 'lime' ),
 		'kidney'  => array( 'kidney', 'cyan' ),
-		'ent'     => array( 'stethoscope', 'emerald' ),
-		'hormone' => array( 'stethoscope', 'yellow' ),
-		'cell'    => array( 'stethoscope', 'purple' ),
-		'surgery' => array( 'stethoscope', 'slate' ),
-		'general' => array( 'stethoscope', 'green' ),
+		'ent'      => array( 'ent', 'emerald' ),
+		'hormone'  => array( 'hormone', 'yellow' ),
+		'cell'     => array( 'cell', 'purple' ),
+		'surgery'  => array( 'surgery', 'slate' ),
+		'family'   => array( 'family', 'teal' ),
+		'internal' => array( 'internal', 'blue' ),
+		'general'  => array( 'stethoscope', 'green' ),
 	);
 
 	/**
@@ -98,6 +104,14 @@ class Specialty_Style {
 		'skin'        => '<path d="M10 3.4s4.4 4.6 4.4 7.3a4.4 4.4 0 0 1-8.8 0C5.6 8 10 3.4 10 3.4z"/><path d="M8.4 11.2h.01M10.6 12.8h.01"/>',
 		'kidney'      => '<path d="M8.2 4.2c2.2 0 3.8 2.2 3.8 5.6s-1.6 6-3.8 6-3.4-2-3.4-5.7 1.2-5.9 3.4-5.9z"/><path d="M12 9.8h3.6"/>',
 		'stethoscope' => '<path d="M5.6 3.4v3.9a3 3 0 0 0 6 0V3.4"/><path d="M4.2 3.4h2.6M10.4 3.4H13"/><path d="M8.6 10.3v1.9a3.6 3.6 0 0 0 7.2 0v-1.4"/><circle cx="15.8" cy="9" r="1.6"/>',
+		// Ear, drop, ribbon, scalpel, house-with-heart, clipboard-with-cross:
+		// so specialties that used to share the stethoscope read differently.
+		'ent'         => '<path d="M6.2 8.2a3.8 3.8 0 1 1 7.6 0c0 2.2-1.6 2.9-2.2 4.2-.5 1.1-.6 3.8-3 3.8a2 2 0 0 1-2-1.8"/><path d="M8.4 8.4a1.6 1.6 0 1 1 3.2 0c0 .9-.8 1.3-.8 2.1"/>',
+		'hormone'     => '<path d="M10 3.2s4.8 5 4.8 8.2a4.8 4.8 0 0 1-9.6 0C5.2 8.2 10 3.2 10 3.2z"/><path d="M8 12.2a2 2 0 0 0 2 1.8"/>',
+		'cell'        => '<path d="M10 9.6C8.4 7.8 7.4 6.4 7.4 5a2.6 2.6 0 0 1 5.2 0c0 1.4-1 2.8-2.6 4.6z"/><path d="M10 9.6l-3.6 6.6M10 9.6l3.6 6.6"/>',
+		'surgery'     => '<path d="M3.5 16.5l7.8-7.8"/><path d="M11.3 8.7l3.4-3.4a1.6 1.6 0 0 1 2.3 2.3l-5.2 4.7z"/>',
+		'family'      => '<path d="M3.8 9.2L10 4l6.2 5.2"/><path d="M5.4 8v8h9.2V8"/><path d="M10 14.2s-2-1.3-2-2.6a1 1 0 0 1 2-.4 1 1 0 0 1 2 .4c0 1.3-2 2.6-2 2.6z"/>',
+		'internal'    => '<rect x="5" y="4" width="10" height="13" rx="1.5"/><path d="M8 4V3h4v1"/><path d="M10 8.2v4.6M7.7 10.5h4.6"/>',
 	);
 
 	/**

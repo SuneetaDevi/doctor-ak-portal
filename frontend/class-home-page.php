@@ -52,7 +52,7 @@ class Home_Page {
 	 */
 	const FEATURED_DOCTORS_LIMIT  = 8;
 	const FEATURED_SERVICES_LIMIT = 5;
-	const FEATURED_CLINICS_LIMIT  = 12;
+	const FEATURED_CLINICS_LIMIT  = 24;
 	const FEATURED_BLOGS_LIMIT    = 3;
 
 	/**
