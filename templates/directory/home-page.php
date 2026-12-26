@@ -1172,7 +1172,11 @@ if ( $dak_help_clinics_url && $stats['clinics_count'] > 0 ) {
 								<?php else : ?>
 									<div class="dak-home-clinic-card"<?php echo $dak_is_duplicate ? ' aria-hidden="true"' : ''; ?>>
 								<?php endif; ?>
-									<span class="dak-home-clinic-avatar" aria-hidden="true"><?php echo $dak_home_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?></span>
+									<?php if ( ! empty( $dak_clinic['logo_url'] ) ) : ?>
+										<span class="dak-home-clinic-avatar has-logo" aria-hidden="true"><img src="<?php echo esc_url( $dak_clinic['logo_url'] ); ?>" alt="" width="44" height="44" loading="lazy" decoding="async"></span>
+									<?php else : ?>
+										<span class="dak-home-clinic-avatar" aria-hidden="true"><?php echo $dak_home_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?></span>
+									<?php endif; ?>
 									<strong><?php echo esc_html( $dak_clinic['name'] ); ?></strong>
 									<?php if ( '' !== $dak_clinic_subtitle ) : ?>
 										<span class="dak-home-clinic-sub"><?php echo esc_html( $dak_clinic_subtitle ); ?></span>
@@ -1183,6 +1187,51 @@ if ( $dak_help_clinics_url && $stats['clinics_count'] > 0 ) {
 					</div>
 				</div>
 			</div>
+
+			<?php
+			// The same clinics on a slowly turning ring around the clinic count
+			// (twelve on tablets and up, the first eight on phones). It replaces
+			// the ticker above, which stays only when there are too few clinics
+			// to read as a ring.
+			$dak_clinic_orbit = array_slice( $clinic_locations, 0, 12 );
+			?>
+			<?php if ( count( $dak_clinic_orbit ) >= 4 ) : ?>
+				<div class="dak-home-clinics-orbit" data-dak-marquee style="--dak-orbit-count: <?php echo esc_attr( count( $dak_clinic_orbit ) ); ?>; --dak-orbit-count-sm: <?php echo esc_attr( min( 8, count( $dak_clinic_orbit ) ) ); ?>;">
+					<button type="button" class="dak-home-clinics-pause" data-dak-marquee-toggle aria-pressed="false" aria-label="<?php esc_attr_e( 'Pause turning clinics', 'doctor-ak-portal' ); ?>">
+						<svg class="dak-home-clinics-pause-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="5.5" y="4.5" width="3" height="11" rx="1"/><rect x="11.5" y="4.5" width="3" height="11" rx="1"/></svg>
+						<svg class="dak-home-clinics-play-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.5 4.3v11.4a1 1 0 0 0 1.53.85l9-5.7a1 1 0 0 0 0-1.7l-9-5.7A1 1 0 0 0 6.5 4.3z"/></svg>
+					</button>
+
+					<div class="dak-home-clinics-orbit-hub" aria-hidden="true">
+						<span class="dak-home-clinics-orbit-hub-icon"><?php echo $dak_home_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?></span>
+						<strong><?php echo esc_html( number_format_i18n( (int) $stats['clinics_count'] ) ); ?></strong>
+						<span><?php esc_html_e( 'clinics', 'doctor-ak-portal' ); ?></span>
+					</div>
+
+					<ul class="dak-home-clinics-orbit-ring">
+						<?php foreach ( $dak_clinic_orbit as $dak_orbit_index => $dak_clinic ) : ?>
+							<?php
+							$dak_clinic_card_url = $clinic_profile_url ? \DoctorAKPortal\Includes\Clinic_Pages::url( $dak_clinic['id'] ) : '';
+							$dak_clinic_city     = '' !== $dak_clinic['city_label'] ? $dak_clinic['city_label'] : $dak_clinic['area_label'];
+							$dak_orbit_tag       = $dak_clinic_card_url ? 'a' : 'div';
+							?>
+							<li class="dak-home-clinics-orbit-slot" style="--dak-orbit-i: <?php echo esc_attr( $dak_orbit_index ); ?>;">
+								<<?php echo $dak_orbit_tag; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- 'a' or 'div'. ?> class="dak-home-clinics-orbit-item"<?php echo $dak_clinic_card_url ? ' href="' . esc_url( $dak_clinic_card_url ) . '"' : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inline. ?>>
+									<?php if ( ! empty( $dak_clinic['logo_url'] ) ) : ?>
+										<span class="dak-home-clinics-orbit-pin has-logo" aria-hidden="true"><img src="<?php echo esc_url( $dak_clinic['logo_url'] ); ?>" alt="" width="52" height="52" loading="lazy" decoding="async"></span>
+									<?php else : ?>
+										<span class="dak-home-clinics-orbit-pin" aria-hidden="true"><?php echo $dak_home_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?></span>
+									<?php endif; ?>
+									<span class="dak-home-clinics-orbit-name"><?php echo esc_html( $dak_clinic['name'] ); ?></span>
+									<?php if ( '' !== (string) $dak_clinic_city ) : ?>
+										<span class="dak-home-clinics-orbit-city"><?php echo esc_html( $dak_clinic_city ); ?></span>
+									<?php endif; ?>
+								</<?php echo $dak_orbit_tag; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- 'a' or 'div'. ?>>
+							</li>
+						<?php endforeach; ?>
+					</ul>
+				</div>
+			<?php endif; ?>
 
 			<?php if ( $clinics_url ) : ?>
 				<div class="dak-home-section-footer">

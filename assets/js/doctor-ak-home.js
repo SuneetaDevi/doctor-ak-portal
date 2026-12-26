@@ -27,6 +27,8 @@
 		// as the originals.
 		initVideoCarousel();
 		initVideoGallery();
+		// Listens for the location initHeroSearch() shares, so it goes first.
+		initNearbyClinics();
 		initHeroSearch();
 		initHomeHelp();
 		initVideoLazyLoad();
@@ -82,6 +84,7 @@
 			'.dak-featured-doctors-slider',
 			'.dak-home-clinics-header',
 			'.dak-home-clinics-ticker',
+			'.dak-home-clinics-orbit',
 			'.dak-home-videos-header',
 			'.dak-home-videos-slider',
 			'.dak-home-blogs-header',
@@ -1040,10 +1043,13 @@
 
 		// 1. A city the visitor chose themselves before (kept in their own
 		//    browser only — never sent anywhere until they search).
-		// 2. Otherwise, if they've already allowed this site their location,
-		//    the nearest city with our doctors — silently, no prompt.
-		// 3. Otherwise the browser asks once, the first time they open the
-		//    search; saying no leaves "Any city" and is never asked again.
+		// 2. On arrival (once the page has loaded) the device location: the
+		//    browser shows its own "allow location" prompt the first time,
+		//    nothing at all once allowed, and nothing ever again once
+		//    refused. The nearest city with our doctors becomes the search
+		//    default, and the position is shared with the rest of the page
+		//    (the "dak-home-location" event — see initNearbyClinics()) and
+		//    with the lab pages (the same sessionStorage key they read).
 		// A detected city only counts within AUTO_RADIUS_KM — someone in
 		// Lahore isn't defaulted to Karachi because that's the nearest
 		// city with doctors (the explicit "Use my location" still offers it).
@@ -1103,15 +1109,69 @@
 				if ( option ) {
 					selectCity( option.getAttribute( 'data-city-slug' ), option.getAttribute( 'data-city-label' ) );
 				}
+			}
 
+			// After the page has loaded, so the prompt never holds up the
+			// first paint or the hero.
+			whenLoaded( function () {
+				geoPermission( function ( state ) {
+					if ( 'denied' === state ) {
+						shareLocation( null );
+						return;
+					}
+
+					storeSet( ASKED_KEY, '1' );
+					detectCity();
+				} );
+			} );
+		}
+
+		function whenLoaded( callback ) {
+			if ( 'complete' === document.readyState ) {
+				window.setTimeout( callback, 600 );
+			} else {
+				window.addEventListener( 'load', function () {
+					window.setTimeout( callback, 600 );
+				} );
+			}
+		}
+
+		/**
+		 * Tells the rest of the page where the visitor is: { lat, lng } from
+		 * the device (null when unknown) and the nearest city we cover, or
+		 * their saved city when there is no position. Nothing is sent to the
+		 * server — it all stays in this browser.
+		 *
+		 * @param {?GeolocationCoordinates} coords Device position, or null.
+		 */
+		function shareLocation( coords ) {
+			var detail = { lat: null, lng: null, city: '' };
+
+			if ( coords ) {
+				var near = nearestOfferedCity( coords.latitude, coords.longitude, AUTO_RADIUS_KM );
+
+				detail.lat  = coords.latitude;
+				detail.lng  = coords.longitude;
+				detail.city = near ? near.getAttribute( 'data-city-slug' ) : '';
+
+				// The lab pages read this key: they show distances straight
+				// away instead of asking again.
+				try {
+					window.sessionStorage.setItem( 'dakLabPos', JSON.stringify( { lat: detail.lat, lng: detail.lng } ) );
+				} catch ( e ) {
+					// Private mode: the lab pages just locate on their own.
+				}
+			}
+
+			if ( ! detail.city ) {
+				detail.city = storeGet( CITY_KEY ) || '';
+			}
+
+			if ( null === detail.lat && '' === detail.city ) {
 				return;
 			}
 
-			geoPermission( function ( state ) {
-				if ( 'granted' === state ) {
-					detectCity();
-				}
-			} );
+			document.dispatchEvent( new CustomEvent( 'dak-home-location', { detail: detail } ) );
 		}
 
 		/** First opening of the search: ask once, unless they've said no. */
@@ -1153,10 +1213,13 @@
 					} else {
 						updateLocationUi();
 					}
+
+					shareLocation( position.coords );
 				},
 				function () {
 					autoState = 'done';
 					updateLocationUi();
+					shareLocation( null );
 				},
 				{ enableHighAccuracy: false, timeout: 10000, maximumAge: 1800000 }
 			);
@@ -1873,6 +1936,15 @@
 	 * motion) is unchanged.
 	 */
 	function initFaqAccordion() {
+		// Phones start with every answer closed (the template opens the
+		// first one) — it keeps the section short. Far below the fold, so
+		// this runs well before anyone scrolls to it.
+		if ( window.matchMedia && window.matchMedia( '(max-width: 767px)' ).matches ) {
+			Array.prototype.forEach.call( document.querySelectorAll( '.dak-home-faq-item[open]' ), function ( item ) {
+				item.open = false;
+			} );
+		}
+
 		if ( reducedMotion() ) {
 			return;
 		}
@@ -1930,38 +2002,44 @@
 	}
 
 	/**
-	 * Clinics ticker: a pause/resume button (it keeps moving otherwise —
+	 * Clinics ticker and ring: a pause/resume button (it keeps moving otherwise —
 	 * WCAG 2.2.2), and a touch pauses it for a moment so a card can be read
 	 * and tapped on a phone. Hover and keyboard focus pause it in CSS.
 	 */
 	function initClinicTicker() {
-		var ticker = document.querySelector( '[data-dak-marquee]' );
-		var button = ticker ? ticker.querySelector( '[data-dak-marquee-toggle]' ) : null;
-		var resume;
-
-		if ( ! ticker || ! button || reducedMotion() ) {
+		if ( reducedMotion() ) {
 			return;
 		}
 
-		ticker.classList.add( 'is-ready' );
+		// The phone ticker and the tablet/desktop ring work the same way.
+		Array.prototype.forEach.call( document.querySelectorAll( '[data-dak-marquee]' ), function ( ticker ) {
+			var button = ticker.querySelector( '[data-dak-marquee-toggle]' );
+			var resume;
 
-		button.addEventListener( 'click', function () {
-			var paused = ticker.classList.toggle( 'is-paused' );
+			if ( ! button ) {
+				return;
+			}
 
-			button.setAttribute( 'aria-pressed', paused ? 'true' : 'false' );
-		} );
+			ticker.classList.add( 'is-ready' );
 
-		ticker.addEventListener( 'touchstart', function () {
-			window.clearTimeout( resume );
-			ticker.classList.add( 'is-touching' );
-		}, { passive: true } );
+			button.addEventListener( 'click', function () {
+				var paused = ticker.classList.toggle( 'is-paused' );
 
-		[ 'touchend', 'touchcancel' ].forEach( function ( type ) {
-			ticker.addEventListener( type, function () {
-				resume = window.setTimeout( function () {
-					ticker.classList.remove( 'is-touching' );
-				}, 2500 );
+				button.setAttribute( 'aria-pressed', paused ? 'true' : 'false' );
+			} );
+
+			ticker.addEventListener( 'touchstart', function () {
+				window.clearTimeout( resume );
+				ticker.classList.add( 'is-touching' );
 			}, { passive: true } );
+
+			[ 'touchend', 'touchcancel' ].forEach( function ( type ) {
+				ticker.addEventListener( type, function () {
+					resume = window.setTimeout( function () {
+						ticker.classList.remove( 'is-touching' );
+					}, 2500 );
+				}, { passive: true } );
+			} );
 		} );
 	}
 
@@ -1996,6 +2074,171 @@
 
 		Array.prototype.forEach.call( videos, function ( video ) {
 			observer.observe( video );
+		} );
+	}
+
+	/**
+	 * "Visit Us" ring: once the visitor's location is known (see
+	 * shareLocation() in initHeroSearch()), its clinics become the ones
+	 * nearest to them — by map coordinates where a clinic has them,
+	 * otherwise by its city's centre. Phones show the first eight, so the
+	 * nearest come first. Unknown location: the cities mix stays.
+	 */
+	function initNearbyClinics() {
+		var orbit = document.querySelector( '.dak-home-clinics-orbit' );
+		var all = ( window.dakHomeSearch && window.dakHomeSearch.clinics ) || [];
+
+		if ( ! orbit || ! all.length ) {
+			return;
+		}
+
+		var slots = Array.prototype.slice.call( orbit.querySelectorAll( '.dak-home-clinics-orbit-slot' ) );
+		var applied = false;
+		// The plain pin, for a clinic without a logo (the hub shows the same one).
+		var hubIcon = orbit.querySelector( '.dak-home-clinics-orbit-hub-icon' );
+		var pinSvg = hubIcon ? hubIcon.innerHTML : '';
+
+		function setPin( pin, logo ) {
+			if ( ! pin ) {
+				return;
+			}
+
+			if ( logo ) {
+				var img = pin.querySelector( 'img' ) || document.createElement( 'img' );
+
+				img.alt = '';
+				img.decoding = 'async';
+				img.src = logo;
+
+				if ( ! img.parentNode ) {
+					pin.innerHTML = '';
+					pin.appendChild( img );
+				}
+
+				pin.classList.add( 'has-logo' );
+				return;
+			}
+
+			if ( pin.classList.contains( 'has-logo' ) ) {
+				pin.innerHTML = pinSvg;
+				pin.classList.remove( 'has-logo' );
+			}
+		}
+
+		function cityCentre( label ) {
+			label = String( label || '' ).trim().toLowerCase();
+
+			return PK_CITIES.filter( function ( city ) {
+				return city.name.toLowerCase() === label;
+			} )[0] || null;
+		}
+
+		function kmTo( here, clinic ) {
+			if ( null !== here.lat && null !== here.lng ) {
+				if ( 'number' === typeof clinic.lat && 'number' === typeof clinic.lng ) {
+					return distanceKm( here.lat, here.lng, clinic.lat, clinic.lng );
+				}
+
+				var centre = cityCentre( clinic.city );
+
+				return centre ? distanceKm( here.lat, here.lng, centre.lat, centre.lng ) : Infinity;
+			}
+
+			// City only (no position): that city's clinics first.
+			return here.city && clinic.citySlug === here.city ? 0 : Infinity;
+		}
+
+		function fillSlot( slot, clinic ) {
+			var item = slot.querySelector( '.dak-home-clinics-orbit-item' );
+			var name = slot.querySelector( '.dak-home-clinics-orbit-name' );
+			var city = slot.querySelector( '.dak-home-clinics-orbit-city' );
+
+			if ( item && 'A' === item.tagName && clinic.url ) {
+				item.setAttribute( 'href', clinic.url );
+			}
+
+			if ( name ) {
+				name.textContent = clinic.name;
+			}
+
+			setPin( slot.querySelector( '.dak-home-clinics-orbit-pin' ), clinic.logo || '' );
+
+			if ( ! city && clinic.city && item ) {
+				city = document.createElement( 'span' );
+				city.className = 'dak-home-clinics-orbit-city';
+				item.appendChild( city );
+			}
+
+			if ( city ) {
+				city.textContent = clinic.city || '';
+				city.hidden = ! clinic.city;
+			}
+		}
+
+		document.addEventListener( 'dak-home-location', function ( event ) {
+			var here = event.detail || {};
+
+			if ( applied && null === here.lat ) {
+				return; // Keep an order already based on the real position.
+			}
+
+			var nearest = all.map( function ( clinic, index ) {
+				return { clinic: clinic, km: kmTo( here, clinic ), index: index };
+			} ).filter( function ( entry ) {
+				return isFinite( entry.km );
+			} ).sort( function ( a, b ) {
+				return a.km - b.km || a.index - b.index;
+			} ).slice( 0, slots.length );
+
+			if ( ! nearest.length ) {
+				return;
+			}
+
+			// Fewer nearby clinics than places on the ring: the rest keep the
+			// cities mix already shown.
+			var chosen = nearest.map( function ( entry ) {
+				return entry.clinic;
+			} );
+			var names = chosen.map( function ( clinic ) {
+				return clinic.name;
+			} );
+
+			slots.forEach( function ( slot ) {
+				if ( chosen.length >= slots.length ) {
+					return;
+				}
+
+				var current = slot.querySelector( '.dak-home-clinics-orbit-name' );
+				var label = current ? current.textContent.trim() : '';
+				var match = all.filter( function ( clinic ) {
+					return clinic.name === label;
+				} )[0];
+
+				if ( match && -1 === names.indexOf( match.name ) ) {
+					chosen.push( match );
+					names.push( match.name );
+				}
+			} );
+
+			applied = null !== here.lat;
+
+			var swap = function () {
+				slots.forEach( function ( slot, i ) {
+					if ( chosen[ i ] ) {
+						fillSlot( slot, chosen[ i ] );
+					}
+				} );
+				orbit.classList.remove( 'is-swapping' );
+			};
+
+			if ( reducedMotion() ) {
+				swap();
+				return;
+			}
+
+			// A quick fade so the names don't visibly jump.
+			orbit.classList.add( 'is-swapping' );
+			window.setTimeout( swap, 250 );
 		} );
 	}
 } )();

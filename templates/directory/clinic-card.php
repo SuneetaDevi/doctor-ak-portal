@@ -34,7 +34,11 @@ $dak_cc_search   = mb_strtolower( implode( ' ', array( $clinic['name'], $clinic[
 	<?php echo ! empty( $hidden ) ? 'hidden' : ''; ?>
 >
 	<div class="pub-clinic-card-head">
-		<span class="pub-clinic-mark"><?php echo Public_Pages::icon( 'building' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?></span>
+		<?php if ( ! empty( $clinic['logo_url'] ) ) : ?>
+			<span class="pub-clinic-mark has-logo"><img src="<?php echo esc_url( $clinic['logo_url'] ); ?>" alt="" width="40" height="40" loading="lazy" decoding="async"></span>
+		<?php else : ?>
+			<span class="pub-clinic-mark"><?php echo Public_Pages::icon( 'building' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?></span>
+		<?php endif; ?>
 		<div class="pub-clinic-card-title">
 			<<?php echo esc_html( $dak_cc_heading ); ?> id="<?php echo esc_attr( $dak_cc_title_id ); ?>">
 				<?php if ( '' !== $clinic['profile_url'] ) : ?>

@@ -554,7 +554,7 @@ class Plugin {
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_service_category_save', $service_category_handler, 'handle_admin_save' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_service_category_delete', $service_category_handler, 'handle_admin_delete' );
 
-		$clinic_location_handler = new Clinic_Location_Handler();
+		$clinic_location_handler = new Clinic_Location_Handler( new Profile_Picture_Uploader() );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_clinic_location_save', $clinic_location_handler, 'handle_admin_save' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_clinic_location_delete', $clinic_location_handler, 'handle_admin_delete' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_clinic_location_merge', $clinic_location_handler, 'handle_admin_merge' );

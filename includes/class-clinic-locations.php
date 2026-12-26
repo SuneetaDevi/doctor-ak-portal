@@ -247,11 +247,15 @@ class Clinic_Locations {
 		);
 
 		if ( $inserted ) {
-			self::save_coordinates( (int) $wpdb->insert_id, $fields );
+			$new_id = (int) $wpdb->insert_id;
+			self::save_coordinates( $new_id, $fields );
+			self::save_logo( $new_id, $fields );
 			Clinic_Pages::queue_all();
+
+			return $new_id;
 		}
 
-		return $inserted ? (int) $wpdb->insert_id : false;
+		return false;
 	}
 
 	/**
@@ -284,6 +288,7 @@ class Clinic_Locations {
 
 		if ( false !== $updated ) {
 			self::save_coordinates( (int) $id, $fields );
+			self::save_logo( (int) $id, $fields );
 			Clinic_Pages::queue_all();
 		}
 
@@ -311,6 +316,48 @@ class Clinic_Locations {
 		}
 
 		$wpdb->query( $wpdb->prepare( 'UPDATE ' . self::table_name() . ' SET latitude = %f, longitude = %f WHERE id = %d', $fields['latitude'], $fields['longitude'], $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name, not user input.
+	}
+
+	/**
+	 * Writes (or clears) a row's logo. A separate query, like the
+	 * coordinates, so NULL is stored for "no logo" and a save without a
+	 * `logo_id` key leaves the current logo alone.
+	 *
+	 * @param int   $id     Row ID.
+	 * @param array $fields Fields; `logo_id` is an attachment ID, null to remove, or absent to keep.
+	 * @return void
+	 */
+	private static function save_logo( $id, array $fields ) {
+		global $wpdb;
+
+		if ( ! array_key_exists( 'logo_id', $fields ) ) {
+			return;
+		}
+
+		if ( empty( $fields['logo_id'] ) ) {
+			$wpdb->query( $wpdb->prepare( 'UPDATE ' . self::table_name() . ' SET logo_id = NULL WHERE id = %d', $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name, not user input.
+			return;
+		}
+
+		$wpdb->query( $wpdb->prepare( 'UPDATE ' . self::table_name() . ' SET logo_id = %d WHERE id = %d', (int) $fields['logo_id'], $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name, not user input.
+	}
+
+	/**
+	 * The URL of a clinic's logo, or '' when it has none (or the image was
+	 * deleted from the Media Library). 'medium' keeps the whole logo —
+	 * 'thumbnail' is a square crop that can cut a wide logo off.
+	 *
+	 * @param int $logo_id Attachment ID.
+	 * @return string
+	 */
+	private static function logo_url( $logo_id ) {
+		if ( $logo_id < 1 ) {
+			return '';
+		}
+
+		$url = wp_get_attachment_image_url( $logo_id, 'medium' );
+
+		return $url ? (string) $url : '';
 	}
 
 	/**
@@ -431,6 +478,9 @@ class Clinic_Locations {
 			// Optional — null when the admin hasn't entered map coordinates.
 			'latitude'      => isset( $row['latitude'] ) && null !== $row['latitude'] && '' !== $row['latitude'] ? (float) $row['latitude'] : null,
 			'longitude'     => isset( $row['longitude'] ) && null !== $row['longitude'] && '' !== $row['longitude'] ? (float) $row['longitude'] : null,
+			// Optional — 0 / '' when no logo has been uploaded.
+			'logo_id'       => isset( $row['logo_id'] ) ? (int) $row['logo_id'] : 0,
+			'logo_url'      => self::logo_url( isset( $row['logo_id'] ) ? (int) $row['logo_id'] : 0 ),
 		);
 	}
 
@@ -745,6 +795,10 @@ class Clinic_Locations {
 			if ( null === $keep['latitude'] && ! isset( $fill['latitude'] ) && null !== $duplicate['latitude'] ) {
 				$fill['latitude']  = $duplicate['latitude'];
 				$fill['longitude'] = $duplicate['longitude'];
+			}
+
+			if ( 0 === $keep['logo_id'] && ! isset( $fill['logo_id'] ) && $duplicate['logo_id'] > 0 ) {
+				$fill['logo_id'] = $duplicate['logo_id'];
 			}
 
 			if ( $duplicate['name'] !== $keep['name'] ) {

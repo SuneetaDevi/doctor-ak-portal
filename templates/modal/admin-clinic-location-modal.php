@@ -34,6 +34,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<span class="dak-field-error" data-field="name"></span>
 		</div>
 
+		<div class="dak-field">
+			<label for="dak-admin-clinic-location-logo"><?php esc_html_e( 'Logo (optional)', 'doctor-ak-portal' ); ?></label>
+			<input type="hidden" id="dak-admin-clinic-location-logo-id" value="">
+			<div class="dak-service-portfolio-image-picker dak-clinic-logo-picker">
+				<span class="dak-avatar dak-avatar-lg">
+					<img id="dak-admin-clinic-location-logo-preview" src="" alt="" class="dak-hidden">
+				</span>
+				<input type="file" id="dak-admin-clinic-location-logo" accept="image/jpeg,image/png,image/webp">
+				<button type="button" class="dak-text-action dak-hidden" id="dak-admin-clinic-location-logo-remove"><?php esc_html_e( 'Remove logo', 'doctor-ak-portal' ); ?></button>
+			</div>
+			<p class="dak-field-hint"><?php esc_html_e( 'Shown with the clinic’s name on the website: the home page, the clinics list and the clinic’s own page. JPG, PNG or WebP, up to 5 MB. A square logo looks best.', 'doctor-ak-portal' ); ?></p>
+			<span class="dak-field-error" data-field="logo"></span>
+		</div>
+
 		<div class="dak-field-row">
 			<div class="dak-field">
 				<label for="dak-admin-clinic-location-country"><?php esc_html_e( 'Country', 'doctor-ak-portal' ); ?></label>

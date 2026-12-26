@@ -84,7 +84,7 @@ class Db_Installer {
 	 *
 	 * @var string
 	 */
-	const CLINIC_LOCATIONS_DB_VERSION = '1.2.0';
+	const CLINIC_LOCATIONS_DB_VERSION = '1.3.0';
 
 	/**
 	 * Option name tracking the installed encounters-table schema version.
@@ -526,6 +526,7 @@ class Db_Installer {
 			keywords TEXT NOT NULL DEFAULT '',
 			latitude DECIMAL(10,7) NULL DEFAULT NULL,
 			longitude DECIMAL(10,7) NULL DEFAULT NULL,
+			logo_id BIGINT UNSIGNED NULL DEFAULT NULL,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),

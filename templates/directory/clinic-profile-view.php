@@ -54,7 +54,14 @@ $dak_cp_count = count( $doctors );
 		<?php else : ?>
 			<header class="pub-card pub-clinic-hero">
 				<div class="pub-clinic-hero-main">
-					<h1 class="pub-h1"><?php echo esc_html( $clinic['name'] ); ?></h1>
+					<?php if ( ! empty( $clinic['logo_url'] ) ) : ?>
+						<div class="pub-clinic-hero-title">
+							<span class="pub-clinic-logo"><img src="<?php echo esc_url( $clinic['logo_url'] ); ?>" alt="<?php echo esc_attr( sprintf( /* translators: %s: clinic name. */ __( '%s logo', 'doctor-ak-portal' ), $clinic['name'] ) ); ?>" width="72" height="72" decoding="async"></span>
+							<h1 class="pub-h1"><?php echo esc_html( $clinic['name'] ); ?></h1>
+						</div>
+					<?php else : ?>
+						<h1 class="pub-h1"><?php echo esc_html( $clinic['name'] ); ?></h1>
+					<?php endif; ?>
 					<?php if ( '' !== $clinic['place'] ) : ?>
 						<p class="pub-clinic-place"><?php echo esc_html( $clinic['place'] ); ?></p>
 					<?php endif; ?>

@@ -459,6 +459,28 @@
 	object-fit: cover !important;
 }
 
+/* Admin "Add/Edit Clinic" modal's Logo field: the whole logo is shown
+   (not cropped) on white, and the controls wrap on a phone. */
+.dak-clinic-logo-picker {
+	flex-wrap: wrap !important;
+}
+
+.dak-clinic-logo-picker .dak-avatar {
+	background: #fff !important;
+	border: 1px solid var( --dak-border ) !important;
+}
+
+.dak-clinic-logo-picker .dak-avatar img {
+	object-fit: contain !important;
+	padding: 4px !important;
+	box-sizing: border-box !important;
+}
+
+.dak-clinic-logo-picker input[type="file"] {
+	min-width: 0 !important;
+	max-width: 100% !important;
+}
+
 /* Admin "Add/Edit Service" form's per-clinic price rows (see
    templates/dashboard/partials/admin-service-form-screen.php +
    doctor-ak-admin-service-form.js's renderClinicChargeRows()) — one row per

@@ -9,6 +9,7 @@
 namespace DoctorAKPortal\Frontend;
 
 use DoctorAKPortal\Includes\Clinic_Locations;
+use DoctorAKPortal\Includes\Profile_Picture_Uploader;
 
 // Prevent direct file access.
 if ( ! defined( 'ABSPATH' ) ) {
@@ -16,6 +17,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Clinic_Location_Handler {
+
+	/**
+	 * Uploads a clinic's logo into the Media Library.
+	 *
+	 * @var Profile_Picture_Uploader
+	 */
+	private $logo_uploader;
+
+	/**
+	 * @param Profile_Picture_Uploader $logo_uploader Validated image uploader (JPG/PNG/WebP, 5 MB).
+	 */
+	public function __construct( Profile_Picture_Uploader $logo_uploader ) {
+		$this->logo_uploader = $logo_uploader;
+	}
 
 	/**
 	 * AJAX handler: creates/updates a clinic-location.
@@ -69,6 +84,16 @@ class Clinic_Location_Handler {
 			);
 		}
 
+		// Uploaded last, once everything else is valid, so a rejected form
+		// doesn't leave a stray image in the Media Library.
+		$logo_id = $this->resolve_logo_id();
+
+		if ( is_wp_error( $logo_id ) ) {
+			wp_send_json_error( array( 'errors' => array( 'logo' => $logo_id->get_error_message() ) ) );
+		}
+
+		$fields['logo_id'] = $logo_id;
+
 		if ( $id > 0 ) {
 			$saved = Clinic_Locations::update( $id, $fields );
 		} else {
@@ -80,6 +105,33 @@ class Clinic_Location_Handler {
 		}
 
 		wp_send_json_success( array( 'message' => __( 'Clinic saved successfully.', 'doctor-ak-portal' ) ) );
+	}
+
+	/**
+	 * The logo to save: a newly uploaded file wins; otherwise the posted
+	 * `logo_id` (the current logo, or empty once the admin removed it).
+	 * Only an image in the Media Library is accepted as an ID.
+	 *
+	 * @return int|null|\WP_Error Attachment ID, null for no logo, or the upload error.
+	 */
+	private function resolve_logo_id() {
+		$logo_id = isset( $_POST['logo_id'] ) ? absint( wp_unslash( $_POST['logo_id'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in handle_admin_save().
+		$logo_id = $logo_id > 0 && wp_attachment_is_image( $logo_id ) ? $logo_id : null;
+
+		if ( ! empty( $_FILES['logo'] ) && UPLOAD_ERR_NO_FILE !== ( $_FILES['logo']['error'] ?? UPLOAD_ERR_NO_FILE ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in handle_admin_save().
+			$uploaded = $this->logo_uploader->upload( $_FILES['logo'], get_current_user_id() ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput -- validated by the uploader.
+
+			if ( is_wp_error( $uploaded ) ) {
+				// The uploader's size message talks about profile pictures.
+				return 'doctor_ak_upload_too_large' === $uploaded->get_error_code()
+					? new \WP_Error( 'doctor_ak_upload_too_large', __( 'The logo must be smaller than 5 MB.', 'doctor-ak-portal' ) )
+					: $uploaded;
+			}
+
+			$logo_id = (int) $uploaded;
+		}
+
+		return $logo_id;
 	}
 
 	/**

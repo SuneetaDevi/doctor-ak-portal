@@ -88,7 +88,14 @@
 		var citySelect = document.getElementById( 'dak-admin-clinic-location-city' );
 		var areaSelect = document.getElementById( 'dak-admin-clinic-location-area' );
 
+		// A newly chosen logo file, sent with the next save.
+		var selectedLogoFile = null;
+		var logoInput = document.getElementById( 'dak-admin-clinic-location-logo' );
+		var logoIdInput = document.getElementById( 'dak-admin-clinic-location-logo-id' );
+		var logoRemove = document.getElementById( 'dak-admin-clinic-location-logo-remove' );
+
 		wireModalClose( modal );
+		wireLogoPicker();
 		wireAdd( modal );
 		wireEdit( modal );
 		wireSave( modal );
@@ -180,6 +187,58 @@
 			);
 		}
 
+		function setLogoPreview( url ) {
+			var preview = document.getElementById( 'dak-admin-clinic-location-logo-preview' );
+
+			if ( ! preview ) {
+				return;
+			}
+
+			if ( url ) {
+				preview.src = url;
+				preview.classList.remove( 'dak-hidden' );
+			} else {
+				preview.removeAttribute( 'src' );
+				preview.classList.add( 'dak-hidden' );
+			}
+
+			if ( logoRemove ) {
+				logoRemove.classList.toggle( 'dak-hidden', ! url );
+			}
+		}
+
+		function setLogo( id, url ) {
+			selectedLogoFile = null;
+
+			if ( logoInput ) {
+				logoInput.value = '';
+			}
+
+			if ( logoIdInput ) {
+				logoIdInput.value = id || '';
+			}
+
+			setLogoPreview( url );
+		}
+
+		function wireLogoPicker() {
+			if ( logoInput ) {
+				logoInput.addEventListener( 'change', function () {
+					selectedLogoFile = logoInput.files && logoInput.files[ 0 ] ? logoInput.files[ 0 ] : null;
+
+					if ( selectedLogoFile ) {
+						setLogoPreview( URL.createObjectURL( selectedLogoFile ) );
+					}
+				} );
+			}
+
+			if ( logoRemove ) {
+				logoRemove.addEventListener( 'click', function () {
+					setLogo( '', '' );
+				} );
+			}
+		}
+
 		function resetModalFields() {
 			document.getElementById( 'dak-admin-clinic-location-id' ).value = '0';
 			document.getElementById( 'dak-admin-clinic-location-name' ).value = '';
@@ -187,6 +246,7 @@
 			// Phone and email stay as rendered: the website's, for every clinic.
 			document.getElementById( 'dak-admin-clinic-location-keywords' ).value = '';
 			document.getElementById( 'dak-admin-clinic-location-coordinates' ).value = '';
+			setLogo( '', '' );
 			wireLocationSelects();
 		}
 
@@ -255,6 +315,7 @@
 				document.getElementById( 'dak-admin-clinic-location-address' ).value = trigger.getAttribute( 'data-address' ) || '';
 				document.getElementById( 'dak-admin-clinic-location-keywords' ).value = trigger.getAttribute( 'data-keywords' ) || '';
 				document.getElementById( 'dak-admin-clinic-location-coordinates' ).value = trigger.getAttribute( 'data-coordinates' ) || '';
+				setLogo( trigger.getAttribute( 'data-logo-id' ), trigger.getAttribute( 'data-logo-url' ) );
 
 				wireLocationSelects(
 					trigger.getAttribute( 'data-country' ),
@@ -289,6 +350,12 @@
 				// No phone/email: the server always uses the website's.
 				formData.append( 'keywords', document.getElementById( 'dak-admin-clinic-location-keywords' ).value );
 				formData.append( 'coordinates', document.getElementById( 'dak-admin-clinic-location-coordinates' ).value );
+				// The current logo (empty once removed); a new file replaces it.
+				formData.append( 'logo_id', logoIdInput ? logoIdInput.value : '' );
+
+				if ( selectedLogoFile ) {
+					formData.append( 'logo', selectedLogoFile );
+				}
 
 				fetch( window.dakAdminClinicLocations.ajaxUrl, { method: 'POST', body: formData, credentials: 'same-origin' } )
 					.then( function ( response ) { return response.json(); } )

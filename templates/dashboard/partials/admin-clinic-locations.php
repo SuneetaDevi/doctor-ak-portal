@@ -205,6 +205,8 @@ $dak_clinic_initials = function ( $name ) {
 										data-contact-email="<?php echo esc_attr( $clinic_location['contact_email'] ); ?>"
 										data-keywords="<?php echo esc_attr( $clinic_location['keywords'] ); ?>"
 										data-coordinates="<?php echo esc_attr( null !== $clinic_location['latitude'] ? $clinic_location['latitude'] . ', ' . $clinic_location['longitude'] : '' ); ?>"
+										data-logo-id="<?php echo esc_attr( $clinic_location['logo_url'] ? $clinic_location['logo_id'] : '' ); ?>"
+										data-logo-url="<?php echo esc_url( $clinic_location['logo_url'] ); ?>"
 										aria-label="<?php echo esc_attr( sprintf( /* translators: %s: clinic name. */ __( 'Edit %s', 'doctor-ak-portal' ), $clinic_location['name'] ) ); ?>"
 									><?php esc_html_e( 'Edit', 'doctor-ak-portal' ); ?></button>
 									<details class="dak-row-menu">

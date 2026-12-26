@@ -736,6 +736,27 @@ body .dak-pub .pub-avatar img {
 	height: 20px;
 }
 
+/* A clinic's uploaded logo in place of the building icon: shown whole on
+   white, in both themes. */
+.dak-pub .pub-clinic-mark.has-logo {
+	overflow: hidden;
+	border: 1px solid var( --pub-border );
+	background: #fff;
+}
+
+.dak-pub .pub-clinic-mark.has-logo img,
+.dak-pub .pub-clinic-logo img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	margin: 0;
+	padding: 4px;
+	border-radius: 0;
+	box-sizing: border-box;
+	object-fit: contain;
+}
+
 .dak-pub .pub-clinic-card-title {
 	display: grid;
 	gap: 2px;
@@ -870,6 +891,34 @@ body .dak-pub .pub-active-filters .pub-chip:focus {
 	display: grid;
 	gap: 10px;
 	min-width: 0;
+}
+
+.dak-pub .pub-clinic-hero-title {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	min-width: 0;
+}
+
+.dak-pub .pub-clinic-hero-title .pub-h1 {
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.dak-pub .pub-clinic-logo {
+	display: inline-flex;
+	flex-shrink: 0;
+	width: 72px;
+	height: 72px;
+	overflow: hidden;
+	border: 1px solid var( --pub-border );
+	border-radius: 16px;
+	background: #fff;
+}
+
+.dak-pub .pub-clinic-logo img {
+	padding: 6px;
 }
 
 .dak-pub .pub-clinic-facts {
@@ -1042,6 +1091,16 @@ body.dak-pub-page .elementor-popup-modal {
 	.dak-pub .pub-clinic-hero {
 		grid-template-columns: minmax( 0, 1fr );
 		padding: 20px 16px;
+	}
+
+	.dak-pub .pub-clinic-hero-title {
+		gap: 12px;
+	}
+
+	.dak-pub .pub-clinic-logo {
+		width: 56px;
+		height: 56px;
+		border-radius: 12px;
 	}
 
 	.dak-pub .pub-clinic-hero-actions {

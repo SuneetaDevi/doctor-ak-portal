@@ -323,6 +323,12 @@ class Home_Page {
 							'location' => trim( implode( ', ', array_filter( array( $clinic_location['area_label'], $clinic_location['city_label'] ) ) ), ', ' ),
 							// City slug, so the popup's results follow the chosen city.
 							'citySlug' => isset( $clinic_location['city'] ) ? (string) $clinic_location['city'] : '',
+							// For the "Visit Us" ring's nearest-clinics order (see
+							// initNearbyClinics() in doctor-ak-home.js).
+							'city'     => isset( $clinic_location['city_label'] ) ? (string) $clinic_location['city_label'] : '',
+							'lat'      => isset( $clinic_location['latitude'] ) ? $clinic_location['latitude'] : null,
+							'lng'      => isset( $clinic_location['longitude'] ) ? $clinic_location['longitude'] : null,
+							'logo'     => isset( $clinic_location['logo_url'] ) ? (string) $clinic_location['logo_url'] : '',
 							'keywords' => isset( $clinic_location['keywords'] ) ? $clinic_location['keywords'] : '',
 							'url'      => $clinic_profile_url ? \DoctorAKPortal\Includes\Clinic_Pages::url( $clinic_location['id'] ) : '',
 						);
@@ -409,7 +415,7 @@ class Home_Page {
 				'blogs_url'        => Page_Finder::url_for_shortcode( 'blogs_directory' ),
 				'best_by_speciality' => self::best_doctors_by_speciality( $all_doctor_cards, $directory_url ),
 				'stats'            => $this->stats( $doctor_cards ),
-				'clinic_locations' => array_slice( $all_clinic_locations, 0, self::FEATURED_CLINICS_LIMIT ),
+				'clinic_locations' => self::clinics_across_cities( $all_clinic_locations, self::FEATURED_CLINICS_LIMIT ),
 			)
 		);
 	}
@@ -641,6 +647,53 @@ class Home_Page {
 			'video_percent' => $video_percent,
 			'max_percent'   => max( array_merge( array( $video_percent ), array_column( $services, 'discount_percent' ) ) ),
 		);
+	}
+
+	/**
+	 * The "Visit Us" clinics, spread across cities: one clinic from each city
+	 * in turn (cities with the most clinics first, alphabetical within a
+	 * city), so the first few already cover several cities rather than the
+	 * first names in A–Z order. Clinics with no city come last.
+	 *
+	 * @param array $clinics Clinic_Locations::get_all() rows (name A–Z).
+	 * @param int   $limit   How many to return.
+	 * @return array
+	 */
+	private static function clinics_across_cities( array $clinics, $limit ) {
+		$by_city = array();
+
+		foreach ( $clinics as $clinic ) {
+			$by_city[ (string) $clinic['city'] ][] = $clinic;
+		}
+
+		$no_city = isset( $by_city[''] ) ? $by_city[''] : array();
+		unset( $by_city[''] );
+
+		// Biggest cities first; ties by city name, so the order is stable.
+		uksort(
+			$by_city,
+			function ( $a, $b ) use ( $by_city ) {
+				return count( $by_city[ $b ] ) - count( $by_city[ $a ] ) ?: strcmp( $a, $b );
+			}
+		);
+
+		$picked = array();
+
+		while ( count( $picked ) < $limit && ! empty( $by_city ) ) {
+			foreach ( array_keys( $by_city ) as $city ) {
+				$picked[] = array_shift( $by_city[ $city ] );
+
+				if ( empty( $by_city[ $city ] ) ) {
+					unset( $by_city[ $city ] );
+				}
+
+				if ( count( $picked ) >= $limit ) {
+					break;
+				}
+			}
+		}
+
+		return array_slice( array_merge( $picked, $no_city ), 0, $limit );
 	}
 
 	/**
