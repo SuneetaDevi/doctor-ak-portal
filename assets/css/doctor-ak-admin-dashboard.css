@@ -1157,6 +1157,25 @@ body.dak-app-page .dak-portal .dak-clinic-open:hover {
 	text-decoration: underline !important;
 }
 
+/* Clinic list: the clinic's logo (or its initials) beside its name, as a
+   rounded square (people are circles). A logo is shown whole on white in
+   both themes, not cropped like a photo. */
+body.dak-app-page .dak-portal .dak-avatar.dak-clinic-mark {
+	border-radius: 10px !important;
+}
+
+body.dak-app-page .dak-portal .dak-avatar.dak-clinic-logo {
+	box-sizing: border-box !important;
+	border: 1px solid var( --dak-border ) !important;
+	background: #fff !important;
+}
+
+body.dak-app-page .dak-portal .dak-avatar.dak-clinic-logo img {
+	padding: 3px !important;
+	box-sizing: border-box !important;
+	object-fit: contain !important;
+}
+
 body.dak-app-page .dak-portal .dak-clinic-doctor-count {
 	display: inline-flex !important;
 	align-items: center !important;

@@ -144,11 +144,19 @@ $dak_clinic_initials = function ( $name ) {
 						?>
 						<tr id="dak-clinic-location-<?php echo esc_attr( $clinic_location['id'] ); ?>" class="dak-clinic-row" data-row data-clinic-location-row="<?php echo esc_attr( $clinic_location['id'] ); ?>" data-clinic-open-row="<?php echo esc_attr( $clinic_location['id'] ); ?>" data-list-search-row data-list-search-text="<?php echo esc_attr( $dak_search_text ); ?>">
 							<td class="dak-col-primary" data-label="<?php esc_attr_e( 'Clinic', 'doctor-ak-portal' ); ?>">
-								<span class="dak-cell-stack">
-									<button type="button" class="dak-clinic-open dak-cell-primary" data-clinic-doctors-open="<?php echo esc_attr( $clinic_location['id'] ); ?>" aria-label="<?php echo esc_attr( $dak_open_label ); ?>"><?php echo esc_html( $clinic_location['name'] ); ?></button>
-									<span class="dak-cell-sub"><?php echo esc_html( '' !== $clinic_location['address'] ? $clinic_location['address'] : __( 'No street address', 'doctor-ak-portal' ) ); ?></span>
-									<?php echo \DoctorAKPortal\Includes\Dashboard_Format::map_link_html( $clinic_location['map_url'], $clinic_location['name'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside map_link_html(). ?>
-								</span>
+								<div class="dak-cell-identity">
+									<?php // The clinic's logo (from Add/Edit Clinic), or its initials. ?>
+									<?php if ( '' !== $clinic_location['logo_url'] ) : ?>
+										<span class="dak-avatar dak-avatar-sm dak-clinic-mark dak-clinic-logo" aria-hidden="true"><img src="<?php echo esc_url( $clinic_location['logo_url'] ); ?>" alt="" width="36" height="36" loading="lazy" decoding="async"></span>
+									<?php else : ?>
+										<span class="dak-avatar dak-avatar-sm dak-clinic-mark" aria-hidden="true"><?php echo esc_html( $dak_clinic_initials( $clinic_location['name'] ) ); ?></span>
+									<?php endif; ?>
+									<span class="dak-cell-stack">
+										<button type="button" class="dak-clinic-open dak-cell-primary" data-clinic-doctors-open="<?php echo esc_attr( $clinic_location['id'] ); ?>" aria-label="<?php echo esc_attr( $dak_open_label ); ?>"><?php echo esc_html( $clinic_location['name'] ); ?></button>
+										<span class="dak-cell-sub"><?php echo esc_html( '' !== $clinic_location['address'] ? $clinic_location['address'] : __( 'No street address', 'doctor-ak-portal' ) ); ?></span>
+										<?php echo \DoctorAKPortal\Includes\Dashboard_Format::map_link_html( $clinic_location['map_url'], $clinic_location['name'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside map_link_html(). ?>
+									</span>
+								</div>
 							</td>
 							<td data-label="<?php esc_attr_e( 'Doctors', 'doctor-ak-portal' ); ?>">
 								<button type="button" class="dak-clinic-doctor-count<?php echo $dak_count ? '' : ' is-empty'; ?>" data-clinic-doctors-open="<?php echo esc_attr( $clinic_location['id'] ); ?>" aria-label="<?php echo esc_attr( $dak_count_label . ' — ' . $dak_open_label ); ?>">
