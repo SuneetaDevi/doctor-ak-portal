@@ -30,10 +30,46 @@
 		}
 
 		wireImagePicker();
+		wireHomeService();
 		wireClinicChargeRows();
 		renderClinicChargeRows();
 		wireSubmit( form );
 	} );
+
+	/**
+	 * "Available at home" only applies to a Nursing service patients
+	 * request (no doctor): show it then, and the charge once it's ticked.
+	 */
+	function wireHomeService() {
+		var wrap = document.getElementById( 'dak-admin-service-home-fields' );
+		var category = document.getElementById( 'dak-admin-service-category' );
+		var needsDoctor = document.getElementById( 'dak-admin-service-requires-doctor' );
+		var homeBox = document.getElementById( 'dak-admin-service-home' );
+		var chargeField = document.getElementById( 'dak-admin-service-home-charge-field' );
+
+		if ( ! wrap || ! category || ! homeBox ) {
+			return;
+		}
+
+		function sync() {
+			var applies = category.value === wrap.getAttribute( 'data-home-category' ) && ! ( needsDoctor && needsDoctor.checked );
+
+			wrap.classList.toggle( 'dak-hidden', ! applies );
+
+			if ( chargeField ) {
+				chargeField.classList.toggle( 'dak-hidden', ! homeBox.checked );
+			}
+		}
+
+		category.addEventListener( 'change', sync );
+		homeBox.addEventListener( 'change', sync );
+
+		if ( needsDoctor ) {
+			needsDoctor.addEventListener( 'change', sync );
+		}
+
+		sync();
+	}
 
 	function refreshSearchable( id ) {
 		if ( window.DAKSearchableSelect ) {

@@ -35,6 +35,15 @@ class Services {
 	const TYPE_VIDEO  = 'video';
 
 	/**
+	 * The one category whose services can be done at the patient's home
+	 * (a nurse visits), when they're requested rather than booked with a
+	 * doctor — see sanitize_home_from_request().
+	 *
+	 * @var string
+	 */
+	const HOME_CATEGORY = 'nursing';
+
+	/**
 	 * The service every doctor gets by default (admin Add/Edit Doctor form,
 	 * see Admin_User_Handler). Matched case-insensitively.
 	 *
@@ -744,7 +753,14 @@ class Services {
 					// Largest discount currently active on any doctor's row
 					// of this service, for the "% OFF" tag (0 = none).
 					'discount_percent' => 0,
+					// A nurse can do it at home (any row; dropped below if
+					// it's booked with a doctor) — the "Home service" chip.
+					'home_service'   => false,
 				);
+			}
+
+			if ( ! empty( $row['home_service'] ) ) {
+				$groups[ $key ]['home_service'] = true;
 			}
 
 			if ( $row['discount_active'] ) {
@@ -1167,6 +1183,89 @@ class Services {
 	}
 
 	/**
+	 * Whether a service (all its same-name rows) can be done at the
+	 * patient's home, and what a home visit adds. Used by the public page
+	 * and the request form alike, so both always agree.
+	 *
+	 * @param array $rows Decoded rows sharing one service name.
+	 * @return array { home_service: bool, home_charge: float|null }
+	 */
+	public static function rows_home_service( array $rows ) {
+		$home   = false;
+		$charge = null;
+
+		if ( ! self::rows_require_doctor( $rows ) ) {
+			foreach ( $rows as $row ) {
+				if ( empty( $row['home_service'] ) ) {
+					continue;
+				}
+
+				$home = true;
+
+				if ( null !== $row['home_charge'] && ( null === $charge || $row['home_charge'] > $charge ) ) {
+					$charge = (float) $row['home_charge'];
+				}
+			}
+		}
+
+		return array(
+			'home_service' => $home,
+			'home_charge'  => $charge,
+		);
+	}
+
+	/**
+	 * The admin form's "Available at home" fields. Only a Nursing service
+	 * that's requested (no doctor or time slot) can be done at home; any
+	 * other service is saved as not available at home.
+	 *
+	 * @param array  $posted          Raw request array.
+	 * @param string $category        The service's (sanitized) category slug.
+	 * @param bool   $requires_doctor Whether the service is booked with a doctor.
+	 * @return array|\WP_Error { home_service: bool, home_charge: string 'N.NN' or null for no extra charge }.
+	 */
+	public static function sanitize_home_from_request( array $posted, $category, $requires_doctor ) {
+		if ( self::HOME_CATEGORY !== $category || $requires_doctor || empty( $posted['home_service'] ) ) {
+			return array( 'home_service' => false, 'home_charge' => null );
+		}
+
+		$raw = isset( $posted['home_charge'] ) ? trim( (string) wp_unslash( $posted['home_charge'] ) ) : '';
+
+		if ( '' === $raw ) {
+			return array( 'home_service' => true, 'home_charge' => null );
+		}
+
+		if ( ! is_numeric( $raw ) || (float) $raw < 0 ) {
+			return new \WP_Error( 'doctor_ak_service_home_charge_invalid', __( 'Please enter a valid home visit charge, or leave it empty.', 'doctor-ak-portal' ), array( 'field' => 'home_charge' ) );
+		}
+
+		return array(
+			'home_service' => true,
+			'home_charge'  => (float) $raw > 0 ? number_format( (float) $raw, 2, '.', '' ) : null,
+		);
+	}
+
+	/**
+	 * "Available at home" describes the service, not one doctor's copy (like
+	 * requires_doctor): applies it to every row with this name.
+	 *
+	 * @param string      $name         Service name.
+	 * @param bool        $home_service Whether a nurse can do it at home.
+	 * @param string|null $home_charge  Extra charge for a home visit, or null for none.
+	 * @return void
+	 */
+	public static function set_home_service_for_name( $name, $home_service, $home_charge ) {
+		global $wpdb;
+
+		if ( $home_service && null !== $home_charge ) {
+			$wpdb->query( $wpdb->prepare( 'UPDATE ' . self::table_name() . ' SET home_service = 1, home_charge = %s WHERE LOWER(TRIM(name)) = LOWER(TRIM(%s))', $home_charge, (string) $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name, not user input.
+			return;
+		}
+
+		$wpdb->query( $wpdb->prepare( 'UPDATE ' . self::table_name() . ' SET home_service = %d, home_charge = NULL WHERE LOWER(TRIM(name)) = LOWER(TRIM(%s))', $home_service ? 1 : 0, (string) $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name, not user input.
+	}
+
+	/**
 	 * Sets "Requires a doctor" on every row of a service (same name, case-
 	 * insensitive, trimmed). It describes the service itself — booked with a
 	 * doctor, or requested — so every doctor's copy must agree; otherwise
@@ -1350,6 +1449,20 @@ class Services {
 			'clinic_charges'   => $clinic_charges,
 			'base_clinic_charges' => $base_clinic_charges,
 			'clinic_locations' => $clinic_locations,
+			// A Nursing service a nurse can do at the patient's home, and
+			// what that adds (null: no extra charge) — see sanitize_home_from_request().
+			'home_service'     => ! empty( $row['home_service'] ) && self::HOME_CATEGORY === $category && empty( $row['requires_doctor'] ),
+			'home_charge'      => isset( $row['home_charge'] ) && null !== $row['home_charge'] && (float) $row['home_charge'] > 0 ? (float) $row['home_charge'] : null,
 		);
+	}
+
+	/**
+	 * "+PKR 1,000" for a home visit charge, or '' when there's none.
+	 *
+	 * @param float|null $home_charge See decode_row()'s 'home_charge'.
+	 * @return string
+	 */
+	public static function home_charge_label( $home_charge ) {
+		return null !== $home_charge && $home_charge > 0 ? '+PKR ' . number_format_i18n( $home_charge ) : '';
 	}
 }

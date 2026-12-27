@@ -52,11 +52,13 @@ class Db_Installer {
 	 * discount_ends_at (existing services get 0 = no discount); 1.6.0 adds
 	 * doctor_share_percent (NULL = use the doctor's default share); 1.7.0
 	 * adds clinic_shares (JSON clinic_location_id => percent, per-clinic
-	 * overrides of doctor_share_percent).
+	 * overrides of doctor_share_percent). 1.8.0 adds home_service /
+	 * home_charge (Nursing services a nurse can do at the patient's home,
+	 * and what that adds to the price).
 	 *
 	 * @var string
 	 */
-	const SERVICES_DB_VERSION = '1.7.0';
+	const SERVICES_DB_VERSION = '1.8.0';
 
 	/**
 	 * Option name tracking the installed notifications-table schema version.
@@ -223,11 +225,12 @@ class Db_Installer {
 	const SERVICE_REQUESTS_DB_VERSION_OPTION = 'dak_service_requests_db_version';
 
 	/**
-	 * Current service-requests table schema version.
+	 * Current service-requests table schema version. 1.1.0 adds
+	 * visit_type / address / city / home_charge (a request for a home visit).
 	 *
 	 * @var string
 	 */
-	const SERVICE_REQUESTS_DB_VERSION = '1.0.0';
+	const SERVICE_REQUESTS_DB_VERSION = '1.1.0';
 
 	/**
 	 * Option name tracking the installed appointment-reports-table schema version.
@@ -568,6 +571,8 @@ class Db_Installer {
 			discount_ends_at DATETIME NULL DEFAULT NULL,
 			doctor_share_percent DECIMAL(5,2) NULL DEFAULT NULL,
 			clinic_shares TEXT NULL,
+			home_service TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+			home_charge DECIMAL(10,2) NULL DEFAULT NULL,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
@@ -1406,6 +1411,10 @@ class Db_Installer {
 			patient_phone VARCHAR(30) NOT NULL DEFAULT '',
 			patient_email VARCHAR(191) NOT NULL DEFAULT '',
 			notes TEXT NULL,
+			visit_type VARCHAR(10) NOT NULL DEFAULT 'clinic',
+			address VARCHAR(255) NOT NULL DEFAULT '',
+			city VARCHAR(120) NOT NULL DEFAULT '',
+			home_charge DECIMAL(10,2) NULL DEFAULT NULL,
 			status VARCHAR(20) NOT NULL DEFAULT 'pending',
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,

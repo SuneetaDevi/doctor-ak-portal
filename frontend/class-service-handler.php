@@ -255,6 +255,13 @@ class Service_Handler {
 			wp_send_json_error( array( 'errors' => array( self::error_field( $fields ) => $fields->get_error_message() ) ) );
 		}
 
+		// "Available at home" (Nursing services a patient requests only).
+		$home = Services::sanitize_home_from_request( $_POST, $fields['category'], $fields['requires_doctor'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized inside.
+
+		if ( is_wp_error( $home ) ) {
+			wp_send_json_error( array( 'errors' => array( self::error_field( $home ) => $home->get_error_message() ) ) );
+		}
+
 		// Resolved once, even when this creates several rows below, so a
 		// newly uploaded image isn't re-uploaded (as a separate attachment)
 		// once per selected doctor.
@@ -276,6 +283,7 @@ class Service_Handler {
 			// "Requires a doctor" describes the service, not one doctor's copy:
 			// apply it to every doctor offering it, so the public page agrees.
 			Services::set_requires_doctor_for_name( $fields['name'], $fields['requires_doctor'] );
+			Services::set_home_service_for_name( $fields['name'], $home['home_service'], $home['home_charge'] );
 
 			wp_send_json_success(
 				array(
@@ -301,6 +309,7 @@ class Service_Handler {
 
 		// Other doctors may already offer a service with this name: keep them in step.
 		Services::set_requires_doctor_for_name( $fields['name'], $fields['requires_doctor'] );
+		Services::set_home_service_for_name( $fields['name'], $home['home_service'], $home['home_charge'] );
 
 		wp_send_json_success(
 			array(

@@ -161,6 +161,7 @@ class Services_Directory {
 			'category_label'  => $group['category_label'],
 			'keywords'        => $group['keywords'],
 			'requires_doctor' => ! empty( $group['requires_doctor'] ),
+			'home_service'    => empty( $group['requires_doctor'] ) && ! empty( $group['home_service'] ),
 			'provider_count'  => (int) $group['provider_count'],
 			'price'           => $group['public_price'],
 			'discount_percent' => (int) $group['discount_percent'],

@@ -17,6 +17,7 @@
  * @var string $category       Service category slug, or '' if uncategorized. Only present when rendered by Services_Directory (the home page's own services section doesn't pass it).
  * @var string $category_label Service category display label, or ''. Same availability note as $category.
  * @var int    $discount_percent Largest discount currently active across its doctors (0 = none).
+ * @var bool   $home_service     A nurse can do it at the patient's home (see Services::grouped_active_for_public_directory()).
  */
 
 // Not every caller of this shared card partial passes category data (the
@@ -26,6 +27,7 @@ $category       = isset( $category ) ? $category : '';
 $category_label = isset( $category_label ) ? $category_label : '';
 $dak_discount   = isset( $discount_percent ) ? (int) $discount_percent : 0;
 $dak_providers  = isset( $doctor_count ) ? (int) $doctor_count : 1;
+$dak_at_home    = ! empty( $home_service ) && empty( $requires_doctor );
 
 // Prevent direct file access.
 if ( ! defined( 'ABSPATH' ) ) {
@@ -38,6 +40,7 @@ $dak_home_service_icons = array(
 	'user'    => '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c1-3.5 4-5 6.5-5s5.5 1.5 6.5 5"/></svg>',
 	'pulse'   => '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 16.2S3.8 12.4 3.8 8.1A3.1 3.1 0 0 1 10 6.3a3.1 3.1 0 0 1 6.2 1.8c0 4.3-6.2 8.1-6.2 8.1z"/><path d="M6.5 10h2l1-2 1.5 4 1-2h1.5"/></svg>',
 	'arrow'   => '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10h12"/><path d="M11 5.5l4.5 4.5-4.5 4.5"/></svg>',
+	'home'    => '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.2 10 3.5l7 5.7"/><path d="M5 8v8.5h10V8"/><path d="M8.3 16.5v-4.3h3.4v4.3"/></svg>',
 );
 
 // $description may contain rich-text HTML (bold/italic/lists/links) from the
@@ -57,6 +60,13 @@ $dak_home_service_excerpt = wp_trim_words( wp_strip_all_tags( str_replace( '<', 
 		<div class="dak-home-service-row-meta">
 			<?php if ( '' !== $category_label ) : ?>
 				<span class="dak-home-service-row-chip dak-home-service-row-chip-category"><?php echo esc_html( $category_label ); ?></span>
+			<?php endif; ?>
+
+			<?php if ( $dak_at_home ) : ?>
+				<span class="dak-home-service-row-chip dak-home-service-row-chip-home">
+					<span aria-hidden="true"><?php echo $dak_home_service_icons['home']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
+					<?php esc_html_e( 'Home service', 'doctor-ak-portal' ); ?>
+				</span>
 			<?php endif; ?>
 
 			<span class="dak-home-service-row-chip">

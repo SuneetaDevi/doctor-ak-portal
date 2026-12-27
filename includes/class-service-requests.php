@@ -40,6 +40,12 @@ class Service_Requests {
 	const STATUS_CANCELLED = 'cancelled';
 
 	/**
+	 * Where the patient wants the service done (`visit_type` column).
+	 */
+	const VISIT_CLINIC = 'clinic';
+	const VISIT_HOME   = 'home';
+
+	/**
 	 * Returns the fully prefixed table name.
 	 *
 	 * @return string
@@ -104,6 +110,38 @@ class Service_Requests {
 
 		$notes = isset( $posted['notes'] ) ? sanitize_textarea_field( wp_unslash( $posted['notes'] ) ) : '';
 
+		// "At the clinic or at my home?" — home only when the service
+		// offers it (Services::rows_home_service()); then the address is
+		// needed, and the home visit charge at this moment is kept with it.
+		$visit_type  = isset( $posted['visit_type'] ) && self::VISIT_HOME === sanitize_key( wp_unslash( $posted['visit_type'] ) ) ? self::VISIT_HOME : self::VISIT_CLINIC;
+		$address     = '';
+		$city        = '';
+		$home_charge = null;
+
+		if ( self::VISIT_HOME === $visit_type ) {
+			$home = Services::rows_home_service( Services::active_rows_by_name( $service['name'] ) );
+
+			if ( ! $home['home_service'] ) {
+				return new \WP_Error( 'doctor_ak_service_request_home_unavailable', __( 'This service is only available at the clinic.', 'doctor-ak-portal' ) );
+			}
+
+			$address = isset( $posted['address'] ) ? sanitize_text_field( wp_unslash( $posted['address'] ) ) : '';
+
+			if ( '' === $address ) {
+				return new \WP_Error( 'doctor_ak_service_request_address_required', __( 'Please enter your home address.', 'doctor-ak-portal' ) );
+			}
+
+			$city = isset( $posted['city'] ) ? sanitize_text_field( wp_unslash( $posted['city'] ) ) : '';
+
+			if ( '' === $city ) {
+				return new \WP_Error( 'doctor_ak_service_request_city_required', __( 'Please enter your city.', 'doctor-ak-portal' ) );
+			}
+
+			$address     = mb_substr( $address, 0, 255 );
+			$city        = mb_substr( $city, 0, 120 );
+			$home_charge = $home['home_charge'];
+		}
+
 		return array(
 			'service_id'    => $service_id,
 			'service_name'  => $service['name'],
@@ -112,6 +150,10 @@ class Service_Requests {
 			'patient_phone' => $phone,
 			'patient_email' => $email,
 			'notes'         => $notes,
+			'visit_type'    => $visit_type,
+			'address'       => $address,
+			'city'          => $city,
+			'home_charge'   => $home_charge,
 		);
 	}
 
@@ -138,12 +180,20 @@ class Service_Requests {
 				'patient_phone' => $fields['patient_phone'],
 				'patient_email' => $fields['patient_email'],
 				'notes'         => $fields['notes'],
+				'visit_type'    => isset( $fields['visit_type'] ) ? $fields['visit_type'] : self::VISIT_CLINIC,
+				'address'       => isset( $fields['address'] ) ? $fields['address'] : '',
+				'city'          => isset( $fields['city'] ) ? $fields['city'] : '',
 				'status'        => self::STATUS_PENDING,
 				'created_at'    => $now,
 				'updated_at'    => $now,
 			),
-			array( '%d', '%s', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
+			array( '%d', '%s', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
+
+		if ( $inserted && ! empty( $fields['home_charge'] ) ) {
+			// Kept apart: $wpdb->insert() has no format for SQL NULL.
+			$wpdb->update( self::table_name(), array( 'home_charge' => number_format( (float) $fields['home_charge'], 2, '.', '' ) ), array( 'id' => (int) $wpdb->insert_id ), array( '%s' ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
 
 		if ( ! $inserted ) {
 			return false;
@@ -275,6 +325,12 @@ class Service_Requests {
 			'patient_phone' => $row['patient_phone'],
 			'patient_email' => $row['patient_email'],
 			'notes'         => $row['notes'],
+			// Where the patient wants it: 'clinic', or 'home' (with address,
+			// city and the home visit charge when they asked — null: none).
+			'visit_type'    => isset( $row['visit_type'] ) && self::VISIT_HOME === $row['visit_type'] ? self::VISIT_HOME : self::VISIT_CLINIC,
+			'address'       => isset( $row['address'] ) ? (string) $row['address'] : '',
+			'city'          => isset( $row['city'] ) ? (string) $row['city'] : '',
+			'home_charge'   => isset( $row['home_charge'] ) && null !== $row['home_charge'] && (float) $row['home_charge'] > 0 ? (float) $row['home_charge'] : null,
 			'status'        => $status,
 			'status_label'  => isset( $statuses[ $status ] ) ? $statuses[ $status ] : $status,
 			'created_at'    => $row['created_at'],

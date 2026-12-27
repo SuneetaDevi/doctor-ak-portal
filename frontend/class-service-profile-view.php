@@ -152,6 +152,10 @@ class Service_Profile_View {
 				)
 			);
 			$group['service_id']      = $service['id'];
+			// Nursing done at the patient's home, and what that adds.
+			$home                     = Services::rows_home_service( $rows );
+			$group['home_service']    = $home['home_service'];
+			$group['home_charge']     = $home['home_charge'];
 			$group['clinic_groups']   = $this->build_clinic_groups( $doctor_rows );
 			$group['category']        = $service['category'];
 			$group['category_label']  = $service['category_label'];

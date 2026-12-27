@@ -1894,6 +1894,12 @@
 	color: var( --dak-muted ) !important;
 }
 
+/* "Home service": a Nursing service a nurse can do at the patient's home. */
+.dak-home-service-row-chip-home {
+	background: var( --dak-tint-success ) !important;
+	color: var( --dak-tint-success-text ) !important;
+}
+
 .dak-services-directory-search {
 	margin-bottom: var( --dak-space-5, 2rem ) !important;
 }
@@ -4584,6 +4590,25 @@ html[data-theme='dark'] .dak-profile-view {
 	height: 14px !important;
 }
 
+/* "Home service" — a Nursing service a nurse can do at the patient's home. */
+.dak-service-view .dak-sv-home-tag {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 6px !important;
+	padding: 4px 10px !important;
+	border-radius: 999px !important;
+	background: var( --dak-tint-success ) !important;
+	color: var( --dak-tint-success-text ) !important;
+	font-size: 13px !important;
+	font-weight: 700 !important;
+	line-height: 1.4 !important;
+}
+
+.dak-service-view .dak-sv-home-tag svg {
+	width: 14px !important;
+	height: 14px !important;
+}
+
 .dak-service-view .dak-sv-sort {
 	display: flex !important;
 	align-items: center !important;
@@ -4896,6 +4921,61 @@ html[data-theme='dark'] .dak-profile-view {
 	font-weight: 700 !important;
 }
 
+/* "At the clinic / At my home", then the home address when home is picked. */
+.dak-service-view .dak-sv-visit-choice {
+	margin-bottom: 16px !important;
+}
+
+/* Stays one line on phones too (the doctor page's rows stack there). */
+.dak-service-view .dak-sv-visit-choice .dak-profile-radio-row {
+	flex-direction: row !important;
+	min-height: 44px !important;
+	align-items: center !important;
+}
+
+.dak-service-view .dak-sv-visit-choice .dak-profile-clinic-fee {
+	display: flex !important;
+	flex-direction: column !important;
+	align-items: flex-end !important;
+	gap: 0.15rem !important;
+	flex: 0 0 auto !important;
+	text-align: right !important;
+	font-size: 12px !important;
+	color: var( --dak-muted ) !important;
+}
+
+.dak-service-view .dak-sv-visit-choice .dak-profile-clinic-fee strong {
+	font-size: 15px !important;
+	color: var( --dak-text ) !important;
+}
+
+/* Narrow phones: the charge moves onto its own line under the text. */
+@media ( max-width: 480px ) {
+	.dak-service-view .dak-sv-visit-choice .dak-profile-radio-row {
+		flex-wrap: wrap !important;
+		row-gap: 0.4rem !important;
+	}
+
+	.dak-service-view .dak-sv-visit-choice .dak-profile-clinic-fee {
+		flex: 1 1 100% !important;
+		flex-direction: row !important;
+		align-items: baseline !important;
+		gap: 0.4rem !important;
+		padding-left: calc( 18px + 0.75rem ) !important;
+		text-align: left !important;
+	}
+}
+
+.dak-service-view .dak-sv-home-address {
+	display: grid !important;
+	grid-template-columns: minmax( 0, 2fr ) minmax( 0, 1fr ) !important;
+	gap: 0 16px !important;
+}
+
+.dak-service-view .dak-sv-home-address.dak-hidden {
+	display: none !important;
+}
+
 /* About: "Good to know". */
 .dak-service-view .dak-sv-about-text {
 	max-width: 72ch !important;
@@ -5138,7 +5218,8 @@ html[data-theme='dark'] .dak-profile-view {
 		border-top: 1px solid var( --dak-dp-line ) !important;
 	}
 
-	.dak-service-view .dak-sv-request-grid {
+	.dak-service-view .dak-sv-request-grid,
+	.dak-service-view .dak-sv-home-address {
 		grid-template-columns: minmax( 0, 1fr ) !important;
 	}
 

@@ -52,10 +52,21 @@ $dak_request_statuses = \DoctorAKPortal\Includes\Service_Requests::statuses();
 				<tbody>
 					<?php foreach ( $requests as $dak_request ) : ?>
 						<?php $dak_requested_ts = strtotime( (string) $dak_request['created_at'] ); ?>
-						<tr id="dak-service-request-<?php echo esc_attr( $dak_request['id'] ); ?>" data-row data-list-search-row data-list-search-text="<?php echo esc_attr( strtolower( $dak_request['service_name'] . ' ' . $dak_request['patient_name'] . ' ' . $dak_request['patient_phone'] ) ); ?>">
+						<?php $dak_is_home = isset( $dak_request['visit_type'] ) && \DoctorAKPortal\Includes\Service_Requests::VISIT_HOME === $dak_request['visit_type']; ?>
+						<tr id="dak-service-request-<?php echo esc_attr( $dak_request['id'] ); ?>" data-row data-list-search-row data-list-search-text="<?php echo esc_attr( strtolower( $dak_request['service_name'] . ' ' . $dak_request['patient_name'] . ' ' . $dak_request['patient_phone'] . ( $dak_is_home ? ' home visit ' . $dak_request['address'] . ' ' . $dak_request['city'] : '' ) ) ); ?>">
 							<td class="dak-col-primary" data-label="<?php esc_attr_e( 'Service', 'doctor-ak-portal' ); ?>">
 								<span class="dak-cell-stack">
 									<span class="dak-cell-primary"><?php echo esc_html( $dak_request['service_name'] ); ?></span>
+									<?php if ( $dak_is_home ) : ?>
+										<?php // Asked for at the patient's home: where, and the home visit charge at the time they asked. ?>
+										<span class="dak-service-request-home">
+											<span class="dak-status-pill dak-status-pill-is-active"><?php esc_html_e( 'Home visit', 'doctor-ak-portal' ); ?></span>
+											<?php if ( ! empty( $dak_request['home_charge'] ) ) : ?>
+												<span class="dak-cell-sub is-tabular"><?php echo esc_html( \DoctorAKPortal\Includes\Services::home_charge_label( $dak_request['home_charge'] ) ); ?></span>
+											<?php endif; ?>
+										</span>
+										<span class="dak-cell-sub"><?php echo esc_html( $dak_request['address'] . ( '' !== $dak_request['city'] ? ', ' . $dak_request['city'] : '' ) ); ?></span>
+									<?php endif; ?>
 									<?php if ( '' !== $dak_request['notes'] ) : ?>
 										<details class="dak-cell-details">
 											<summary><?php esc_html_e( 'Patient notes', 'doctor-ak-portal' ); ?></summary>

@@ -1282,6 +1282,26 @@ html[data-theme='dark'] .dak-dir .dak-dir-pill:has( input[name='discount'] ) .da
 	color: var( --dir-primary ) !important;
 }
 
+/* "Home service": a Nursing service a nurse can do at the patient's home. */
+.dak-dir .dak-dir-service-home {
+	display: inline-flex !important;
+	align-self: flex-start !important;
+	align-items: center !important;
+	gap: 5px !important;
+	margin: 0 !important;
+	padding: 3px 9px !important;
+	border-radius: 999px !important;
+	background: var( --dir-positive-tint ) !important;
+	color: var( --dir-positive ) !important;
+	font-size: 12px !important;
+	font-weight: 700 !important;
+	line-height: 1.4 !important;
+}
+
+.dak-dir .dak-dir-service-home svg {
+	flex: 0 0 auto !important;
+}
+
 .dak-dir .dak-dir-service-title {
 	font-size: 17px !important;
 	font-weight: 700 !important;

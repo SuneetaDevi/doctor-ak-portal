@@ -17,6 +17,7 @@
  * @var array  $price           Services::public_price(): { state, label, amount }.
  * @var string $profile_url     The service's detail page.
  * @var int    $discount_percent Largest discount currently active across its doctors (0 = none).
+ * @var bool   $home_service    A nurse can do it at the patient's home (the "Home service" chip).
  */
 
 // Prevent direct file access.
@@ -50,6 +51,13 @@ $dak_discount = isset( $discount_percent ) ? (int) $discount_percent : 0;
 		<div class="dak-dir-service-body">
 			<?php if ( '' !== $category_label ) : ?>
 				<p class="dak-dir-service-category"><?php echo esc_html( $category_label ); ?></p>
+			<?php endif; ?>
+
+			<?php if ( ! empty( $home_service ) ) : ?>
+				<p class="dak-dir-service-home">
+					<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 9.2 10 3.5l7 5.7"/><path d="M5 8v8.5h10V8"/><path d="M8.3 16.5v-4.3h3.4v4.3"/></svg>
+					<?php esc_html_e( 'Home service', 'doctor-ak-portal' ); ?>
+				</p>
 			<?php endif; ?>
 
 			<h3 class="dak-dir-service-title" id="<?php echo esc_attr( $dak_title_id ); ?>">

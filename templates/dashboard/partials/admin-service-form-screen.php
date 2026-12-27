@@ -124,6 +124,27 @@ $dak_is_editing = null !== $editing_service;
 			</label>
 		</div>
 
+		<?php
+		// Home visits: only for a Nursing service that patients request
+		// (no doctor) — doctor-ak-admin-service-form.js shows/hides this
+		// as Category and "Requires a doctor" change.
+		$dak_home_applies = $dak_is_editing && \DoctorAKPortal\Includes\Services::HOME_CATEGORY === $editing_service['category'] && empty( $editing_service['requires_doctor'] );
+		$dak_home_on      = $dak_is_editing && ! empty( $editing_service['home_service'] );
+		$dak_home_charge  = $dak_is_editing && ! empty( $editing_service['home_charge'] ) ? $editing_service['home_charge'] : '';
+		?>
+		<div class="dak-field dak-home-service-fields<?php echo $dak_home_applies ? '' : ' dak-hidden'; ?>" id="dak-admin-service-home-fields" data-home-category="<?php echo esc_attr( \DoctorAKPortal\Includes\Services::HOME_CATEGORY ); ?>">
+			<label class="dak-checkbox">
+				<input type="checkbox" id="dak-admin-service-home" name="home_service" value="1" <?php checked( $dak_home_on ); ?>>
+				<span><?php esc_html_e( 'Available at home (a nurse can visit the patient — the request form asks "At the clinic or at my home?")', 'doctor-ak-portal' ); ?></span>
+			</label>
+			<div class="dak-field dak-home-charge-field<?php echo $dak_home_on ? '' : ' dak-hidden'; ?>" id="dak-admin-service-home-charge-field">
+				<label for="dak-admin-service-home-charge"><?php esc_html_e( 'Home visit charge (PKR, optional)', 'doctor-ak-portal' ); ?></label>
+				<input type="number" min="0" step="0.01" id="dak-admin-service-home-charge" name="home_charge" placeholder="0" value="<?php echo esc_attr( $dak_home_charge ); ?>">
+				<p class="dak-field-hint"><?php esc_html_e( 'Added on top of the service price for a home visit, shown as "Home visit: +PKR X". Leave empty for no extra charge.', 'doctor-ak-portal' ); ?></p>
+				<span class="dak-field-error" data-field="home_charge"></span>
+			</div>
+		</div>
+
 		<div class="dak-field">
 			<label for="dak-admin-service-keywords"><?php esc_html_e( 'Search Keywords (optional)', 'doctor-ak-portal' ); ?></label>
 			<input type="text" id="dak-admin-service-keywords" name="keywords" placeholder="<?php esc_attr_e( 'e.g. stomach pain, tummy ache, GI scope', 'doctor-ak-portal' ); ?>" value="<?php echo esc_attr( $dak_is_editing ? $editing_service['keywords'] : '' ); ?>">

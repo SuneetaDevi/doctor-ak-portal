@@ -50,6 +50,7 @@ $dak_sv_icons = array(
 	'check'    => '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg>',
 	'arrow'    => '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10h12"/><path d="M11 5.5l4.5 4.5-4.5 4.5"/></svg>',
 	'send'     => '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 2.5 9 11"/><path d="M17.5 2.5 12 17.5l-3-6.5-6.5-3z"/></svg>',
+	'home'     => '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.2 10 3.5l7 5.7"/><path d="M5 8v8.5h10V8"/><path d="M8.3 16.5v-4.3h3.4v4.3"/></svg>',
 	'grid'     => '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="5.5" height="5.5" rx="1.2"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1.2"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1.2"/><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1.2"/></svg>',
 );
 ?>
@@ -70,6 +71,9 @@ $dak_sv_icons = array(
 		$dak_has_doctors   = ! empty( $dak_clinic_groups );
 		$dak_related       = isset( $group['related'] ) ? (array) $group['related'] : array();
 		$dak_category      = isset( $group['category_label'] ) ? (string) $group['category_label'] : '';
+		// A nurse can come to the patient's home (Nursing, request form only).
+		$dak_home          = ! $dak_needs_doctor && ! empty( $group['home_service'] );
+		$dak_home_charge   = $dak_home ? \DoctorAKPortal\Includes\Services::home_charge_label( isset( $group['home_charge'] ) ? $group['home_charge'] : null ) : '';
 		$dak_max_discount  = isset( $group['max_discount'] ) ? (int) $group['max_discount'] : 0;
 		$dak_other_label   = __( 'Other Locations', 'doctor-ak-portal' );
 
@@ -145,7 +149,7 @@ $dak_sv_icons = array(
 						<div class="dak-dp-identity-text">
 							<h1 class="dak-dp-name" id="dak-sv-name"><?php echo esc_html( $group['name'] ); ?></h1>
 
-							<?php if ( '' !== $dak_category || $dak_max_discount > 0 ) : ?>
+							<?php if ( '' !== $dak_category || $dak_max_discount > 0 || $dak_home ) : ?>
 								<div class="dak-specialty-tags dak-dp-specialties">
 									<?php if ( '' !== $dak_category ) : ?>
 										<span class="dak-specialty-tag"><?php echo esc_html( $dak_category ); ?></span>
@@ -157,6 +161,12 @@ $dak_sv_icons = array(
 											/* translators: %d: discount percentage. */
 											echo esc_html( sprintf( __( 'Up to %d%% off now', 'doctor-ak-portal' ), $dak_max_discount ) );
 											?>
+										</span>
+									<?php endif; ?>
+									<?php if ( $dak_home ) : ?>
+										<span class="dak-sv-home-tag">
+											<?php echo $dak_sv_icons['home']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+											<?php esc_html_e( 'Home service', 'doctor-ak-portal' ); ?>
 										</span>
 									<?php endif; ?>
 								</div>
@@ -218,6 +228,18 @@ $dak_sv_icons = array(
 									<strong><?php esc_html_e( 'No doctor needed', 'doctor-ak-portal' ); ?></strong>
 									<span><?php esc_html_e( 'Request it, we’ll call you', 'doctor-ak-portal' ); ?></span>
 								</span>
+							</li>
+						<?php endif; ?>
+
+						<?php if ( $dak_home ) : ?>
+							<li class="dak-dp-fact">
+								<a class="dak-dp-fact-link" href="#dak-service-request">
+									<span class="dak-dp-fact-icon" aria-hidden="true"><?php echo $dak_sv_icons['home']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
+									<span class="dak-dp-fact-text">
+										<strong><?php echo esc_html( '' !== $dak_home_charge ? $dak_home_charge : __( 'Available', 'doctor-ak-portal' ) ); ?></strong>
+										<span><?php esc_html_e( 'Home visit', 'doctor-ak-portal' ); ?></span>
+									</span>
+								</a>
 							</li>
 						<?php endif; ?>
 					</ul>
@@ -386,13 +408,63 @@ $dak_sv_icons = array(
 								<?php esc_html_e( 'Request this service', 'doctor-ak-portal' ); ?>
 							</h2>
 						</header>
-						<p class="dak-dp-section-lead"><?php esc_html_e( 'No appointment needed — send your details and our team will call you to arrange it.', 'doctor-ak-portal' ); ?></p>
+						<p class="dak-dp-section-lead"><?php echo esc_html( $dak_home ? __( 'No appointment needed — choose the clinic or your home, send your details and our team will call you to arrange it.', 'doctor-ak-portal' ) : __( 'No appointment needed — send your details and our team will call you to arrange it.', 'doctor-ak-portal' ) ); ?></p>
 
 						<div id="dak-service-request-success" class="dak-alert dak-alert-success dak-hidden" role="status"></div>
 						<div id="dak-service-request-general-error" class="dak-alert dak-alert-error dak-hidden" role="alert"></div>
 
 						<form id="dak-service-request-form" class="dak-sv-request-form">
 							<input type="hidden" name="service_id" value="<?php echo esc_attr( $group['service_id'] ); ?>">
+
+							<?php if ( $dak_home ) : ?>
+								<?php // "At the clinic or at my home?" — doctor-ak-service-request.js shows the address fields for home. ?>
+								<fieldset class="dak-profile-picker-group dak-sv-visit-choice" data-visit-choice>
+									<legend><?php esc_html_e( 'Where would you like it?', 'doctor-ak-portal' ); ?></legend>
+
+									<label class="dak-profile-clinic-row dak-profile-radio-row is-selected">
+										<input type="radio" name="visit_type" value="clinic" class="dak-profile-radio-input" checked>
+										<span class="dak-profile-clinic-main">
+											<span class="dak-profile-clinic-radio" aria-hidden="true"></span>
+											<span class="dak-profile-clinic-info">
+												<strong><?php esc_html_e( 'At the clinic', 'doctor-ak-portal' ); ?></strong>
+												<span class="dak-profile-clinic-meta"><?php esc_html_e( 'Visit us at a time we agree on the call', 'doctor-ak-portal' ); ?></span>
+											</span>
+										</span>
+									</label>
+
+									<label class="dak-profile-clinic-row dak-profile-radio-row">
+										<input type="radio" name="visit_type" value="home" class="dak-profile-radio-input">
+										<span class="dak-profile-clinic-main">
+											<span class="dak-profile-clinic-radio" aria-hidden="true"></span>
+											<span class="dak-profile-clinic-info">
+												<strong><?php esc_html_e( 'At my home', 'doctor-ak-portal' ); ?></strong>
+												<span class="dak-profile-clinic-meta"><?php esc_html_e( 'A nurse comes to you', 'doctor-ak-portal' ); ?></span>
+											</span>
+										</span>
+										<?php if ( '' !== $dak_home_charge ) : ?>
+											<span class="dak-profile-clinic-fee">
+												<span><?php esc_html_e( 'Home visit', 'doctor-ak-portal' ); ?></span>
+												<strong><?php echo esc_html( $dak_home_charge ); ?></strong>
+											</span>
+										<?php endif; ?>
+									</label>
+									<span class="dak-field-error" data-field="visit_type"></span>
+								</fieldset>
+
+								<div class="dak-sv-home-address dak-hidden" data-home-address>
+									<div class="dak-field">
+										<label for="dak-service-request-address"><?php esc_html_e( 'Home address', 'doctor-ak-portal' ); ?></label>
+										<input type="text" id="dak-service-request-address" name="address" maxlength="255" autocomplete="street-address" placeholder="<?php esc_attr_e( 'House no., street, area', 'doctor-ak-portal' ); ?>">
+										<span class="dak-field-error" data-field="address"></span>
+									</div>
+
+									<div class="dak-field">
+										<label for="dak-service-request-city"><?php esc_html_e( 'City', 'doctor-ak-portal' ); ?></label>
+										<input type="text" id="dak-service-request-city" name="city" maxlength="120" autocomplete="address-level2">
+										<span class="dak-field-error" data-field="city"></span>
+									</div>
+								</div>
+							<?php endif; ?>
 
 							<div class="dak-sv-request-grid">
 								<div class="dak-field">
@@ -445,6 +517,19 @@ $dak_sv_icons = array(
 								<li><?php echo $dak_sv_icons['check']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'Choose your doctor and clinic, then a date and time that suits you.', 'doctor-ak-portal' ); ?></li>
 							<?php else : ?>
 								<li><?php echo $dak_sv_icons['check']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'No appointment or doctor needed — our team calls you to arrange it.', 'doctor-ak-portal' ); ?></li>
+							<?php endif; ?>
+							<?php if ( $dak_home ) : ?>
+								<li>
+									<?php echo $dak_sv_icons['check']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+									<?php
+									echo esc_html(
+										'' !== $dak_home_charge
+											/* translators: %s: home visit charge, e.g. "+PKR 1,000". */
+											? sprintf( __( 'A nurse can come to your home — a home visit adds %s.', 'doctor-ak-portal' ), $dak_home_charge )
+											: __( 'A nurse can come to your home at no extra charge.', 'doctor-ak-portal' )
+									);
+									?>
+								</li>
 							<?php endif; ?>
 							<?php if ( '' !== $dak_duration_label ) : ?>
 								<li>

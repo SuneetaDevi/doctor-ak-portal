@@ -18,6 +18,7 @@
 		}
 
 		var submitButton = document.getElementById( 'dak-service-request-submit' );
+		var syncVisit = wireVisitChoice();
 
 		form.addEventListener( 'submit', function ( event ) {
 			event.preventDefault();
@@ -40,6 +41,7 @@
 
 					if ( result.success ) {
 						form.reset();
+						syncVisit();
 						form.hidden = true;
 						showSuccess( ( result.data && result.data.message ) || 'Your request has been received.' );
 						return;
@@ -62,6 +64,48 @@
 					showGeneralError( 'Something went wrong. Please try again.' );
 				} );
 		} );
+
+		/**
+		 * "At the clinic / At my home" (Nursing services a nurse can do at
+		 * home): marks the chosen row and shows the address fields for home.
+		 *
+		 * @return {Function} Re-syncs after the form changes (e.g. reset).
+		 */
+		function wireVisitChoice() {
+			var group = form.querySelector( '[data-visit-choice]' );
+			var address = form.querySelector( '[data-home-address]' );
+
+			function sync() {
+				if ( ! group ) {
+					return;
+				}
+
+				var isHome = false;
+
+				group.querySelectorAll( 'input[name="visit_type"]' ).forEach( function ( input ) {
+					var row = input.closest( '.dak-profile-radio-row' );
+
+					if ( row ) {
+						row.classList.toggle( 'is-selected', input.checked );
+					}
+
+					if ( input.checked && 'home' === input.value ) {
+						isHome = true;
+					}
+				} );
+
+				if ( address ) {
+					address.classList.toggle( 'dak-hidden', ! isHome );
+				}
+			}
+
+			if ( group ) {
+				group.addEventListener( 'change', sync );
+				sync();
+			}
+
+			return sync;
+		}
 
 		function clearErrors() {
 			form.querySelectorAll( '.dak-field-error' ).forEach( function ( el ) {

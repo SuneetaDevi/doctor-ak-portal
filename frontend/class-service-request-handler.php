@@ -12,6 +12,7 @@ namespace DoctorAKPortal\Frontend;
 use DoctorAKPortal\Includes\Email_Template;
 use DoctorAKPortal\Includes\Page_Finder;
 use DoctorAKPortal\Includes\Service_Requests;
+use DoctorAKPortal\Includes\Services;
 
 // Prevent direct file access.
 if ( ! defined( 'ABSPATH' ) ) {
@@ -46,6 +47,9 @@ class Service_Request_Handler {
 				'doctor_ak_service_request_name_required'    => 'patient_name',
 				'doctor_ak_service_request_phone_invalid'    => 'patient_phone',
 				'doctor_ak_service_request_email_invalid'    => 'patient_email',
+				'doctor_ak_service_request_home_unavailable' => 'visit_type',
+				'doctor_ak_service_request_address_required' => 'address',
+				'doctor_ak_service_request_city_required'    => 'city',
 			);
 			$field = isset( $field_by_error_code[ $fields->get_error_code() ] ) ? $field_by_error_code[ $fields->get_error_code() ] : 'patient_name';
 
@@ -145,6 +149,24 @@ class Service_Request_Handler {
 		$dashboard = Page_Finder::url_for_shortcode( 'admin_dashboard' );
 		$list_url  = '' !== $dashboard ? add_query_arg( 'section', 'service-requests', $dashboard ) : '';
 
+		$details = array(
+			array( __( 'Service', 'doctor-ak-portal' ), $fields['service_name'] ),
+		);
+
+		if ( isset( $fields['visit_type'] ) && Service_Requests::VISIT_HOME === $fields['visit_type'] ) {
+			$details[] = array( __( 'Where', 'doctor-ak-portal' ), __( 'Home visit', 'doctor-ak-portal' ) );
+			$details[] = array( __( 'Address', 'doctor-ak-portal' ), $fields['address'] . ', ' . $fields['city'] );
+
+			if ( ! empty( $fields['home_charge'] ) ) {
+				$details[] = array( __( 'Home visit charge', 'doctor-ak-portal' ), Services::home_charge_label( $fields['home_charge'] ) );
+			}
+		}
+
+		$details[] = array( __( 'Name', 'doctor-ak-portal' ), $fields['patient_name'] );
+		$details[] = array( __( 'Phone', 'doctor-ak-portal' ), $fields['patient_phone'] );
+		$details[] = array( __( 'Email', 'doctor-ak-portal' ), $fields['patient_email'] );
+		$details[] = array( __( 'Notes', 'doctor-ak-portal' ), $fields['notes'] );
+
 		Email_Template::send(
 			$to,
 			$subject,
@@ -153,13 +175,7 @@ class Service_Request_Handler {
 				'eyebrow'     => __( 'Service requests', 'doctor-ak-portal' ),
 				'heading'     => __( 'New service request', 'doctor-ak-portal' ),
 				'paragraphs'  => array( __( 'Someone asked to be contacted about a service. Their details are below.', 'doctor-ak-portal' ) ),
-				'details'     => array(
-					array( __( 'Service', 'doctor-ak-portal' ), $fields['service_name'] ),
-					array( __( 'Name', 'doctor-ak-portal' ), $fields['patient_name'] ),
-					array( __( 'Phone', 'doctor-ak-portal' ), $fields['patient_phone'] ),
-					array( __( 'Email', 'doctor-ak-portal' ), $fields['patient_email'] ),
-					array( __( 'Notes', 'doctor-ak-portal' ), $fields['notes'] ),
-				),
+				'details'     => $details,
 				'button'      => '' !== $list_url ? array( 'label' => __( 'View service requests', 'doctor-ak-portal' ), 'url' => $list_url ) : array(),
 				'footer_note' => __( 'Sent to the site’s administrators.', 'doctor-ak-portal' ),
 			)
