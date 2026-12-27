@@ -1629,6 +1629,28 @@
 		return km < 1 ? 'Less than 1 km away' : 'About ' + ( km < 10 ? km.toFixed( 1 ) : Math.round( km ) ) + ' km away';
 	}
 
+	/**
+	 * A clinic's distance, honest about estimates: clinics without map
+	 * coordinates are placed at the middle of their area or city by the
+	 * server (approx 'area' / 'city'), which is good enough to sort by but
+	 * not to quote as an exact distance nearby.
+	 */
+	function distanceText( c, short ) {
+		if ( null === c.distanceKm ) {
+			return short ? '' : 'Distance not available for this clinic';
+		}
+
+		if ( 'city' === c.approx ) {
+			if ( c.distanceKm < 25 ) {
+				return short ? 'in your city' : 'In your city (exact distance not available)';
+			}
+
+			return formatKm( c.distanceKm ) + ( short ? ' (approx.)' : ' (approximate, from the city centre)' );
+		}
+
+		return formatKm( c.distanceKm ) + ( 'area' === c.approx ? ( short ? ' (approx.)' : ' (approximate)' ) : ( short ? '' : ' (straight-line)' ) );
+	}
+
 	function avatar( doc ) {
 		var src = safeUrl( doc.avatar );
 
@@ -1651,7 +1673,7 @@
 			body.appendChild( h( 'p', { class: 'dak-sf-doc-clinic', text: clinic.label + ( clinic.place ? ' · ' + clinic.place : '' ) } ) );
 
 			if ( 'distance' === entry.mode ) {
-				body.appendChild( h( 'p', { class: 'dak-sf-doc-distance', text: null !== clinic.distanceKm ? formatKm( clinic.distanceKm ) + ' (straight-line)' : 'Distance not available for this clinic' } ) );
+				body.appendChild( h( 'p', { class: 'dak-sf-doc-distance', text: distanceText( clinic, false ) } ) );
 			}
 		}
 
@@ -1677,7 +1699,7 @@
 			entry.others.forEach( function ( c ) {
 				var url = safeUrl( c.booking_url );
 				more.appendChild( h( 'p', {}, [
-					c.label + ( c.place ? ' · ' + c.place : '' ) + ( 'distance' === entry.mode && null !== c.distanceKm ? ' · ' + formatKm( c.distanceKm ) : '' ) + ' ',
+					c.label + ( c.place ? ' · ' + c.place : '' ) + ( 'distance' === entry.mode && null !== c.distanceKm ? ' · ' + distanceText( c, true ) : '' ) + ' ',
 					url ? h( 'a', { href: url, text: 'Book here', 'aria-label': 'Book ' + doc.name + ' at ' + c.label } ) : null,
 				] ) );
 			} );
@@ -2028,7 +2050,7 @@
 		if ( ranked.clinic.length ) {
 			results.appendChild( group(
 				'distance' === ranked.mode ? 'Nearest first' : 'Clinic appointments',
-				'distance' === ranked.mode ? 'Distances are straight-line estimates from your location, not travel distances.' : null,
+				'distance' === ranked.mode ? 'Distances are straight-line estimates from your location, not travel distances. Where a clinic’s exact spot isn’t on our map yet, its area or city is used.' : null,
 				ranked.clinic,
 				false
 			) );

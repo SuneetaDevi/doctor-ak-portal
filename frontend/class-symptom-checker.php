@@ -51,6 +51,46 @@ class Symptom_Checker {
 	const SHORTCODE_TAG = 'symptom_checker';
 
 	/**
+	 * City centres, for sorting doctors by distance when a clinic has no
+	 * map coordinates and no other clinic in its area or city has them
+	 * either (keyed by lowercase city name; same list as the home page).
+	 *
+	 * @var array<string, float[]>
+	 */
+	const CITY_CENTRES = array(
+		'karachi'         => array( 24.8607, 67.0011 ),
+		'lahore'          => array( 31.5497, 74.3436 ),
+		'islamabad'       => array( 33.6844, 73.0479 ),
+		'rawalpindi'      => array( 33.5651, 73.0169 ),
+		'faisalabad'      => array( 31.4504, 73.1350 ),
+		'multan'          => array( 30.1575, 71.5249 ),
+		'peshawar'        => array( 34.0151, 71.5249 ),
+		'quetta'          => array( 30.1798, 66.9750 ),
+		'hyderabad'       => array( 25.3960, 68.3578 ),
+		'sialkot'         => array( 32.4945, 74.5229 ),
+		'gujranwala'      => array( 32.1877, 74.1945 ),
+		'sukkur'          => array( 27.7052, 68.8574 ),
+		'bahawalpur'      => array( 29.3956, 71.6836 ),
+		'sargodha'        => array( 32.0836, 72.6711 ),
+		'abbottabad'      => array( 34.1463, 73.2117 ),
+		'mardan'          => array( 34.1986, 72.0404 ),
+		'sahiwal'         => array( 30.6682, 73.1114 ),
+		'larkana'         => array( 27.5590, 68.2120 ),
+		'gujrat'          => array( 32.5740, 74.0789 ),
+		'rahim yar khan'  => array( 28.4202, 70.2952 ),
+		'sheikhupura'     => array( 31.7130, 73.9783 ),
+		'jhang'           => array( 31.2781, 72.3317 ),
+		'dera ghazi khan' => array( 30.0561, 70.6345 ),
+		'nawabshah'       => array( 26.2442, 68.4100 ),
+		'okara'           => array( 30.8081, 73.4460 ),
+		'mirpur khas'     => array( 25.5268, 69.0113 ),
+		'kasur'           => array( 31.1156, 74.4502 ),
+		'jhelum'          => array( 32.9425, 73.7257 ),
+		'attock'          => array( 33.7666, 72.3667 ),
+		'kohat'           => array( 33.5900, 71.4400 ),
+	);
+
+	/**
 	 * Template loader.
 	 *
 	 * @var Template_Loader
@@ -210,14 +250,18 @@ class Symptom_Checker {
 			$clinics = array();
 
 			foreach ( $card['clinic_details'] as $clinic ) {
+				$position  = self::clinic_position( $clinic );
 				$clinics[] = array(
 					'id'             => $clinic['id'],
 					'label'          => $clinic['name'],
 					'place'          => $clinic['place'],
 					'city_slug'      => $clinic['city'],
 					'area_slug'      => $clinic['area'],
-					'lat'            => $clinic['lat'],
-					'lng'            => $clinic['lng'],
+					'lat'            => $position['lat'],
+					'lng'            => $position['lng'],
+					// '' = the clinic's own map coordinates; 'area' / 'city' =
+					// estimated from its area or city (see clinic_position()).
+					'approx'         => $position['approx'],
 					'fee'            => 'unset' !== $clinic['fee']['state'] ? $clinic['fee']['label'] : '',
 					'next_available' => $clinic['next_available'],
 					'booking_url'    => $clinic['booking_url'],
@@ -342,6 +386,71 @@ class Symptom_Checker {
 				'manage_url'     => self::is_staff() ? self::manage_url() : '',
 			)
 		);
+	}
+
+	/**
+	 * Where a clinic is, for "nearest first": its own map coordinates when
+	 * set; otherwise the middle of the other clinics with coordinates in
+	 * its area, then in its city; otherwise its city's centre. So doctors
+	 * still sort by roughly how far away they are when few clinics have
+	 * coordinates (an estimate — the page says so).
+	 *
+	 * @param array $clinic A clinic_details row (city/area slugs and labels, lat, lng).
+	 * @return array { lat: float|null, lng: float|null, approx: ''|'area'|'city' }
+	 */
+	private static function clinic_position( array $clinic ) {
+		if ( null !== $clinic['lat'] && null !== $clinic['lng'] ) {
+			return array( 'lat' => (float) $clinic['lat'], 'lng' => (float) $clinic['lng'], 'approx' => '' );
+		}
+
+		static $known = null;
+
+		if ( null === $known ) {
+			$sums = array();
+
+			foreach ( Clinic_Locations::get_all() as $location ) {
+				if ( null === $location['latitude'] || '' === $location['city'] ) {
+					continue;
+				}
+
+				foreach ( array( $location['city'] . ':' . $location['area'], $location['city'] ) as $key ) {
+					if ( ! isset( $sums[ $key ] ) ) {
+						$sums[ $key ] = array( 0.0, 0.0, 0 );
+					}
+
+					$sums[ $key ][0] += $location['latitude'];
+					$sums[ $key ][1] += $location['longitude'];
+					++$sums[ $key ][2];
+				}
+			}
+
+			$known = array();
+
+			foreach ( $sums as $key => $sum ) {
+				$known[ $key ] = array( $sum[0] / $sum[2], $sum[1] / $sum[2] );
+			}
+		}
+
+		$city = (string) $clinic['city'];
+		$area = (string) $clinic['area'];
+
+		if ( '' !== $city && '' !== $area && isset( $known[ $city . ':' . $area ] ) ) {
+			return array( 'lat' => $known[ $city . ':' . $area ][0], 'lng' => $known[ $city . ':' . $area ][1], 'approx' => 'area' );
+		}
+
+		if ( '' !== $city && isset( $known[ $city ] ) ) {
+			return array( 'lat' => $known[ $city ][0], 'lng' => $known[ $city ][1], 'approx' => 'city' );
+		}
+
+		foreach ( array( $clinic['city_label'] ?? '', $city ) as $name ) {
+			$name = trim( mb_strtolower( str_replace( '-', ' ', (string) $name ) ) );
+
+			if ( '' !== $name && isset( self::CITY_CENTRES[ $name ] ) ) {
+				return array( 'lat' => self::CITY_CENTRES[ $name ][0], 'lng' => self::CITY_CENTRES[ $name ][1], 'approx' => 'city' );
+			}
+		}
+
+		return array( 'lat' => null, 'lng' => null, 'approx' => '' );
 	}
 
 	/**
