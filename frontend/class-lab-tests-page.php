@@ -492,9 +492,9 @@ class Lab_Tests_Page {
 					'payEach'      => \DoctorAKPortal\Includes\Lab_Payments::is_available() ? __( 'Pay online at once, or each lab at collection', 'doctor-ak-portal' ) : __( 'Pay each lab at collection', 'doctor-ak-portal' ),
 					'compareHint'  => __( 'Lowest price nearby · compare labs next', 'doctor-ak-portal' ),
 					'free'         => __( 'Free', 'doctor-ak-portal' ),
-					'packOne'      => __( '1 health package matches — see it below.', 'doctor-ak-portal' ),
+					'packOne'      => __( '1 health package matches — see it above.', 'doctor-ak-portal' ),
 					/* translators: %d: number of health packages. */
-					'packN'        => __( '%d health packages match — see them below.', 'doctor-ak-portal' ),
+					'packN'        => __( '%d health packages match — see them above.', 'doctor-ak-portal' ),
 				),
 			)
 		);
@@ -576,7 +576,7 @@ class Lab_Tests_Page {
 				'labs'          => $labs, // The page script shows the chosen city's.
 				'labs_total'    => count( $labs ),
 				'labs_url'      => Lab_Browse::labs_url(),
-				'packages'      => array_slice( Lab_Browse::packages_for_view(), 0, 24 ), // The page script shows up to six in the chosen city.
+				'packages'      => array_slice( Lab_Browse::packages_for_view(), 0, 24 ), // The page script shows six: the first ones, then the chosen city's.
 				'icons'         => Lab_Browse::icons(),
 			)
 		);

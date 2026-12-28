@@ -39,6 +39,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Reviews patients leave (Doctor_Reviews) appear in their history, and a
  * low rating creates a call-back task for the clinic (on_review_saved()).
+ * So do the "How was your appointment?" / "How was your lab test?" emails
+ * asking for them — read from Review_Requests / Lab_Review_Requests, so
+ * every one shows, including those sent before the email log existed or to
+ * an address the contact doesn't have saved.
  */
 class Crm {
 
@@ -1942,6 +1946,8 @@ class Crm {
 			return $doctors[ $id ];
 		};
 		$statuses = Appointments::status_options();
+		// Review-request emails added from their source: [ subject phrase, sent at ].
+		$feedback = array();
 
 		foreach ( self::appointment_ids( $contact ) as $id ) {
 			$a = Appointments::find( $id );
@@ -1984,6 +1990,34 @@ class Crm {
 					'title'  => __( 'Checked in', 'doctor-ak-portal' ),
 					'detail' => $name( (int) $encounter['doctor_id'] ),
 					'meta'   => array( 'encounter_id' => (int) $encounter['id'] ),
+				);
+			}
+
+			// The "How was your appointment?" email (clinic staff only, like
+			// the other emails below).
+			$review_sent = $scope_doctor ? 0 : (int) get_post_meta( $id, Review_Requests::META_SENT, true );
+
+			if ( $review_sent > 0 ) {
+				$subject    = __( 'How was your appointment?', 'doctor-ak-portal' );
+				$sent_at    = wp_date( 'Y-m-d H:i:s', $review_sent );
+				$feedback[] = array( $subject, $sent_at, count( $items ) );
+				$items[]    = array(
+					'at'     => $sent_at,
+					'type'   => 'email',
+					/* translators: %s: subject. */
+					'title'  => sprintf( __( 'Automatic email: %s', 'doctor-ak-portal' ), $subject ),
+					'detail' => implode(
+						' · ',
+						array_filter(
+							array(
+								__( 'Feedback request', 'doctor-ak-portal' ),
+								$name( (int) $a['doctor_id'] ),
+								'' !== (string) $a['date'] ? sprintf( /* translators: %s: date. */ __( 'visit on %s', 'doctor-ak-portal' ), date_i18n( 'j M Y', strtotime( $a['date'] ) ) ) : '',
+								'' !== (string) get_post_meta( $id, Review_Requests::META_TOKEN_USED, true ) ? __( 'review left from this email', 'doctor-ak-portal' ) : '',
+							)
+						)
+					),
+					'meta'   => array( 'appointment_id' => (int) $id ),
 				);
 			}
 		}
@@ -2070,9 +2104,81 @@ class Crm {
 			);
 		}
 
-		// Emails (subjects only for automatic ones) — clinic staff only.
+		// "How was your lab test?" emails — one per email (a booking split
+		// across labs gets one email for all of them). Clinic staff only.
+		if ( ! $scope_doctor && $contact['user_id'] > 0 ) {
+			$lab_rows = $wpdb->get_results( $wpdb->prepare( 'SELECT order_id, sent_at FROM ' . Lab_Review_Requests::table_name() . ' WHERE patient_id = %d AND status = %s AND sent_at IS NOT NULL ORDER BY order_id ASC', $contact['user_id'], Lab_Review_Requests::STATUS_SENT ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
+			$lab_mail = array();
+
+			foreach ( $lab_rows ? $lab_rows : array() as $row ) {
+				$order = Lab_Orders::find( (int) $row['order_id'] );
+
+				if ( ! $order ) {
+					continue;
+				}
+
+				$key = $row['sent_at'] . '|' . ( '' !== $order['group_ref'] ? $order['group_ref'] : $order['booking_ref'] );
+
+				if ( ! isset( $lab_mail[ $key ] ) ) {
+					$lab_mail[ $key ] = array(
+						'at'       => $row['sent_at'],
+						'ref'      => '' !== $order['group_ref'] ? $order['group_ref'] : $order['booking_ref'],
+						'labs'     => array(),
+						'reviewed' => false,
+					);
+				}
+
+				$lab = Labs::find( $order['lab_id'] );
+
+				if ( $lab ) {
+					$lab_mail[ $key ]['labs'][] = $lab['name'];
+				}
+
+				if ( null !== Lab_Reviews::find_for_order( $order['id'] ) ) {
+					$lab_mail[ $key ]['reviewed'] = true;
+				}
+			}
+
+			foreach ( $lab_mail as $mail ) {
+				/* translators: %s: site name. */
+				$subject    = sprintf( __( '[%s] How was your lab test?', 'doctor-ak-portal' ), Lab_Group_Bookings::site_name() );
+				$feedback[] = array( __( 'How was your lab test?', 'doctor-ak-portal' ), $mail['at'], count( $items ) );
+				$items[]    = array(
+					'at'     => $mail['at'],
+					'type'   => 'email',
+					/* translators: %s: subject. */
+					'title'  => sprintf( __( 'Automatic email: %s', 'doctor-ak-portal' ), $subject ),
+					'detail' => implode(
+						' · ',
+						array_filter(
+							array(
+								__( 'Lab feedback request', 'doctor-ak-portal' ),
+								implode( ', ', array_unique( $mail['labs'] ) ),
+								'' !== $mail['ref'] ? sprintf( /* translators: %s: booking number. */ __( 'booking %s', 'doctor-ak-portal' ), $mail['ref'] ) : '',
+								$mail['reviewed'] ? __( 'review left', 'doctor-ak-portal' ) : '',
+							)
+						)
+					),
+					'meta'   => array(),
+				);
+			}
+		}
+
+		// Emails (subjects only for automatic ones) — clinic staff only. A
+		// review-request email the log also recorded shows once, as the
+		// entry above (with the log's problem, if delivery failed).
 		if ( ! $scope_doctor ) {
-			$items = array_merge( $items, Crm_Email::timeline_items( $contact['id'] ) );
+			foreach ( Crm_Email::timeline_items( $contact['id'] ) as $email_item ) {
+				$match = ! empty( $email_item['meta']['system'] ) ? self::feedback_match( $email_item, $feedback ) : null;
+
+				unset( $email_item['meta']['system'], $email_item['meta']['subject'] );
+
+				if ( null === $match ) {
+					$items[] = $email_item;
+				} elseif ( '' !== $email_item['detail'] ) {
+					$items[ $match ]['detail'] .= ' · ' . $email_item['detail'];
+				}
+			}
 		}
 
 		usort(
@@ -2093,6 +2199,32 @@ class Crm {
 		}
 
 		return $items;
+	}
+
+	/**
+	 * Which review-request entry of the timeline a logged automatic email is
+	 * a copy of: its subject has the same phrase and it was sent within two
+	 * hours (a queued email goes out a little after it was recorded).
+	 *
+	 * @param array   $email_item Item from Crm_Email::timeline_items().
+	 * @param array[] $feedback   [ subject phrase, sent at, index in the timeline ].
+	 * @return int|null Index, or null.
+	 */
+	private static function feedback_match( array $email_item, array $feedback ) {
+		$subject = isset( $email_item['meta']['subject'] ) ? (string) $email_item['meta']['subject'] : '';
+		$at      = strtotime( (string) $email_item['at'] );
+
+		if ( '' === $subject || ! $at ) {
+			return null;
+		}
+
+		foreach ( $feedback as $entry ) {
+			if ( false !== strpos( $subject, $entry[0] ) && abs( $at - (int) strtotime( $entry[1] ) ) <= 2 * HOUR_IN_SECONDS ) {
+				return $entry[2];
+			}
+		}
+
+		return null;
 	}
 
 	/* ---------------------------------------------------------------------

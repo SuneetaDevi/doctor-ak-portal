@@ -511,6 +511,8 @@ class Plugin {
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_settlement_mark_received', $settlement_handler, 'handle_mark_received' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_get_doctor_clinic_details', $settlement_handler, 'handle_get_doctor_clinic_details' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_statement_download', $settlement_handler, 'handle_download_statement' );
+		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_video_recalc_preview', $settlement_handler, 'handle_video_recalc_preview' );
+		$this->loader->add_action( 'wp_ajax_doctor_ak_admin_video_recalc_apply', $settlement_handler, 'handle_video_recalc_apply' );
 
 		// Billing → Labs: lab settlements, a lab's bookings, its statement PDF,
 		// and adding bookings paid before labs were connected to Billing.

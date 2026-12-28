@@ -1291,6 +1291,10 @@ class Crm_Email {
 				'meta'   => array(
 					'campaign_id' => (int) $r['campaign_id'],
 					'body'        => 'single' === $r['kind'] ? (string) $r['body'] : '',
+					// For Crm::timeline() (it removes these): an automatic
+					// review-request email it already shows from its source.
+					'system'      => $system,
+					'subject'     => (string) $r['subject'],
 				),
 			);
 		}

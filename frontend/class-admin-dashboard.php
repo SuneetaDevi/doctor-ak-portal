@@ -1834,7 +1834,7 @@ class Admin_Dashboard {
 			wp_send_json_error( array( 'message' => __( 'You do not have permission to do this.', 'doctor-ak-portal' ) ), 403 );
 		}
 
-		foreach ( array( 'patient_id', 'date_from', 'date_to', 'doctor_id', 'payment_status', 'range', 'search', 'sort', 'clinic', 'visit', 'category' ) as $key ) {
+		foreach ( array( 'patient_id', 'date_from', 'date_to', 'doctor_id', 'payment_status', 'range', 'search', 'sort', 'clinic', 'visit', 'category', 'status', 'specialty' ) as $key ) {
 			$_GET[ $key ] = isset( $_POST[ $key ] ) ? $_POST[ $key ] : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- nonce already verified above; section_content_html() sanitizes each value itself, same as it does for a real $_GET.
 		}
 
@@ -2214,12 +2214,20 @@ class Admin_Dashboard {
 			$range = isset( $_GET['range'] ) ? sanitize_key( wp_unslash( $_GET['range'] ) ) : 'upcoming'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
 			$range = array_key_exists( $range, Appointments::range_options() ) ? $range : 'upcoming';
 
+			// Booking status (Booked, Checked in, Completed, …) and the
+			// doctor's specialty.
+			$status_filter    = isset( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
+			$status_options   = Appointments::status_options();
+			$status_filter    = isset( $status_options[ $status_filter ] ) ? $status_filter : '';
+			$specialty_filter = isset( $_GET['specialty'] ) ? sanitize_key( wp_unslash( $_GET['specialty'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
+
 			// Ordering: an explicit Newest/Oldest choice wins; otherwise
 			// ("Default") Upcoming lists soonest first and All/Past newest
 			// first — the same rule as the doctor and patient Appointments tabs.
+			// Doctor / Specialty (A–Z) keep that date order within each name.
 			$sort_choice = isset( $_GET['sort'] ) ? sanitize_key( wp_unslash( $_GET['sort'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation state, not a form submission.
-			$sort_choice = in_array( $sort_choice, array( 'asc', 'desc' ), true ) ? $sort_choice : '';
-			$sort        = '' !== $sort_choice ? $sort_choice : ( 'upcoming' === $range ? 'asc' : 'desc' );
+			$sort_choice = in_array( $sort_choice, array( 'asc', 'desc', 'doctor', 'specialty' ), true ) ? $sort_choice : '';
+			$sort        = in_array( $sort_choice, array( 'asc', 'desc' ), true ) ? $sort_choice : ( 'upcoming' === $range ? 'asc' : 'desc' );
 
 			// Query bounds only — $date_from/$date_to themselves stay as
 			// whatever the admin actually typed, so the From/To fields don't
@@ -2334,6 +2342,69 @@ class Admin_Dashboard {
 				);
 			}
 
+			// Specialty options: the specialties of the doctors in the
+			// Doctor filter, alphabetical.
+			$specialty_options = array();
+
+			foreach ( $doctors as $dak_doctor_option ) {
+				$specialty_options += self::doctor_specialties( $dak_doctor_option->ID );
+			}
+
+			asort( $specialty_options, SORT_NATURAL | SORT_FLAG_CASE );
+
+			$specialty_filter = isset( $specialty_options[ $specialty_filter ] ) ? $specialty_filter : '';
+
+			if ( '' !== $status_filter || '' !== $specialty_filter ) {
+				$appointments = array_values(
+					array_filter(
+						$appointments,
+						function ( $row ) use ( $status_filter, $specialty_filter ) {
+							if ( '' !== $status_filter && $status_filter !== $row['status'] ) {
+								return false;
+							}
+
+							return '' === $specialty_filter || array_key_exists( $specialty_filter, self::doctor_specialties( $row['doctor_id'] ) );
+						}
+					)
+				);
+			}
+
+			// Doctor / Specialty A–Z. The list is already in date order, so
+			// the original position breaks ties and keeps that order.
+			if ( 'doctor' === $sort_choice || 'specialty' === $sort_choice ) {
+				$dak_keys = array();
+
+				foreach ( $appointments as $dak_index => $dak_row ) {
+					if ( 'doctor' === $sort_choice ) {
+						$dak_key = (string) $dak_row['doctor_name'];
+					} else {
+						$dak_specialties = self::doctor_specialties( $dak_row['doctor_id'] );
+						// Doctors with no specialty go last.
+						$dak_key = ! empty( $dak_specialties ) ? reset( $dak_specialties ) : "\u{10FFFF}";
+					}
+
+					$dak_keys[ $dak_index ] = $dak_key;
+				}
+
+				$dak_order = array_keys( $appointments );
+
+				usort(
+					$dak_order,
+					function ( $a, $b ) use ( $dak_keys ) {
+						$cmp = strnatcasecmp( $dak_keys[ $a ], $dak_keys[ $b ] );
+
+						return 0 !== $cmp ? $cmp : $a - $b;
+					}
+				);
+
+				$appointments = array_map(
+					function ( $index ) use ( $appointments ) {
+						return $appointments[ $index ];
+					},
+					$dak_order
+				);
+			}
+
 			return $this->template_loader->get_template(
 				'dashboard/partials/admin-appointments.php',
 				array(
@@ -2346,6 +2417,8 @@ class Admin_Dashboard {
 					'is_receptionist'        => self::is_receptionist(),
 					'clinic_options'         => $clinic_options,
 					'category_options'       => $category_options,
+					'status_options'         => $status_options,
+					'specialty_options'      => $specialty_options,
 					// Patient names link to that patient's row in Patients.
 					'patients_url'           => $dashboard_url ? add_query_arg( 'section', 'patients', $dashboard_url ) : '',
 					'filters'           => array(
@@ -2360,6 +2433,8 @@ class Admin_Dashboard {
 						'clinic'         => $clinic_filter,
 						'visit'          => $visit_filter,
 						'category'       => $category_filter,
+						'status'         => $status_filter,
+						'specialty'      => $specialty_filter,
 					),
 				)
 			);
@@ -3329,6 +3404,34 @@ class Admin_Dashboard {
 		$cached = $options;
 
 		return $options;
+	}
+
+	/**
+	 * A doctor's specialties (user meta doctor_ak_specializations), as
+	 * slug => label in the order the doctor chose them. Cached per request.
+	 *
+	 * @param int $doctor_id Doctor user ID.
+	 * @return array
+	 */
+	private static function doctor_specialties( $doctor_id ) {
+		static $cache = array();
+
+		$doctor_id = (int) $doctor_id;
+
+		if ( ! isset( $cache[ $doctor_id ] ) ) {
+			$all   = Specializations::get_all();
+			$found = array();
+
+			foreach ( (array) get_user_meta( $doctor_id, 'doctor_ak_specializations', true ) as $slug ) {
+				if ( is_string( $slug ) && isset( $all[ $slug ] ) ) {
+					$found[ $slug ] = $all[ $slug ];
+				}
+			}
+
+			$cache[ $doctor_id ] = $found;
+		}
+
+		return $cache[ $doctor_id ];
 	}
 
 	/**

@@ -222,7 +222,8 @@ class Revenue_Ledger {
 	 * What an already-posted row's split would be under today's rules —
 	 * same calculation post_for_appointment()/post_for_encounter_extra() use,
 	 * applied to the row's own gross amount. Read-only: nothing is written.
-	 * Used by the ledger recalculation tool (tools/billing/recalculate-ledger.php).
+	 * Used by the ledger recalculation tool (tools/billing/recalculate-ledger.php)
+	 * and the Billing screen's "Recalculate video payments" (video_recalc_plan()).
 	 *
 	 * @param array $row      Decoded ledger row (see decode_row()).
 	 * @param bool  $keep_fee True to keep the row's stored platform fee; false for no fee (the video platform fee setting was removed).
@@ -257,6 +258,222 @@ class Revenue_Ledger {
 		}
 
 		return Revenue_Calculator::calculate_for_appointment( array_merge( $appointment, array( 'charge' => $row['gross_amount'] ) ), $options );
+	}
+
+	/**
+	 * What "Recalculate video payments" (Billing screen) would change:
+	 * every posted, NOT yet settled video consultation row (clinic_id = 0)
+	 * worked out again with today's rules â€” the doctor's own video share and
+	 * no platform fee â€” compared with what is stored. Read-only.
+	 *
+	 * Settled rows are never included: they are part of a settlement that
+	 * was already paid/received. Refund/reversal rows are skipped too (they
+	 * mirror their original), and so is a row whose appointment is gone.
+	 *
+	 * @param array $filters Optional 'doctor_id', 'date_from', 'date_to' (as all_flat_for_admin()).
+	 * @return array {
+	 *     @type array $changes Row ID => { before: decoded row, after: { share_percent, platform_fee, doctor_amount, clinic_amount, net_amount, direction } }, oldest first.
+	 *     @type array $counts  'checked', 'changed', 'unchanged', 'missing'.
+	 *     @type array $totals  'before'/'after' => { fee, doctor, clinic, net } over the changed rows only.
+	 * }
+	 */
+	public static function video_recalc_plan( array $filters = array() ) {
+		$rows = self::all_flat_for_admin(
+			array(
+				'doctor_id'         => ! empty( $filters['doctor_id'] ) ? (int) $filters['doctor_id'] : 0,
+				'clinic_id'         => -1,
+				'date_from'         => ! empty( $filters['date_from'] ) ? $filters['date_from'] : '',
+				'date_to'           => ! empty( $filters['date_to'] ) ? $filters['date_to'] : '',
+				'settlement_status' => 'unsettled',
+				'number'            => 1000000,
+			)
+		);
+
+		$plan = array(
+			'changes' => array(),
+			'counts'  => array( 'checked' => 0, 'changed' => 0, 'unchanged' => 0, 'missing' => 0 ),
+			'totals'  => array(
+				'before' => array( 'fee' => 0.0, 'doctor' => 0.0, 'clinic' => 0.0, 'net' => 0.0 ),
+				'after'  => array( 'fee' => 0.0, 'doctor' => 0.0, 'clinic' => 0.0, 'net' => 0.0 ),
+			),
+		);
+
+		foreach ( array_reverse( $rows ) as $row ) {
+			// Belt and braces â€” the query already asks for exactly these.
+			if ( 0 !== (int) $row['clinic_id'] || (int) $row['settlement_id'] > 0 ) {
+				continue;
+			}
+
+			$new = self::recalculated_breakdown( $row, false );
+
+			if ( null === $new ) {
+				continue; // Refund/reversal â€” mirrors its original.
+			}
+
+			++$plan['counts']['checked'];
+
+			if ( is_wp_error( $new ) ) {
+				++$plan['counts']['missing'];
+				continue;
+			}
+
+			$after = array(
+				'share_percent' => round( (float) $new['share_percent'], 2 ),
+				'platform_fee'  => round( (float) $new['platform_fee'], 2 ),
+				'doctor_amount' => round( (float) $new['doctor_amount'], 2 ),
+				'clinic_amount' => round( (float) $new['clinic_amount'], 2 ),
+				'net_amount'    => round( (float) $new['net_amount'], 2 ),
+				'direction'     => $new['direction'],
+			);
+
+			$changed = false;
+
+			foreach ( $after as $key => $value ) {
+				if ( 'direction' === $key ? $value !== $row[ $key ] : abs( $value - (float) $row[ $key ] ) >= 0.005 ) {
+					$changed = true;
+					break;
+				}
+			}
+
+			if ( ! $changed ) {
+				++$plan['counts']['unchanged'];
+				continue;
+			}
+
+			++$plan['counts']['changed'];
+
+			$plan['changes'][ $row['id'] ] = array(
+				'before' => $row,
+				'after'  => $after,
+			);
+
+			foreach ( array( 'before' => $row, 'after' => $after ) as $side => $values ) {
+				$plan['totals'][ $side ]['fee']    += (float) $values['platform_fee'];
+				$plan['totals'][ $side ]['doctor'] += (float) $values['doctor_amount'];
+				$plan['totals'][ $side ]['clinic'] += (float) $values['clinic_amount'];
+				$plan['totals'][ $side ]['net']    += (float) $values['net_amount'];
+			}
+		}
+
+		return $plan;
+	}
+
+	/**
+	 * Applies "Recalculate video payments": works the plan out again
+	 * (video_recalc_plan(), same filters) and writes the new amounts to the
+	 * rows in it that the admin saw in the preview ($ids) â€” a row that only
+	 * appeared since is left for the next preview. Before anything is
+	 * written, the old values of every row about to change are saved to a
+	 * JSON backup in a protected uploads folder; if that fails nothing is
+	 * changed. Each UPDATE also requires settlement_id = 0 and status =
+	 * posted, so a row settled or reversed in the meantime is never touched.
+	 *
+	 * @param array $filters Same as video_recalc_plan().
+	 * @param int[] $ids     Row IDs listed in the preview the admin confirmed.
+	 * @return array|\WP_Error { updated: int, backup: string (file name) } or an error.
+	 */
+	public static function apply_video_recalc( array $filters, array $ids ) {
+		global $wpdb;
+
+		$ids  = array_flip( array_filter( array_map( 'absint', $ids ) ) );
+		$plan = self::video_recalc_plan( $filters );
+
+		$changes = array_intersect_key( $plan['changes'], $ids );
+
+		if ( empty( $changes ) ) {
+			return array(
+				'updated' => 0,
+				'backup'  => '',
+			);
+		}
+
+		$backup = self::write_recalc_backup( $changes );
+
+		if ( is_wp_error( $backup ) ) {
+			return $backup;
+		}
+
+		$now     = current_time( 'mysql' );
+		$updated = 0;
+
+		foreach ( $changes as $id => $change ) {
+			$result = $wpdb->update(
+				self::table_name(),
+				array(
+					'share_percent' => number_format( $change['after']['share_percent'], 2, '.', '' ),
+					'platform_fee'  => number_format( $change['after']['platform_fee'], 2, '.', '' ),
+					'doctor_amount' => number_format( $change['after']['doctor_amount'], 2, '.', '' ),
+					'clinic_amount' => number_format( $change['after']['clinic_amount'], 2, '.', '' ),
+					'net_amount'    => number_format( $change['after']['net_amount'], 2, '.', '' ),
+					'direction'     => $change['after']['direction'],
+					'updated_at'    => $now,
+				),
+				array(
+					'id'            => (int) $id,
+					'clinic_id'     => 0,
+					'settlement_id' => 0,
+					'status'        => self::STATUS_POSTED,
+				),
+				array( '%s', '%s', '%s', '%s', '%s', '%s', '%s' ),
+				array( '%d', '%d', '%d', '%s' )
+			);
+
+			$updated += (int) $result;
+		}
+
+		return array(
+			'updated' => $updated,
+			'backup'  => $backup,
+		);
+	}
+
+	/**
+	 * Saves the current values of the rows about to be recalculated, so they
+	 * can be put back by hand. Goes to uploads/dak-ledger-backups/ (with an
+	 * index.php and a deny-all .htaccess), under a name with a random part
+	 * so it can't be guessed on servers that ignore .htaccess.
+	 *
+	 * @param array $changes video_recalc_plan()['changes'].
+	 * @return string|\WP_Error Backup file name, or an error when it couldn't be written.
+	 */
+	private static function write_recalc_backup( array $changes ) {
+		$upload = wp_upload_dir();
+
+		if ( ! empty( $upload['error'] ) || empty( $upload['basedir'] ) ) {
+			return new \WP_Error( 'doctor_ak_recalc_backup', __( 'Could not save a backup first, so nothing was changed. Please check the uploads folder can be written to.', 'doctor-ak-portal' ) );
+		}
+
+		$dir = trailingslashit( $upload['basedir'] ) . 'dak-ledger-backups';
+
+		if ( ! wp_mkdir_p( $dir ) ) {
+			return new \WP_Error( 'doctor_ak_recalc_backup', __( 'Could not save a backup first, so nothing was changed. Please check the uploads folder can be written to.', 'doctor-ak-portal' ) );
+		}
+
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- small private files the plugin writes for itself.
+		if ( ! file_exists( $dir . '/index.php' ) ) {
+			file_put_contents( $dir . '/index.php', "<?php\n// Silence is golden.\n" );
+		}
+
+		if ( ! file_exists( $dir . '/.htaccess' ) ) {
+			file_put_contents( $dir . '/.htaccess', "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n" );
+		}
+
+		$name    = 'video-recalc-' . gmdate( 'Ymd-His' ) . '-' . wp_generate_password( 12, false ) . '.json';
+		$payload = array(
+			'created_at' => current_time( 'mysql' ),
+			'user_id'    => get_current_user_id(),
+			'note'       => 'Old values of revenue ledger rows before "Recalculate video payments". To undo, write these back to the same row IDs.',
+			'rows'       => array_values( wp_list_pluck( $changes, 'before' ) ),
+		);
+
+		$written = file_put_contents( $dir . '/' . $name, wp_json_encode( $payload, JSON_PRETTY_PRINT ) );
+		// phpcs:enable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		if ( false === $written ) {
+			return new \WP_Error( 'doctor_ak_recalc_backup', __( 'Could not save a backup first, so nothing was changed. Please check the uploads folder can be written to.', 'doctor-ak-portal' ) );
+		}
+
+		return $name;
 	}
 
 	/**

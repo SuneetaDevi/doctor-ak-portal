@@ -298,6 +298,160 @@
 			return Math.round( n ).toLocaleString();
 		}
 
+		// "Recalculate video payments" (administrators only): preview first,
+		// save only on Confirm. The server never changes a settled payment.
+		var recalcOpen = document.getElementById( 'dak-video-recalc-open' );
+		var recalcModal = document.getElementById( 'dak-video-recalc-modal' );
+
+		if ( recalcOpen && recalcModal ) {
+			var recalcBody = document.getElementById( 'dak-video-recalc-body' );
+			var recalcConfirm = document.getElementById( 'dak-video-recalc-confirm' );
+			var recalcIds = [];
+
+			var recalcData = function ( action ) {
+				var formData = new FormData();
+				formData.append( 'action', action );
+				formData.append( 'nonce', window.dakAdminBilling.nonce );
+				formData.append( 'doctor_id', recalcOpen.getAttribute( 'data-doctor-id' ) || '' );
+				formData.append( 'date_from', recalcOpen.getAttribute( 'data-date-from' ) || '' );
+				formData.append( 'date_to', recalcOpen.getAttribute( 'data-date-to' ) || '' );
+				return formData;
+			};
+
+			var closeRecalc = function () {
+				recalcModal.classList.remove( 'is-open' );
+				recalcModal.setAttribute( 'aria-hidden', 'true' );
+				document.body.classList.remove( 'dak-modal-open' );
+			};
+
+			recalcOpen.addEventListener( 'click', function () {
+				recalcIds = [];
+				recalcConfirm.disabled = true;
+				hide( 'dak-video-recalc-error' );
+				recalcBody.innerHTML = '<p class="dak-empty-state">Checkingâ€¦</p>';
+				recalcModal.classList.add( 'is-open' );
+				recalcModal.setAttribute( 'aria-hidden', 'false' );
+				document.body.classList.add( 'dak-modal-open' );
+
+				post( recalcData( 'doctor_ak_admin_video_recalc_preview' ) ).then( function ( result ) {
+					if ( ! result.success ) {
+						recalcBody.innerHTML = '';
+						show( 'dak-video-recalc-error', errorMessage( result ) );
+						return;
+					}
+
+					recalcIds = result.data.ids || [];
+					recalcBody.innerHTML = renderRecalc( result.data );
+					recalcConfirm.disabled = 0 === recalcIds.length;
+				} );
+			} );
+
+			recalcModal.querySelectorAll( '[data-video-recalc-close]' ).forEach( function ( el ) {
+				el.addEventListener( 'click', closeRecalc );
+			} );
+
+			document.addEventListener( 'keydown', function ( event ) {
+				if ( 'Escape' === event.key && recalcModal.classList.contains( 'is-open' ) ) {
+					closeRecalc();
+				}
+			} );
+
+			recalcConfirm.addEventListener( 'click', function () {
+				if ( 0 === recalcIds.length ) {
+					return;
+				}
+
+				hide( 'dak-video-recalc-error' );
+				recalcConfirm.disabled = true;
+
+				var formData = recalcData( 'doctor_ak_admin_video_recalc_apply' );
+				formData.append( 'ids', recalcIds.join( ',' ) );
+
+				post( formData ).then( function ( result ) {
+					if ( result.success ) {
+						if ( window.dakToast ) { window.dakToast.flash( ( result.data && result.data.message ) || 'Saved' ); }
+						window.location.reload();
+						return;
+					}
+					recalcConfirm.disabled = false;
+					show( 'dak-video-recalc-error', errorMessage( result ) );
+				} );
+			} );
+		}
+
+		function renderRecalc( data ) {
+			var counts = data.counts || {};
+			var rows = data.rows || [];
+			var ids = data.ids || [];
+			var before = ( data.totals && data.totals.before ) || {};
+			var after = ( data.totals && data.totals.after ) || {};
+			var html = '';
+
+			if ( 0 === ids.length ) {
+				html += '<p class="dak-video-recalc-lead">Nothing to change â€” every unsettled video payment here already uses the doctor\'s current video share.</p>';
+				html += '<p class="dak-video-recalc-note">' + plural( counts.checked || 0, 'payment', 'payments' ) + ' checked.' + missingNote( counts ) + '</p>';
+				return html;
+			}
+
+			html += '<p class="dak-video-recalc-lead"><strong>' + plural( ids.length, 'video payment', 'video payments' ) + '</strong> will change. Nothing is saved until you click <strong>Confirm and save</strong>.</p>';
+
+			html += '<table class="dak-video-recalc-totals"><thead><tr><th scope="col"></th><th scope="col">Now</th><th scope="col">After</th><th scope="col">Change</th></tr></thead><tbody>';
+			[
+				[ 'Doctors\' share', 'doctor' ],
+				[ 'Clinic share', 'clinic' ],
+				[ 'Platform fee', 'fee' ]
+			].forEach( function ( line ) {
+				var b = Number( before[ line[ 1 ] ] ) || 0;
+				var a = Number( after[ line[ 1 ] ] ) || 0;
+				html += '<tr><th scope="row">' + line[ 0 ] + '</th><td>' + money( b ) + '</td><td>' + money( a ) + '</td><td>' + signedMoney( a - b ) + '</td></tr>';
+			} );
+			html += '</tbody></table>';
+
+			html += '<div class="dak-data-table-wrap"><table class="dak-video-recalc-rows"><thead><tr>' +
+				'<th scope="col">Visit</th><th scope="col">Charge</th><th scope="col">Doctor</th><th scope="col">Clinic</th><th scope="col">Fee</th>' +
+				'</tr></thead><tbody>';
+
+			rows.forEach( function ( row ) {
+				html += '<tr>' +
+					'<td><strong>' + escapeHtml( row.ref || ( '#' + row.id ) ) + '</strong><span>' + escapeHtml( row.doctor + ' Â· ' + row.date ) + '</span></td>' +
+					'<td>' + money( row.gross ) + '</td>' +
+					'<td>' + change( row.before.doctor, row.after.doctor, row.before.share, row.after.share ) + '</td>' +
+					'<td>' + change( row.before.clinic, row.after.clinic ) + '</td>' +
+					'<td>' + change( row.before.fee, row.after.fee ) + '</td>' +
+					'</tr>';
+			} );
+
+			html += '</tbody></table></div>';
+
+			if ( ids.length > rows.length ) {
+				html += '<p class="dak-video-recalc-note">Showing the first ' + rows.length + ' of ' + ids.length + '. The totals above include all of them.</p>';
+			}
+
+			html += '<p class="dak-video-recalc-note">Settled payments are never changed. A backup of the current amounts is saved before anything changes.' + missingNote( counts ) + '</p>';
+
+			return html;
+		}
+
+		function change( from, to, fromPct, toPct ) {
+			var same = Math.abs( ( Number( from ) || 0 ) - ( Number( to ) || 0 ) ) < 0.005;
+			var pct = ( undefined !== fromPct && Math.abs( fromPct - toPct ) >= 0.005 ) ? ' <span>' + Number( fromPct ) + '% â†’ ' + Number( toPct ) + '%</span>' : '';
+
+			if ( same ) {
+				return money( to ) + pct;
+			}
+
+			return '<s>' + money( from ) + '</s> <strong>' + money( to ) + '</strong>' + pct;
+		}
+
+		function missingNote( counts ) {
+			var missing = Number( counts.missing ) || 0;
+			return missing > 0 ? ' ' + plural( missing, 'payment was', 'payments were' ) + ' skipped because the appointment no longer exists.' : '';
+		}
+
+		function plural( n, one, many ) {
+			return n + ' ' + ( 1 === n ? one : many );
+		}
+
 		document.querySelectorAll( '.dak-billing-mark-paid, .dak-billing-mark-received' ).forEach( function ( button ) {
 			button.addEventListener( 'click', function () {
 				hide( 'dak-billing-settlement-error' );

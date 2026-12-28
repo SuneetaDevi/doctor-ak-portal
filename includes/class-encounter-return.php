@@ -34,7 +34,7 @@ class Encounter_Return {
 	 */
 	const LISTS = array(
 		'encounters'   => array( 'date_from', 'date_to', 'doctor_id', 'patient_id', 'status', 'search', 'clinic', 'visit', 'service', 'payment_status', 'sort' ),
-		'appointments' => array( 'range', 'date_from', 'date_to', 'doctor_id', 'payment_status', 'search', 'sort', 'patient_id' ),
+		'appointments' => array( 'range', 'date_from', 'date_to', 'doctor_id', 'payment_status', 'search', 'sort', 'patient_id', 'clinic', 'visit', 'category', 'status', 'specialty' ),
 		'dashboard'    => array(),
 	);
 

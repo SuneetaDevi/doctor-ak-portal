@@ -225,6 +225,133 @@ class Settlement_Handler {
 	}
 
 	/**
+	 * AJAX handler: "Recalculate video payments" â€” the preview. Lists every
+	 * unsettled video consultation row whose split would change under the
+	 * doctor's current video share (no platform fee), with before/after
+	 * amounts. Writes nothing. Administrators only.
+	 *
+	 * @return void
+	 */
+	public function handle_video_recalc_preview() {
+		$filters = $this->video_recalc_request();
+		$plan    = Revenue_Ledger::video_recalc_plan( $filters );
+		$names   = array();
+		$rows    = array();
+
+		foreach ( $plan['changes'] as $id => $change ) {
+			// The totals and the IDs cover every row; the list shows the first 300.
+			if ( count( $rows ) >= 300 ) {
+				break;
+			}
+
+			$before    = $change['before'];
+			$doctor_id = (int) $before['doctor_id'];
+
+			if ( ! isset( $names[ $doctor_id ] ) ) {
+				$user                = get_userdata( $doctor_id );
+				$names[ $doctor_id ] = $user ? $user->display_name : sprintf( /* translators: %d: user ID. */ __( 'Doctor #%d', 'doctor-ak-portal' ), $doctor_id );
+			}
+
+			$rows[] = array(
+				'id'      => (int) $id,
+				'date'    => $before['transaction_date'],
+				'ref'     => $before['reference'],
+				'doctor'  => $names[ $doctor_id ],
+				'gross'   => (float) $before['gross_amount'],
+				'before'  => array(
+					'share'  => (float) $before['share_percent'],
+					'fee'    => (float) $before['platform_fee'],
+					'doctor' => (float) $before['doctor_amount'],
+					'clinic' => (float) $before['clinic_amount'],
+				),
+				'after'   => array(
+					'share'  => $change['after']['share_percent'],
+					'fee'    => $change['after']['platform_fee'],
+					'doctor' => $change['after']['doctor_amount'],
+					'clinic' => $change['after']['clinic_amount'],
+				),
+			);
+		}
+
+		wp_send_json_success(
+			array(
+				'ids'    => array_map( 'intval', array_keys( $plan['changes'] ) ),
+				'rows'   => $rows,
+				'counts' => $plan['counts'],
+				'totals' => $plan['totals'],
+			)
+		);
+	}
+
+	/**
+	 * AJAX handler: "Recalculate video payments" â€” Confirm. Applies the
+	 * preview the admin just saw (the posted row IDs), after saving a backup
+	 * of the old values. Settled rows are never changed â€” see
+	 * Revenue_Ledger::apply_video_recalc(). Administrators only.
+	 *
+	 * @return void
+	 */
+	public function handle_video_recalc_apply() {
+		$filters = $this->video_recalc_request();
+		$ids     = isset( $_POST['ids'] ) ? array_map( 'absint', explode( ',', sanitize_text_field( wp_unslash( $_POST['ids'] ) ) ) ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked in video_recalc_request().
+
+		if ( empty( array_filter( $ids ) ) ) {
+			wp_send_json_error( array( 'message' => __( 'Nothing to change. Please preview again.', 'doctor-ak-portal' ) ) );
+		}
+
+		$result = Revenue_Ledger::apply_video_recalc( $filters, $ids );
+
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+		}
+
+		wp_send_json_success(
+			array(
+				'updated' => $result['updated'],
+				'backup'  => $result['backup'],
+				'message' => sprintf(
+					/* translators: %d: number of payments. */
+					_n( '%d video payment recalculated.', '%d video payments recalculated.', $result['updated'], 'doctor-ak-portal' ),
+					$result['updated']
+				),
+			)
+		);
+	}
+
+	/**
+	 * Nonce + administrator check for the two "Recalculate video payments"
+	 * handlers, and their filters (the Billing screen's doctor and dates).
+	 * Ends the request with an error when either check fails.
+	 *
+	 * @return array { doctor_id, date_from, date_to }
+	 */
+	private function video_recalc_request() {
+		if ( ! check_ajax_referer( Admin_Dashboard::NONCE_ACTION, 'nonce', false ) ) {
+			wp_send_json_error( array( 'message' => __( 'Your session has expired. Please refresh the page and try again.', 'doctor-ak-portal' ) ), 403 );
+		}
+
+		// Rewrites already-posted money, so administrators only â€” not every
+		// staff member who can open Billing.
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Only an administrator can do this.', 'doctor-ak-portal' ) ), 403 );
+		}
+
+		$filters = array(
+			'doctor_id' => isset( $_POST['doctor_id'] ) ? absint( wp_unslash( $_POST['doctor_id'] ) ) : 0,
+			'date_from' => isset( $_POST['date_from'] ) ? sanitize_text_field( wp_unslash( $_POST['date_from'] ) ) : '',
+			'date_to'   => isset( $_POST['date_to'] ) ? sanitize_text_field( wp_unslash( $_POST['date_to'] ) ) : '',
+		);
+
+		foreach ( array( 'date_from', 'date_to' ) as $key ) {
+			if ( '' !== $filters[ $key ] && ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $filters[ $key ] ) ) {
+				$filters[ $key ] = '';
+			}
+		}
+
+		return $filters;
+	}
+
+	/**
 	 * AJAX handler: marks a settlement Paid (platform paid the doctor).
 	 *
 	 * @return void

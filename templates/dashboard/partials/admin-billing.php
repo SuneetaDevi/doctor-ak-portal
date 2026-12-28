@@ -90,6 +90,62 @@ $dak_direction = function ( $balance, $payable_label, $receivable_label ) {
 	</div>
 </div>
 
+<?php
+// "Recalculate video payments" â€” administrators only. Re-works out unsettled
+// video consultation rows with each doctor's current video share and no
+// platform fee (the fee setting was removed); shows the changes first and
+// saves nothing until Confirm. Settled rows are never touched. Uses the
+// Doctor and date filters above (not the Clinic filter â€” video only).
+if ( current_user_can( 'manage_options' ) ) :
+	$dak_recalc_scope = array();
+	$dak_recalc_scope[] = $dak_selected_doctor > 0 && isset( $doctor_options[ $dak_selected_doctor ] ) ? $doctor_options[ $dak_selected_doctor ]['name'] : __( 'All doctors', 'doctor-ak-portal' );
+
+	if ( '' !== $filters['date_from'] || '' !== $filters['date_to'] ) {
+		$dak_recalc_scope[] = trim( ( '' !== $filters['date_from'] ? \DoctorAKPortal\Includes\Dashboard_Format::date( $filters['date_from'], $filters['date_from'] ) : 'â€¦' ) . ' â€“ ' . ( '' !== $filters['date_to'] ? \DoctorAKPortal\Includes\Dashboard_Format::date( $filters['date_to'], $filters['date_to'] ) : 'â€¦' ) );
+	} else {
+		$dak_recalc_scope[] = __( 'all dates', 'doctor-ak-portal' );
+	}
+	?>
+	<div class="dak-billing-recalc">
+		<div class="dak-billing-recalc-text">
+			<strong><?php esc_html_e( 'Video payments', 'doctor-ak-portal' ); ?></strong>
+			<span><?php esc_html_e( "Work out unsettled video consultations again with each doctor's own video share. You'll see the changes before anything is saved. Settled payments are never changed.", 'doctor-ak-portal' ); ?></span>
+		</div>
+		<button
+			type="button"
+			class="dak-button dak-button-secondary"
+			id="dak-video-recalc-open"
+			data-doctor-id="<?php echo esc_attr( $dak_selected_doctor ); ?>"
+			data-date-from="<?php echo esc_attr( $filters['date_from'] ); ?>"
+			data-date-to="<?php echo esc_attr( $filters['date_to'] ); ?>"
+		><?php esc_html_e( 'Recalculate video payments', 'doctor-ak-portal' ); ?></button>
+	</div>
+
+	<div class="dak-portal dak-modal" id="dak-video-recalc-modal" aria-hidden="true">
+		<div class="dak-modal-overlay" data-video-recalc-close></div>
+
+		<div class="dak-modal-dialog dak-modal-dialog-form" role="dialog" aria-modal="true" aria-labelledby="dak-video-recalc-title">
+			<div class="dak-modal-header">
+				<h2 id="dak-video-recalc-title"><?php esc_html_e( 'Recalculate video payments', 'doctor-ak-portal' ); ?></h2>
+				<p class="dak-video-recalc-scope"><?php echo esc_html( implode( ' Â· ', $dak_recalc_scope ) ); ?></p>
+				<button type="button" class="dak-modal-close" data-video-recalc-close aria-label="<?php esc_attr_e( 'Close', 'doctor-ak-portal' ); ?>">&times;</button>
+			</div>
+
+			<div class="dak-modal-body">
+				<div class="dak-alert dak-alert-error dak-hidden" id="dak-video-recalc-error" role="alert"></div>
+				<div id="dak-video-recalc-body">
+					<p class="dak-empty-state"><?php esc_html_e( 'Checkingâ€¦', 'doctor-ak-portal' ); ?></p>
+				</div>
+			</div>
+
+			<div class="dak-modal-footer">
+				<button type="button" class="dak-button dak-button-secondary" data-video-recalc-close><?php esc_html_e( 'Cancel', 'doctor-ak-portal' ); ?></button>
+				<button type="button" class="dak-button dak-button-primary" id="dak-video-recalc-confirm" disabled><?php esc_html_e( 'Confirm and save', 'doctor-ak-portal' ); ?></button>
+			</div>
+		</div>
+	</div>
+<?php endif; ?>
+
 <div class="dak-list-toolbar">
 	<?php // autocomplete="off": the filters must show what the URL applied — never a value the browser restores from an earlier visit. ?>
 	<form method="get" action="<?php echo esc_url( $billing_url ); ?>" class="dak-list-filters" autocomplete="off">

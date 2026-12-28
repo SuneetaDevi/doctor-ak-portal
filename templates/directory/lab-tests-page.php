@@ -2,10 +2,12 @@
 /**
  * Template: the public "Book a lab test" page ([lab_tests]).
  *
- * A promotional header, then the first three booking steps on one page:
+ * A promotional header, then the health packages (first and featured: the
+ * best value; before a city is chosen they show the lowest price at any
+ * lab), then the first three booking steps on one page:
  * 1. where the patient is (city, optional area, or device location);
  * 2. every test available there, to add to the cart (search, popular
- *    chips, one-tap Add), with health packages and the labs there below;
+ *    chips, one-tap Add), with the labs there below;
  * 3. the cart, priced from the lowest price in the city, and on to
  *    /lab-tests/compare/ to choose a lab (then checkout: method and time).
  * doctor-ak-lab-tests-page.js does the location step and filters the page
@@ -75,7 +77,12 @@ $dak_money       = function ( $amount ) {
 				</ul>
 
 				<div class="dak-labs-hero-actions">
-					<a class="dak-button dak-button-primary dak-labs-hero-cta" href="#dak-labs-location"><?php esc_html_e( 'Get started', 'doctor-ak-portal' ); ?></a>
+					<?php if ( $packages ) : ?>
+						<a class="dak-button dak-button-primary dak-labs-hero-cta" href="#dak-labs-packages"><?php esc_html_e( 'See health packages', 'doctor-ak-portal' ); ?></a>
+						<a class="dak-button dak-labs-hero-cta dak-labs-hero-cta-alt" href="#dak-labs-location"><?php esc_html_e( 'Book single tests', 'doctor-ak-portal' ); ?></a>
+					<?php else : ?>
+						<a class="dak-button dak-button-primary dak-labs-hero-cta" href="#dak-labs-location"><?php esc_html_e( 'Get started', 'doctor-ak-portal' ); ?></a>
+					<?php endif; ?>
 					<span class="dak-labs-from">
 						<?php
 						/* translators: 1: number of tests, 2: lowest price. */
@@ -88,11 +95,29 @@ $dak_money       = function ( $amount ) {
 
 		<ol class="dak-labs-steps" aria-label="<?php esc_attr_e( 'How it works', 'doctor-ak-portal' ); ?>">
 			<li><span>1</span><strong><?php esc_html_e( 'Tell us where you are', 'doctor-ak-portal' ); ?></strong><em><?php esc_html_e( 'Your city and area', 'doctor-ak-portal' ); ?></em></li>
-			<li><span>2</span><strong><?php esc_html_e( 'Add your tests', 'doctor-ak-portal' ); ?></strong><em><?php esc_html_e( 'Or the ones your doctor suggested', 'doctor-ak-portal' ); ?></em></li>
+			<li><span>2</span><strong><?php echo esc_html( $packages ? __( 'Add a package or tests', 'doctor-ak-portal' ) : __( 'Add your tests', 'doctor-ak-portal' ) ); ?></strong><em><?php esc_html_e( 'Or the ones your doctor suggested', 'doctor-ak-portal' ); ?></em></li>
 			<li><span>3</span><strong><?php esc_html_e( 'Compare nearby labs', 'doctor-ak-portal' ); ?></strong><em><?php esc_html_e( 'Price, distance and ratings', 'doctor-ak-portal' ); ?></em></li>
 			<li><span>4</span><strong><?php esc_html_e( 'Pick a time', 'doctor-ak-portal' ); ?></strong><em><?php esc_html_e( 'Lab visit or home collection', 'doctor-ak-portal' ); ?></em></li>
 		</ol>
 	</section>
+
+	<?php if ( $promo && $packages ) : ?>
+		<section class="dak-labs-section dak-labs-featured" id="dak-labs-packages" aria-labelledby="dak-labs-packages-title" data-dak-labs-packages>
+			<div class="dak-labs-featured-head">
+				<div class="dak-labs-featured-copy">
+					<span class="dak-labs-featured-eyebrow"><?php echo $dak_icons['tag']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'Save more with packages', 'doctor-ak-portal' ); ?></span>
+					<h2 id="dak-labs-packages-title" data-dak-labs-packages-title data-in="<?php echo esc_attr( __( 'Health packages in %s', 'doctor-ak-portal' ) ); ?>"><?php esc_html_e( 'Health packages', 'doctor-ak-portal' ); ?></h2>
+					<p><?php esc_html_e( 'Several tests bundled together cost less than booking each one. Add a package to your cart, then choose your lab.', 'doctor-ak-portal' ); ?></p>
+					<p class="dak-labs-featured-hint" data-dak-labs-packages-hint><?php echo $dak_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'Lowest prices across our partner labs. Choose your city below to see prices near you.', 'doctor-ak-portal' ); ?></p>
+				</div>
+				<a class="dak-labs-featured-skip" href="#dak-labs-location"><?php esc_html_e( 'Need single tests instead?', 'doctor-ak-portal' ); ?><?php echo $icons['arrow']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></a>
+			</div>
+			<?php
+			$dak_packages = $packages;
+			include __DIR__ . '/lab-package-cards.php';
+			?>
+		</section>
+	<?php endif; ?>
 
 	<?php if ( $promo && count( $categories ) > 1 ) : ?>
 		<nav class="dak-labs-catnav" aria-label="<?php esc_attr_e( 'Browse tests by category', 'doctor-ak-portal' ); ?>">
@@ -221,16 +246,6 @@ $dak_money       = function ( $amount ) {
 				</div>
 			</section>
 		</div>
-
-		<?php if ( $packages ) : ?>
-			<section class="dak-labs-section" aria-labelledby="dak-labs-packages-title" data-dak-labs-packages>
-				<h2 id="dak-labs-packages-title"><?php esc_html_e( 'Health packages', 'doctor-ak-portal' ); ?></h2>
-				<?php
-				$dak_packages = $packages;
-				include __DIR__ . '/lab-package-cards.php';
-				?>
-			</section>
-		<?php endif; ?>
 
 		<?php if ( $labs ) : ?>
 			<section class="dak-labs-section" aria-labelledby="dak-labs-partners-title" data-dak-labs-partners>

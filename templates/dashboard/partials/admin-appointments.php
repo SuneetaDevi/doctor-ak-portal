@@ -19,9 +19,11 @@
  * @var array  $doctors                 Doctor users { ID, display_name }, for the filter's Doctor select.
  * @var array  $payment_status_options  Payment status slug => label.
  * @var array  $range_options           Range slug => label ('', 'upcoming', 'past'), see Appointments::range_options().
- * @var array  $filters                 Active filter values: patient_id, date_from, date_to, doctor_id, payment_status, range, search, sort ('desc'|'asc'), clinic (Clinic_Locations ID), visit ('clinic'|'video'), category (service category slug).
+ * @var array  $filters                 Active filter values: patient_id, date_from, date_to, doctor_id, payment_status, range, search, sort ('desc'|'asc'|'doctor'|'specialty'), clinic (Clinic_Locations ID), visit ('clinic'|'video'), category (service category slug), status (booking status slug), specialty (specialty slug).
  * @var array  $clinic_options          Clinic_Locations ID => name, for the Clinic filter.
  * @var array  $category_options        Service category slug => label (categories in use), for the Category filter.
+ * @var array  $status_options          Booking status slug => label (Appointments::status_options()), for the Status filter.
+ * @var array  $specialty_options       Specialty slug => label (the listed doctors' specialties), for the Specialty filter.
  * @var string $patients_url            Patients section URL — a patient's name links to their row there.
  * @var bool   $is_receptionist         Whether the viewer is a Receptionist — full Add/Edit/Delete/Mark Paid access, but no Refund (Billing/Revenue stays administrator-only).
  */
@@ -31,7 +33,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$dak_appt_has_filters = '' !== $filters['date_from'] || '' !== $filters['date_to'] || $filters['doctor_id'] > 0 || '' !== $filters['payment_status'] || 'upcoming' !== $filters['range'] || '' !== $filters['search'];
+$dak_appt_has_filters = '' !== $filters['date_from'] || '' !== $filters['date_to'] || $filters['doctor_id'] > 0 || '' !== $filters['payment_status'] || 'upcoming' !== $filters['range'] || '' !== $filters['search'] || '' !== $filters['status'] || '' !== $filters['specialty'] || $filters['clinic'] > 0 || '' !== $filters['visit'] || '' !== $filters['category'];
 
 // Summary stat cards + Today/Tomorrow/Upcoming/Earlier sectioning are both
 // derived from the same already-filtered $appointments list — no extra
@@ -134,6 +136,8 @@ $dak_current_query = array(
 	'clinic'         => $filters['clinic'] > 0 ? $filters['clinic'] : '',
 	'visit'          => $filters['visit'],
 	'category'       => $filters['category'],
+	'status'         => $filters['status'],
+	'specialty'      => $filters['specialty'],
 );
 
 $dak_without = function ( $key, $replacement = null ) use ( $dak_current_query, $appointments_url ) {
@@ -224,6 +228,22 @@ if ( '' !== $filters['category'] ) {
 		/* translators: %s: service category name. */
 		sprintf( __( 'Category: %s', 'doctor-ak-portal' ), isset( $category_options[ $filters['category'] ] ) ? $category_options[ $filters['category'] ] : $filters['category'] ),
 		$dak_without( 'category' ),
+	);
+}
+
+if ( '' !== $filters['status'] ) {
+	$dak_chips[] = array(
+		/* translators: %s: appointment status, e.g. "Completed". */
+		sprintf( __( 'Status: %s', 'doctor-ak-portal' ), isset( $status_options[ $filters['status'] ] ) ? $status_options[ $filters['status'] ] : $filters['status'] ),
+		$dak_without( 'status' ),
+	);
+}
+
+if ( '' !== $filters['specialty'] ) {
+	$dak_chips[] = array(
+		/* translators: %s: doctor specialty, e.g. "Cardiologist". */
+		sprintf( __( 'Specialty: %s', 'doctor-ak-portal' ), isset( $specialty_options[ $filters['specialty'] ] ) ? $specialty_options[ $filters['specialty'] ] : $filters['specialty'] ),
+		$dak_without( 'specialty' ),
 	);
 }
 
@@ -363,6 +383,26 @@ $dak_more_label = $dak_more_active > 0 ? sprintf( __( 'More filters (%d)', 'doct
 			</select>
 		</div>
 
+		<div class="dak-field dak-appts-filter-status">
+			<label for="dak-admin-appointments-filter-status"><?php esc_html_e( 'Status', 'doctor-ak-portal' ); ?></label>
+			<select id="dak-admin-appointments-filter-status" name="status">
+				<option value=""><?php esc_html_e( 'All statuses', 'doctor-ak-portal' ); ?></option>
+				<?php foreach ( $status_options as $dak_status_slug => $dak_status_label ) : ?>
+					<option value="<?php echo esc_attr( $dak_status_slug ); ?>" <?php selected( $filters['status'], $dak_status_slug ); ?>><?php echo esc_html( $dak_status_label ); ?></option>
+				<?php endforeach; ?>
+			</select>
+		</div>
+
+		<div class="dak-field dak-appts-filter-specialty">
+			<label for="dak-admin-appointments-filter-specialty"><?php esc_html_e( 'Specialty', 'doctor-ak-portal' ); ?></label>
+			<select id="dak-admin-appointments-filter-specialty" name="specialty" class="dak-select-searchable" data-placeholder="<?php esc_attr_e( 'Search specialties…', 'doctor-ak-portal' ); ?>">
+				<option value=""><?php esc_html_e( 'All specialties', 'doctor-ak-portal' ); ?></option>
+				<?php foreach ( $specialty_options as $dak_specialty_slug => $dak_specialty_label ) : ?>
+					<option value="<?php echo esc_attr( $dak_specialty_slug ); ?>" <?php selected( $filters['specialty'], $dak_specialty_slug ); ?>><?php echo esc_html( $dak_specialty_label ); ?></option>
+				<?php endforeach; ?>
+			</select>
+		</div>
+
 		<div class="dak-field dak-appts-filter-clinic">
 			<label for="dak-admin-appointments-filter-clinic"><?php esc_html_e( 'Clinic', 'doctor-ak-portal' ); ?></label>
 			<select id="dak-admin-appointments-filter-clinic" name="clinic" class="dak-select-searchable" data-placeholder="<?php esc_attr_e( 'Search clinics…', 'doctor-ak-portal' ); ?>">
@@ -448,6 +488,12 @@ $dak_more_label = $dak_more_active > 0 ? sprintf( __( 'More filters (%d)', 'doct
 			);
 			?>
 		</p>
+		<?php if ( 'upcoming' === $filters['range'] && in_array( $filters['status'], array( 'completed', 'cancelled' ), true ) ) : ?>
+			<p class="dak-empty-state">
+				<?php esc_html_e( 'Completed and cancelled appointments are usually in the past. Set “Show” to All or Past to see them.', 'doctor-ak-portal' ); ?>
+				<a class="dak-link" href="<?php echo esc_url( $dak_without( 'range', '' ) ); ?>" data-live-filter-clear<?php echo $dak_live_attrs; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static attribute string. ?>><?php esc_html_e( 'Show all dates', 'doctor-ak-portal' ); ?></a>
+			</p>
+		<?php endif; ?>
 	<?php else : ?>
 		<?php
 		// Booking lifecycle status → badge colour (text always shown, so colour
@@ -556,6 +602,8 @@ $dak_more_label = $dak_more_active > 0 ? sprintf( __( 'More filters (%d)', 'doct
 					<option value="" <?php selected( $filters['sort'], '' ); ?>><?php echo esc_html( 'upcoming' === $filters['range'] ? __( 'Default (soonest first)', 'doctor-ak-portal' ) : __( 'Default (newest first)', 'doctor-ak-portal' ) ); ?></option>
 					<option value="desc" <?php selected( $filters['sort'], 'desc' ); ?>><?php esc_html_e( 'Newest date first', 'doctor-ak-portal' ); ?></option>
 					<option value="asc" <?php selected( $filters['sort'], 'asc' ); ?>><?php esc_html_e( 'Oldest date first', 'doctor-ak-portal' ); ?></option>
+					<option value="doctor" <?php selected( $filters['sort'], 'doctor' ); ?>><?php esc_html_e( 'Doctor (A–Z)', 'doctor-ak-portal' ); ?></option>
+					<option value="specialty" <?php selected( $filters['sort'], 'specialty' ); ?>><?php esc_html_e( 'Specialty (A–Z)', 'doctor-ak-portal' ); ?></option>
 				</select>
 			</div>
 		</div>

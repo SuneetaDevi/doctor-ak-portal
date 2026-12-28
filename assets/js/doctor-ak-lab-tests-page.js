@@ -433,7 +433,9 @@
 		var locAsk = root.querySelector( '[data-dak-loc-ask]' );
 		var locSummary = root.querySelector( '[data-dak-loc-summary]' );
 		var locLabel = root.querySelector( '[data-dak-loc-label]' );
-		var afterLoc = root.querySelectorAll( '[data-dak-labs-after-loc], [data-dak-labs-packages], [data-dak-labs-partners]' );
+		// Health packages are first on the page and show before a city is
+		// chosen too (priced across all labs) — see applyLocation().
+		var afterLoc = root.querySelectorAll( '[data-dak-labs-after-loc], [data-dak-labs-partners]' );
 		var pickHeading = root.querySelector( '[data-dak-labs-pick-heading]' );
 		var noCity = root.querySelector( '[data-dak-labs-nocity]' );
 		var book = root.querySelector( '[data-dak-labs-book]' );
@@ -622,7 +624,20 @@
 				setVisible( el, !! location );
 			} );
 
+			setVisible( root.querySelector( '[data-dak-labs-packages-hint]' ), ! location );
+
 			if ( ! location ) {
+				// No city yet: the first six packages, at their lowest price
+				// at any lab (as the server printed them).
+				var first = 0;
+
+				Array.prototype.forEach.call( root.querySelectorAll( '[data-dak-pack-labs]' ), function ( card ) {
+					card.hidden = first >= 6;
+					first++;
+				} );
+
+				setVisible( root.querySelector( '[data-dak-labs-packages]' ), first > 0 );
+
 				return;
 			}
 
@@ -700,11 +715,12 @@
 				setVisible( root.querySelector( spec[2] ), visible > 0 );
 			} );
 
-			var partnersTitle = root.querySelector( '[data-dak-labs-partners-title]' );
-
-			if ( partnersTitle && partnersTitle.getAttribute( 'data-in' ) ) {
-				partnersTitle.textContent = fill( partnersTitle.getAttribute( 'data-in' ), cityName( location.city ) );
-			}
+			// "Partner labs in Karachi", "Health packages in Karachi".
+			Array.prototype.forEach.call( root.querySelectorAll( '[data-dak-labs-partners-title], [data-dak-labs-packages-title]' ), function ( title ) {
+				if ( title.getAttribute( 'data-in' ) ) {
+					title.textContent = fill( title.getAttribute( 'data-in' ), cityName( location.city ) );
+				}
+			} );
 		}
 
 		var change = root.querySelector( '[data-dak-loc-change]' );

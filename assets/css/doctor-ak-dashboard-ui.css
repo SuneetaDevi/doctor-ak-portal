@@ -1860,6 +1860,144 @@ body.dak-app-page .dak-billing-details-total strong {
 	white-space: nowrap !important;
 }
 
+/* Billing "Recalculate video payments" (admins): strip under the summary
+   cards, and its preview dialog (before/after totals + changed rows). */
+body.dak-app-page .dak-portal .dak-billing-recalc {
+	display: flex !important;
+	align-items: center !important;
+	justify-content: space-between !important;
+	gap: 16px !important;
+	margin: 0 0 20px !important;
+	padding: 14px 18px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: 12px !important;
+	background: var( --dak-bg-card ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-billing-recalc-text {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 2px !important;
+	min-width: 0 !important;
+	font-size: 13px !important;
+	line-height: 1.45 !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-billing-recalc-text strong {
+	font-size: 14px !important;
+	font-weight: 600 !important;
+	color: var( --dak-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-billing-recalc .dak-button {
+	flex: 0 0 auto !important;
+	white-space: nowrap !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal .dak-modal-dialog.dak-modal-dialog-form {
+	width: min( 760px, calc( 100vw - 32px ) ) !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal .dak-video-recalc-scope {
+	margin: 4px 0 0 !important;
+	font-size: 13px !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal .dak-video-recalc-lead {
+	margin: 0 0 14px !important;
+	font-size: 14px !important;
+	line-height: 1.5 !important;
+	color: var( --dak-text ) !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal .dak-video-recalc-note {
+	margin: 12px 0 0 !important;
+	font-size: 13px !important;
+	line-height: 1.5 !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal table {
+	width: 100% !important;
+	margin: 0 !important;
+	border-collapse: collapse !important;
+	font-size: 13px !important;
+	color: var( --dak-text ) !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal th,
+body.dak-app-page #dak-video-recalc-modal td {
+	padding: 8px 10px !important;
+	border: 0 !important;
+	border-bottom: 1px solid var( --dak-border ) !important;
+	background: none !important;
+	text-align: right !important;
+	vertical-align: top !important;
+	white-space: nowrap !important;
+	font-variant-numeric: tabular-nums !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal th:first-child,
+body.dak-app-page #dak-video-recalc-modal td:first-child {
+	padding-left: 0 !important;
+	text-align: left !important;
+	white-space: normal !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal th:last-child,
+body.dak-app-page #dak-video-recalc-modal td:last-child {
+	padding-right: 0 !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal thead th {
+	font-size: 12px !important;
+	font-weight: 600 !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal .dak-video-recalc-totals {
+	margin-bottom: 18px !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal .dak-video-recalc-totals tbody th {
+	font-weight: 600 !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal .dak-video-recalc-totals td:last-child {
+	font-weight: 600 !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal .dak-video-recalc-rows td:first-child {
+	min-width: 150px !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal .dak-video-recalc-rows td span {
+	display: block !important;
+	font-size: 12px !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal .dak-video-recalc-rows s {
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal .dak-video-recalc-rows strong {
+	font-weight: 600 !important;
+}
+
+body.dak-app-page #dak-video-recalc-modal .dak-data-table-wrap {
+	overflow-x: auto !important;
+}
+
+@media ( max-width: 640px ) {
+	body.dak-app-page .dak-portal .dak-billing-recalc {
+		flex-direction: column !important;
+		align-items: stretch !important;
+	}
+}
+
 body.dak-app-page .dak-modal .dak-modal-footer {
 	flex: 0 0 auto !important;
 	display: flex !important;
@@ -6072,17 +6210,15 @@ body.dak-app-page .dak-portal .dak-map-link svg {
 	flex: 0 0 auto !important;
 }
 
-/* ---- Appointments filters: Visit type / Clinic / Procedure ----------------
-   Desktop: row 1 Search · Show · Doctor · buttons; row 2 the three new
-   filters. Tablet: three columns. Phone: two. */
+/* ---- Appointments filters -------------------------------------------------
+   Desktop: row 1 Search · Show · Doctor · buttons; row 2 Visit type ·
+   Status · Specialty · Clinic · Category. Tablet: three columns. Phone: two. */
 body.dak-app-page .dak-portal .dak-appts-page .dak-appts-filters {
 	grid-template-columns: repeat( 5, minmax( 0, 1fr ) ) auto !important;
 }
 
 body.dak-app-page .dak-portal .dak-appts-page .dak-appts-filter-search,
-body.dak-app-page .dak-portal .dak-appts-page .dak-appts-filter-doctor,
-body.dak-app-page .dak-portal .dak-appts-page .dak-appts-filter-clinic,
-body.dak-app-page .dak-portal .dak-appts-page .dak-appts-filter-service {
+body.dak-app-page .dak-portal .dak-appts-page .dak-appts-filter-doctor {
 	grid-column: span 2 !important;
 }
 
