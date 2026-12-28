@@ -26,7 +26,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Cookie format: "t1.2.3_p4_l5" — tests 1, 2, 3; package 4; lab 5 — plus,
  * when some tests were added from another lab, "_m2-7.3-7" (test 2 and 3
- * at lab 7). Older cookies without "_m" read the same as before.
+ * at lab 7), and "_c1" when the patient chose to book their single tests
+ * as a custom package ("Build your own package" under Health packages —
+ * Lab_Bundles; never switched on by itself). Older cookies without "_m" or
+ * "_c" read the same as before.
  *
  * Prices are never taken from the cart: quote() prices everything from the
  * live catalogue (Lab_Catalog) every time, and checkout re-quotes again
@@ -48,7 +51,7 @@ class Lab_Cart {
 	/**
 	 * An empty cart.
 	 *
-	 * @return array { tests: int[], package: int, lab: int, pins: int[] test_id => lab_id }
+	 * @return array { tests: int[], package: int, lab: int, pins: int[] test_id => lab_id, custom: bool }
 	 */
 	public static function blank() {
 		return array(
@@ -56,6 +59,7 @@ class Lab_Cart {
 			'package' => 0,
 			'lab'     => 0,
 			'pins'    => array(),
+			'custom'  => false,
 		);
 	}
 
@@ -68,13 +72,15 @@ class Lab_Cart {
 	public static function parse( $raw ) {
 		$cart = self::blank();
 
-		if ( ! is_string( $raw ) || ! preg_match( '/^t([0-9.]*)_p(\d{0,10})_l(\d{0,10})(?:_m([0-9.\-]*))?$/', $raw, $m ) ) {
+		if ( ! is_string( $raw ) || ! preg_match( '/^t([0-9.]*)_p(\d{0,10})_l(\d{0,10})(?:_m([0-9.\-]*))?(?:_c([01]))?$/', $raw, $m ) ) {
 			return $cart;
 		}
 
 		$cart['tests']   = self::clean_ids( explode( '.', $m[1] ) );
 		$cart['package'] = (int) $m[2];
 		$cart['lab']     = (int) $m[3];
+
+		$cart['custom']  = isset( $m[5] ) && '1' === $m[5];
 
 		foreach ( isset( $m[4] ) ? explode( '.', $m[4] ) : array() as $pair ) {
 			if ( preg_match( '/^(\d{1,10})-(\d{1,10})$/', $pair, $p ) ) {
@@ -99,7 +105,7 @@ class Lab_Cart {
 			$pairs[] = $test_id . '-' . $lab_id;
 		}
 
-		return 't' . implode( '.', $cart['tests'] ) . '_p' . $cart['package'] . '_l' . $cart['lab'] . ( $pairs ? '_m' . implode( '.', $pairs ) : '' );
+		return 't' . implode( '.', $cart['tests'] ) . '_p' . $cart['package'] . '_l' . $cart['lab'] . ( $pairs ? '_m' . implode( '.', $pairs ) : '' ) . ( $cart['custom'] ? '_c1' : '' );
 	}
 
 	/**
@@ -115,6 +121,7 @@ class Lab_Cart {
 			'package' => isset( $cart['package'] ) ? max( 0, (int) $cart['package'] ) : 0,
 			'lab'     => isset( $cart['lab'] ) ? max( 0, (int) $cart['lab'] ) : 0,
 			'pins'    => array(),
+			'custom'  => ! empty( $cart['custom'] ),
 		);
 
 		foreach ( isset( $cart['pins'] ) ? (array) $cart['pins'] : array() as $test_id => $lab_id ) {
@@ -232,6 +239,9 @@ class Lab_Cart {
 		$incoming = self::normalise( $incoming );
 
 		if ( self::is_empty( $incoming ) ) {
+			// "Build your own package" chosen in this browser before adding anything.
+			$saved['custom'] = $saved['custom'] || $incoming['custom'];
+
 			return $saved;
 		}
 
@@ -244,7 +254,8 @@ class Lab_Cart {
 		// The account's tests join this browser's — each keeping its lab (a
 		// booking can be with several labs).
 		if ( $same_package ) {
-			$incoming['lab'] = $incoming['lab'] ? $incoming['lab'] : $saved['lab'];
+			$incoming['lab']    = $incoming['lab'] ? $incoming['lab'] : $saved['lab'];
+			$incoming['custom'] = $incoming['custom'] || ( $saved['custom'] && ! empty( $saved['tests'] ) );
 
 			foreach ( $saved['tests'] as $test_id ) {
 				if ( in_array( $test_id, $incoming['tests'], true ) ) {
@@ -339,7 +350,7 @@ class Lab_Cart {
 	 * @return array {
 	 *     @type array      $cart           The cart as it can actually be booked (unknown IDs dropped, lab settled).
 	 *     @type array|null $package        Lab_Catalog package (+ url-less fields), or null.
-	 *     @type array      $tests          Lines outside the package: [ { id, name, sample, prep, report, price, original_price, available, lab_id, lab_name, list_price, bundle_percent } ] — price after any custom-package discount (Lab_Bundles), list_price before it.
+	 *     @type array      $tests          Lines outside the package: [ { id, name, sample, prep, report, price, original_price, available, lab_id, lab_name, list_price, bundle_percent } ] — price after any custom-package discount (Lab_Bundles, only when the cart's `custom` is on), list_price before it.
 	 *     @type array|null $lab            Lab_Catalog::lab() entry, or null when no lab offers everything.
 	 *     @type array      $labs           Labs that could take this booking: [ { lab, subtotal, home } ], cheapest first.
 	 *     @type string[]   $missing        Tests in the cart the chosen lab doesn't offer.
@@ -450,8 +461,9 @@ class Lab_Cart {
 				$home                = $home && $offer['home_sampling'];
 			}
 
-			// Custom package: every single test at this lab counts, pinned ones too.
-			$bundle = Lab_Bundles::tier( count( $here ) + count( array_keys( $pins, (int) $lab['id'] ) ) );
+			// Custom package (only when the patient chose one): every single
+			// test at this lab counts, pinned ones too.
+			$bundle = $cart['custom'] ? Lab_Bundles::tier( count( $here ) + count( array_keys( $pins, (int) $lab['id'] ) ) ) : null;
 
 			foreach ( $here as $price ) {
 				$subtotal += Lab_Bundles::price( $price, $bundle ? $bundle['percent'] : 0 );
@@ -589,8 +601,9 @@ class Lab_Cart {
 			$lines[] = $line;
 		}
 
-		// Custom package: several single tests at one lab cost less
-		// (Lab_Bundles) — each lab's tests on their own; a package's never.
+		// Custom package — only when the patient chose "Build your own
+		// package": several single tests at one lab cost less (Lab_Bundles),
+		// each lab's tests on their own; a health package's never.
 		$bundle_savings = 0.0;
 		$line_index     = array();
 
@@ -599,6 +612,11 @@ class Lab_Cart {
 		}
 
 		foreach ( $groups as $group_lab => $group ) {
+			if ( ! $cart['custom'] ) {
+				$groups[ $group_lab ]['bundle'] = null;
+				continue;
+			}
+
 			$deal = Lab_Bundles::apply( wp_list_pluck( $group['tests'], 'price', 'id' ) );
 
 			$groups[ $group_lab ]['bundle'] = array(
@@ -658,8 +676,10 @@ class Lab_Cart {
 			'missing'     => $missing,
 			'subtotal'    => (float) $subtotal,
 			'savings'     => (float) $savings,
-			// Custom package (Lab_Bundles): what it took off in all, and — one
-			// lab — its tier and the next one { count, percent, saving, next }.
+			// Custom package (Lab_Bundles), when the patient chose one: what it
+			// took off in all, and — one lab — its tier and the next one
+			// { count, percent, saving, next }.
+			'custom'         => (bool) $cart['custom'],
 			'bundle_savings' => (float) $bundle_savings,
 			'bundle'         => ! $multi && $lab && isset( $groups[ $lab['id'] ]['bundle'] ) ? $groups[ $lab['id'] ]['bundle'] : null,
 			'home'        => (bool) $home,
@@ -734,6 +754,11 @@ class Lab_Cart {
 				$meta = sprintf( __( 'at %s', 'doctor-ak-portal' ), $line['lab_name'] );
 			}
 
+			// Part of the custom package the patient chose.
+			if ( ! empty( $quote['custom'] ) && $line['available'] ) {
+				$meta = trim( __( 'Custom package', 'doctor-ak-portal' ) . ( '' !== $meta ? ' · ' . $meta : '' ) );
+			}
+
 			$items[] = array(
 				'type'  => 'test',
 				'id'    => $line['id'],
@@ -763,7 +788,11 @@ class Lab_Cart {
 			'bundleNote' => ! empty( $quote['bundle_savings'] )
 				/* translators: %s: amount saved. */
 				? sprintf( __( 'Custom package discount — you save %s', 'doctor-ak-portal' ), Lab_Catalog::money( $quote['bundle_savings'] ) )
-				: '',
+				// Chosen, but not enough tests at one lab yet: "Add 1 more test…".
+				: ( ! empty( $quote['custom'] ) && ! empty( $quote['bundle']['next'] )
+					? Lab_Bundles::nudge( $quote['bundle']['next'] ) . '.'
+					: '' ),
+			'custom'     => ! empty( $quote['custom'] ),
 			'subtotal'  => Lab_Catalog::money( $quote['subtotal'] ),
 			'ready'     => $quote['ready'],
 			'problem'   => $quote['count'] && ! $quote['lab'] && ! $multi ? __( 'No single lab offers all of these tests. Remove one to continue.', 'doctor-ak-portal' ) : '',

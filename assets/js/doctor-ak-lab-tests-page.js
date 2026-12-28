@@ -39,9 +39,11 @@
 	}
 
 	/*
-	 * Custom package (Lab_Bundles): several single tests at one lab cost
-	 * less — the best tier reached comes off each test, rounded to whole
-	 * rupees per test, exactly as the server prices it.
+	 * Custom package (Lab_Bundles): the patient's own choice of single tests
+	 * at one lab costs less — the best tier reached comes off each test,
+	 * rounded to whole rupees per test, exactly as the server prices it.
+	 * Only applied once the patient chose "Build your own package" (the
+	 * cart's `custom` flag); before that it's only offered.
 	 */
 	var Bundle = {
 		on: !! ( settings.bundles && settings.bundles.on && settings.bundles.tiers && settings.bundles.tiers.length ),
@@ -550,6 +552,13 @@
 			}
 		}
 
+		// The patient chose "Build your own package" (never set by itself).
+		function isCustom() {
+			return !! ( Bundle.on && cartApi.isCustom && cartApi.isCustom() );
+		}
+
+		var customCard = root.querySelector( '[data-dak-custom-card]' );
+
 		// Tests in the cart outside its package (only ones this page knows).
 		function picked() {
 			var pack = currentPackage();
@@ -591,7 +600,8 @@
 						first++;
 					} );
 
-					setVisible( root.querySelector( spec[1] ), first > 0 );
+					// The packages section also holds "Build your own package".
+					setVisible( root.querySelector( spec[1] ), first > 0 || ( '[data-dak-labs-packages]' === spec[1] && !! customCard ) );
 				} );
 			}
 
@@ -660,7 +670,7 @@
 					visible += on ? 1 : 0;
 				} );
 
-				setVisible( root.querySelector( spec[2] ), visible > 0 );
+				setVisible( root.querySelector( spec[2] ), visible > 0 || ( 'pack' === spec[1] && !! customCard ) );
 			} );
 
 			// "Partner labs in Karachi", "Health packages in Karachi".
@@ -691,6 +701,7 @@
 			var pack = currentPackage();
 			var list = picked();
 			var pool = fromPool || cityLabs;
+			var custom = isCustom();
 
 			// A package: only labs offering it (all of them when none here does).
 			if ( pack ) {
@@ -720,12 +731,14 @@
 					}
 				} );
 
-				// The whole cart at this lab: its single tests as a custom package.
+				// The whole cart at this lab: its single tests as a custom
+				// package — charged so only when the patient chose one; otherwise
+				// what it would save (for the offer).
 				var deal = Bundle.apply( covers ? prices : [] );
 
-				subtotal += covers ? deal.total : 0;
+				subtotal += covers ? ( custom ? deal.total : deal.total + deal.saving ) : 0;
 
-				return { lab: labs[ id ], subtotal: subtotal, covers: covers, bundle: deal };
+				return { lab: labs[ id ], subtotal: subtotal, covers: covers, bundle: deal, custom: custom };
 			} ).filter( function ( quote ) {
 				return quote.covers && ( pack || list.length );
 			} ).sort( function ( a, b ) {
@@ -852,7 +865,7 @@
 				tag( labels.lowest || 'Lowest price', 'is-best' );
 			}
 
-			if ( quote.bundle && quote.bundle.percent ) {
+			if ( quote.custom && quote.bundle && quote.bundle.percent ) {
 				tag( fill( labels.bundleTag || 'Custom package −%d%', quote.bundle.percent ), 'is-bundle' );
 			}
 
@@ -1001,11 +1014,14 @@
 				plan.labs[ at ] = true;
 			} );
 
-			// Each lab's single tests as a custom package of their own.
+			// Each lab's single tests as a custom package of their own — when
+			// the patient chose one (else plan.bundle is what it would save).
+			var custom = isCustom();
+
 			Object.keys( byLab ).forEach( function ( labId ) {
 				var deal = Bundle.apply( byLab[ labId ] );
 
-				plan.total += deal.total;
+				plan.total += custom ? deal.total : deal.total + deal.saving;
 				plan.bundle.saving += deal.saving;
 
 				// The lab with the most tests is the one the cart's nudge is about.
@@ -1076,23 +1092,45 @@
 		}
 
 		/*
-		 * The cart's custom package box: the discount the single tests at
-		 * one lab have reached (and what it saves), a meter towards the
-		 * biggest tier, and "Add 2 more tests to save 10%".
+		 * "Build your own package" — its card under Health packages and the
+		 * bar above the tests while it's being built: how many tests so far,
+		 * the tier reached, and "Add 1 more test to save 5%".
 		 *
 		 * @param {number}  count   Single tests at the lab.
-		 * @param {number}  saving  What the discount takes off there.
 		 * @param {boolean} canBook A lab can take them all (else no discount yet).
 		 */
-		var bundleBox = root.querySelector( '[data-dak-labs-bundle]' );
+		var customBar = root.querySelector( '[data-dak-custom-bar]' );
 
-		function renderBundle( count, saving, canBook ) {
-			if ( ! bundleBox ) {
+		function renderCustom( count, canBook ) {
+			var on = isCustom();
+
+			if ( customCard ) {
+				var status = customCard.querySelector( '[data-dak-custom-status]' );
+				var go = customCard.querySelector( '[data-dak-custom-start]' );
+				var cancel = customCard.querySelector( '[data-dak-custom-stop]' );
+
+				customCard.classList.toggle( 'is-active', on );
+
+				if ( status ) {
+					status.textContent = ! on ? ( labels.customIdle || status.textContent ) : ( 0 === count ? labels.customBuilding0 : ( 1 === count ? labels.customBuilding1 : fill( labels.customBuildingN, count ) ) );
+				}
+
+				if ( go ) {
+					go.textContent = on ? ( labels.customMore || go.textContent ) : ( labels.customStart || go.textContent );
+				}
+
+				if ( cancel ) {
+					cancel.hidden = ! on;
+				}
+			}
+
+			if ( ! customBar ) {
 				return;
 			}
 
-			if ( ! Bundle.on || count < 1 ) {
-				bundleBox.hidden = true;
+			customBar.hidden = ! on;
+
+			if ( ! on ) {
 				return;
 			}
 
@@ -1100,12 +1138,98 @@
 			var next = Bundle.next( count );
 			var last = Bundle.tiers[ Bundle.tiers.length - 1 ];
 			var parts = [];
+			var bar = customBar.querySelector( '[data-dak-custom-bar-fill]' );
+			var review = customBar.querySelector( '[data-dak-custom-bar-go]' );
+
+			if ( ! count ) {
+				parts.push( labels.customEmpty || '' );
+				parts.push( ( settings.bundles && settings.bundles.summary ) || '' );
+			} else {
+				parts.push( tier ? fill( labels.customReached, count, tier.percent ) : ( 1 === count ? labels.customAdded1 : fill( labels.customAddedN, count ) ) );
+
+				if ( next ) {
+					parts.push( fill( 1 === next.need ? labels.bundleNext1 : labels.bundleNextN, next.need, next.percent ) + '.' );
+				}
+
+				if ( ! tier ) {
+					parts.push( canBook ? ( labels.customUnder || '' ) : ( labels.bundleSame || '' ) );
+				}
+			}
+
+			customBar.classList.toggle( 'is-on', !! tier );
+			customBar.querySelector( '[data-dak-custom-bar-title]' ).textContent = tier ? fill( labels.bundleOn, tier.percent ) : ( labels.customBar || '' );
+			customBar.querySelector( '[data-dak-custom-bar-text]' ).textContent = parts.join( ' ' );
+
+			if ( bar ) {
+				bar.style.width = Math.min( 100, Math.round( count / last.min * 100 ) ) + '%';
+			}
+
+			if ( review ) {
+				review.hidden = count < 1;
+			}
+		}
+
+		/*
+		 * The cart's custom package box. Chosen: the discount the single
+		 * tests at one lab have reached (and what it saves), a meter towards
+		 * the biggest tier, "Add 2 more tests to save 10%" and "Book as
+		 * separate tests instead". Not chosen: only an offer, once enough
+		 * tests at one lab would earn a discount — "Book as a custom package".
+		 *
+		 * @param {number}  count   Single tests at the lab.
+		 * @param {number}  saving  What the discount takes off there (or would).
+		 * @param {boolean} canBook A lab can take them all (else no discount yet).
+		 */
+		var bundleBox = root.querySelector( '[data-dak-labs-bundle]' );
+
+		function renderBundle( count, saving, canBook ) {
+			renderCustom( count, canBook );
+
+			if ( ! bundleBox ) {
+				return;
+			}
+
+			var custom = isCustom();
+			var tier = canBook ? Bundle.tier( count ) : null;
+			var startBtn = bundleBox.querySelector( '[data-dak-custom-start]' );
+			var stopBtn = bundleBox.querySelector( '[data-dak-custom-stop]' );
 			var steps = bundleBox.querySelector( '[data-dak-bundle-steps]' );
 			var bar = bundleBox.querySelector( '[data-dak-bundle-fill]' );
 
+			// Not chosen and nothing to offer yet: nothing to show.
+			if ( ! Bundle.on || count < 1 || ( ! custom && ! tier ) ) {
+				bundleBox.hidden = true;
+				return;
+			}
+
 			bundleBox.hidden = false;
-			bundleBox.classList.toggle( 'is-on', !! tier );
-			bundleBox.classList.toggle( 'is-hint', ! tier );
+			bundleBox.classList.toggle( 'is-offer', ! custom );
+			bundleBox.classList.toggle( 'is-on', custom && !! tier );
+			bundleBox.classList.toggle( 'is-hint', custom && ! tier );
+
+			if ( startBtn ) {
+				startBtn.hidden = custom;
+			}
+
+			if ( stopBtn ) {
+				stopBtn.hidden = ! custom;
+			}
+
+			if ( ! custom ) {
+				bundleBox.querySelector( '[data-dak-bundle-title]' ).textContent = labels.customOffer || '';
+				bundleBox.querySelector( '[data-dak-bundle-text]' ).textContent = fill( labels.customOfferText, count, money( saving ) + ' (' + fill( labels.percentOff || '%d% off', tier.percent ) + ')' );
+
+				if ( steps ) {
+					steps.innerHTML = '';
+				}
+
+				return;
+			}
+
+			var next = Bundle.next( count );
+			var last = Bundle.tiers[ Bundle.tiers.length - 1 ];
+			var parts = [];
+
 			bundleBox.querySelector( '[data-dak-bundle-title]' ).textContent = tier ? fill( labels.bundleOn, tier.percent ) : ( labels.bundleTitle || '' );
 
 			if ( tier && saving > 0 ) {
@@ -1118,8 +1242,8 @@
 				parts.push( labels.bundleTop || '' );
 			}
 
-			if ( ! canBook ) {
-				parts.push( labels.bundleSame || '' );
+			if ( ! tier ) {
+				parts.push( canBook ? ( labels.customUnder || '' ) : ( labels.bundleSame || '' ) );
 			}
 
 			bundleBox.querySelector( '[data-dak-bundle-text]' ).textContent = parts.join( ' ' );
@@ -1296,6 +1420,35 @@
 		root.addEventListener( 'click', function ( event ) {
 			if ( event.target.closest( '[data-dak-labs-remove-package]' ) ) {
 				cartApi.removePackage();
+				return;
+			}
+
+			// "Build your own package" (its card, or the cart's offer) — the
+			// only way the custom package discount is switched on.
+			var startCustom = event.target.closest( '[data-dak-custom-start]' );
+
+			if ( startCustom && cartApi.setCustom ) {
+				event.preventDefault();
+
+				if ( ! isCustom() ) {
+					cartApi.setCustom( true );
+				}
+
+				// From the card: on to the tests list to pick them.
+				if ( startCustom.hasAttribute( 'data-scroll' ) ) {
+					var picker = root.querySelector( '#dak-labs-picker' );
+
+					if ( picker ) {
+						picker.scrollIntoView( { block: 'start', behavior: 'smooth' } );
+					}
+				}
+
+				return;
+			}
+
+			if ( event.target.closest( '[data-dak-custom-stop]' ) && cartApi.setCustom ) {
+				event.preventDefault();
+				cartApi.setCustom( false );
 				return;
 			}
 

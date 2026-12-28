@@ -182,9 +182,10 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 		</section>
 
 		<?php
-		// Custom package (Lab_Bundles): the single tests in the cart, booked
-		// together at whichever lab is chosen below.
-		$dak_single = count( $quote['tests'] );
+		// Custom package (Lab_Bundles) — only when the patient chose "Build
+		// your own package": the single tests in the cart, booked together at
+		// whichever lab is chosen below.
+		$dak_single = ! empty( $quote['custom'] ) ? count( $quote['tests'] ) : 0;
 		$dak_tier   = \DoctorAKPortal\Includes\Lab_Bundles::tier( $dak_single );
 		$dak_next   = \DoctorAKPortal\Includes\Lab_Bundles::next( $dak_single );
 		?>
@@ -196,7 +197,7 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 						<strong><?php echo esc_html( \DoctorAKPortal\Includes\Lab_Bundles::label( $dak_tier['percent'] ) ); ?></strong>
 						<span><?php echo esc_html( sprintf( /* translators: 1: number of tests, 2: percent off. */ __( 'Your %1$d tests are booked together at one lab, so the prices below already include %2$d%% off.', 'doctor-ak-portal' ), $dak_single, $dak_tier['percent'] ) ); ?></span>
 					<?php else : ?>
-						<strong><?php esc_html_e( 'Build your own package', 'doctor-ak-portal' ); ?></strong>
+						<strong><?php esc_html_e( 'Your custom package', 'doctor-ak-portal' ); ?></strong>
 						<span><?php echo esc_html( \DoctorAKPortal\Includes\Lab_Bundles::summary() ); ?></span>
 					<?php endif; ?>
 					<?php if ( $dak_next ) : ?>

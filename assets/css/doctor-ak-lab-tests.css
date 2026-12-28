@@ -3849,21 +3849,11 @@
 }
 
 /* ---------------------------------------------------------------------
- * Custom package ("build your own package") — Lab_Bundles.
- * Amber while it's a hint ("add 2 more tests…"), green once earned.
+ * Custom package ("Build your own package") — Lab_Bundles. Only on when
+ * the patient chooses it: its card under Health packages, the bar above
+ * the tests while building, and the box in the cart, compare and checkout
+ * (amber until a discount is reached, green once it is; blue as an offer).
  * ------------------------------------------------------------------- */
-.dak-labs-page .dak-labs-bundle-promo {
-	display: flex !important;
-	flex-wrap: wrap !important;
-	align-items: center !important;
-	gap: 10px 14px !important;
-	margin: 0 0 14px !important;
-	padding: 12px 14px !important;
-	border: 1px solid #f5d9a8 !important;
-	border-radius: 14px !important;
-	background: linear-gradient( 135deg, #fffaf0 0%, #fff3dc 100% ) !important;
-}
-
 .dak-labs-page .dak-labs-bundle-icon {
 	display: inline-flex !important;
 	flex: 0 0 auto !important;
@@ -3881,47 +3871,180 @@
 	height: 19px !important;
 }
 
-.dak-labs-page .dak-labs-bundle-promo-text {
+/* The card: first under Health packages. */
+.dak-labs-page .dak-labs-package.dak-labs-package-custom {
+	position: relative !important;
+	border: 2px dashed rgba( 15, 122, 102, 0.45 ) !important;
+	background: linear-gradient( 160deg, #effaf6 0%, #ffffff 62% ) !important;
+}
+
+.dak-labs-page .dak-labs-featured .dak-labs-package.dak-labs-package-custom:hover {
+	border-color: var( --dak-primary ) !important;
+}
+
+.dak-labs-page .dak-labs-package.dak-labs-package-custom.is-active {
+	border-style: solid !important;
+	border-color: var( --dak-primary ) !important;
+	box-shadow: 0 0 0 4px rgba( 15, 122, 102, 0.12 ), 0 8px 24px -12px rgba( 16, 60, 46, 0.25 ) !important;
+}
+
+.dak-labs-page .dak-labs-custom-ribbon {
+	order: -1 !important;
+	align-self: flex-start !important;
+	padding: 4px 10px !important;
+	border-radius: 999px !important;
+	background: #fef0c7 !important;
+	color: #93370d !important;
+	font-size: 12px !important;
+	font-weight: 800 !important;
+	line-height: 1.4 !important;
+	white-space: nowrap !important;
+}
+
+/* Its description in full (the other cards clamp theirs to two lines). */
+.dak-labs-page .dak-labs-featured .dak-labs-package-custom > p {
+	display: block !important;
+	-webkit-line-clamp: unset !important;
+	line-clamp: unset !important;
+}
+
+.dak-labs-page .dak-labs-featured .dak-labs-package-icon.dak-labs-custom-icon {
+	background: linear-gradient( 135deg, #f59e0b 0%, #d97706 100% ) !important;
+}
+
+.dak-labs-page .dak-labs-package-custom.is-active [data-dak-custom-status] {
+	color: var( --dak-primary ) !important;
+	font-weight: 700 !important;
+}
+
+.dak-labs-page .dak-labs-custom-tiers {
 	display: grid !important;
-	flex: 1 1 260px !important;
+	grid-template-columns: repeat( auto-fit, minmax( 100px, 1fr ) ) !important;
+	gap: 8px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+.dak-labs-page .dak-labs-custom-tiers li {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 1px !important;
+	padding: 9px 12px !important;
+	border: 1px solid #f5d9a8 !important;
+	border-radius: 12px !important;
+	background: #fffaf0 !important;
+}
+
+.dak-labs-page .dak-labs-custom-tiers b {
+	color: #57534e !important;
+	font-size: 12.5px !important;
+	font-weight: 600 !important;
+}
+
+.dak-labs-page .dak-labs-custom-tiers span {
+	color: #b45309 !important;
+	font-size: 18px !important;
+	font-weight: 800 !important;
+	line-height: 1.25 !important;
+}
+
+.dak-labs-page .dak-labs-package-custom .dak-labs-custom-cancel {
+	order: 2 !important;
+	align-self: center !important;
+	font-size: 13px !important;
+	cursor: pointer !important;
+}
+
+.dak-labs-page .dak-labs-package-custom .dak-labs-custom-cancel[hidden] {
+	display: none !important;
+}
+
+/* The bar above the tests while building one. */
+.dak-labs-page .dak-labs-custom-bar {
+	display: flex !important;
+	align-items: center !important;
+	gap: 12px !important;
+	margin: 0 0 14px !important;
+	padding: 12px 14px !important;
+	border: 1px solid #f5d9a8 !important;
+	border-radius: 14px !important;
+	background: #fffaf0 !important;
+	position: sticky !important;
+	top: 84px !important;
+	z-index: 5 !important;
+	box-shadow: 0 6px 18px -12px rgba( 120, 70, 10, 0.35 ) !important;
+}
+
+.dak-labs-page .dak-labs-custom-bar[hidden] {
+	display: none !important;
+}
+
+.dak-labs-page .dak-labs-custom-bar.is-on {
+	border-color: #abefc6 !important;
+	background: #ecfdf3 !important;
+}
+
+.dak-labs-page .dak-labs-custom-bar.is-on .dak-labs-bundle-icon {
+	background: #12b76a !important;
+}
+
+.dak-labs-page .dak-labs-custom-bar-text {
+	display: grid !important;
+	flex: 1 1 auto !important;
 	gap: 2px !important;
 	min-width: 0 !important;
 }
 
-.dak-labs-page .dak-labs-bundle-promo-text strong {
+.dak-labs-page .dak-labs-custom-bar-text strong {
 	color: #7c4a03 !important;
-	font-size: 15px !important;
+	font-size: 14.5px !important;
 	font-weight: 800 !important;
+	line-height: 1.3 !important;
 }
 
-.dak-labs-page .dak-labs-bundle-promo-text span {
-	color: #8a5a12 !important;
-	font-size: 13px !important;
+.dak-labs-page .dak-labs-custom-bar.is-on .dak-labs-custom-bar-text strong {
+	color: #05603a !important;
 }
 
-.dak-labs-page .dak-labs-bundle-tiers {
-	display: flex !important;
-	flex-wrap: wrap !important;
-	gap: 6px !important;
-}
-
-.dak-labs-page .dak-labs-bundle-tier {
-	display: inline-flex !important;
-	align-items: baseline !important;
-	gap: 6px !important;
-	padding: 5px 11px !important;
-	border: 1px solid #f2c97d !important;
-	border-radius: 999px !important;
-	background: #fff !important;
-	color: #b45309 !important;
-	font-size: 13px !important;
-	font-weight: 800 !important;
-	white-space: nowrap !important;
-}
-
-.dak-labs-page .dak-labs-bundle-tier b {
+.dak-labs-page .dak-labs-custom-bar-text > span:not( .dak-labs-bundle-meter ) {
 	color: #57534e !important;
-	font-weight: 600 !important;
+	font-size: 13px !important;
+	line-height: 1.45 !important;
+}
+
+.dak-labs-page .dak-labs-custom-bar-text > .dak-labs-bundle-meter {
+	display: block !important;
+	height: 6px !important;
+	margin: 5px 0 0 !important;
+	border-radius: 999px !important;
+	background: rgba( 180, 83, 9, 0.14 ) !important;
+	overflow: hidden !important;
+}
+
+.dak-labs-page .dak-labs-custom-bar.is-on .dak-labs-bundle-meter {
+	background: rgba( 18, 183, 106, 0.16 ) !important;
+}
+
+.dak-labs-page .dak-labs-custom-bar.is-on .dak-labs-bundle-meter span {
+	background: #12b76a !important;
+}
+
+.dak-labs-page .dak-labs-custom-bar-actions {
+	display: flex !important;
+	flex: 0 0 auto !important;
+	flex-direction: column !important;
+	align-items: flex-end !important;
+	gap: 6px !important;
+}
+
+.dak-labs-page .dak-labs-custom-bar-actions .dak-labs-linkbtn {
+	font-size: 13px !important;
+	cursor: pointer !important;
+}
+
+.dak-labs-page .dak-labs-custom-bar-actions [hidden] {
+	display: none !important;
 }
 
 /* The box in the cart, checkout and compare. */
@@ -4054,6 +4177,42 @@
 	box-shadow: 0 0 0 2px rgba( 18, 183, 106, 0.25 ) !important;
 }
 
+/* Not chosen: only offered ("Book as a custom package"). */
+.dak-labs-page .dak-labs-bundle.is-offer {
+	border-color: #b2ddff !important;
+	background: #eff8ff !important;
+}
+
+.dak-labs-page .dak-labs-bundle.is-offer .dak-labs-bundle-icon {
+	background: #2e90fa !important;
+}
+
+.dak-labs-page .dak-labs-bundle.is-offer .dak-labs-bundle-text strong {
+	color: #194185 !important;
+}
+
+.dak-labs-page .dak-labs-bundle.is-offer .dak-labs-bundle-meter,
+.dak-labs-page .dak-labs-bundle.is-offer .dak-labs-bundle-steps {
+	display: none !important;
+}
+
+.dak-labs-page .dak-labs-bundle-text > .dak-labs-bundle-actions {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 8px 14px !important;
+	margin-top: 6px !important;
+}
+
+.dak-labs-page .dak-labs-bundle-actions [hidden] {
+	display: none !important;
+}
+
+.dak-labs-page .dak-labs-bundle-actions .dak-labs-linkbtn {
+	font-size: 13px !important;
+	cursor: pointer !important;
+}
+
 /* Lab cards: "Custom package −10%". */
 .dak-labs-tag.is-bundle,
 .dak-labs-page .dak-labs-bundle-tag {
@@ -4090,8 +4249,21 @@
 }
 
 @media ( max-width: 600px ) {
-	.dak-labs-page .dak-labs-bundle-promo {
+	.dak-labs-page .dak-labs-custom-bar {
+		position: static !important;
+		flex-wrap: wrap !important;
 		padding: 11px 12px !important;
+	}
+
+	.dak-labs-page .dak-labs-custom-bar-text {
+		flex: 1 1 calc( 100% - 48px ) !important;
+	}
+
+	.dak-labs-page .dak-labs-custom-bar-actions {
+		flex-direction: row !important;
+		flex-basis: 100% !important;
+		justify-content: space-between !important;
+		align-items: center !important;
 	}
 
 	.dak-labs-page .dak-labs-bundle-icon {

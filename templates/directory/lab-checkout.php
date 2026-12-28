@@ -68,9 +68,11 @@ $dak_total = $quote['subtotal'] + ( $dak_is_home ? $dak_fee : 0 );
 $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 
 /*
- * Custom package (Lab_Bundles): the discount the single tests at one lab
- * earn — and how many more tests reach the next one. Nothing to show for a
- * lab with no single tests, or when the discount is off.
+ * Custom package (Lab_Bundles), when the patient chose one ("Build your
+ * own package"): the discount the single tests at one lab earn — and how
+ * many more tests reach the next one. Nothing to show otherwise (the
+ * quote's group bundle is null), for a lab with no single tests, or when
+ * the discount is off.
  */
 $dak_bundle_box = function ( $bundle ) use ( $landing_url ) {
 	if ( ! $bundle || ( ! $bundle['percent'] && ( ! $bundle['next'] || $bundle['count'] < 1 ) ) ) {
@@ -88,7 +90,7 @@ $dak_bundle_box = function ( $bundle ) use ( $landing_url ) {
 		/* translators: 1: number of tests, 2: amount saved. */
 		$html .= '<span>' . esc_html( sprintf( _n( '%1$d test from this lab — you save %2$s.', '%1$d tests from this lab — you save %2$s.', $bundle['count'], 'doctor-ak-portal' ), $bundle['count'], Lab_Catalog::money( $bundle['saving'] ) ) ) . '</span>';
 	} else {
-		$html .= '<strong>' . esc_html__( 'Build your own package', 'doctor-ak-portal' ) . '</strong>';
+		$html .= '<strong>' . esc_html__( 'Your custom package', 'doctor-ak-portal' ) . '</strong>';
 	}
 
 	if ( '' !== $nudge ) {

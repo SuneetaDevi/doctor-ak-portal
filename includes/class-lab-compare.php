@@ -92,7 +92,7 @@ class Lab_Compare {
 				continue;
 			}
 
-			$row = self::row( $lab, $tests, $pack_here, isset( $reviews[ $lab['id'] ] ) ? $reviews[ $lab['id'] ] : null, $point, $area );
+			$row = self::row( $lab, $tests, $pack_here, isset( $reviews[ $lab['id'] ] ) ? $reviews[ $lab['id'] ] : null, $point, $area, ! empty( $quote['custom'] ) );
 
 			// A lab offering none of these tests isn't part of the choice.
 			if ( ! $package && count( $row['missing'] ) === count( $tests ) ) {
@@ -159,9 +159,10 @@ class Lab_Compare {
 	 * @param array|null $rating  { average, count } or null.
 	 * @param array|null $point   [ lat, lng ] of the patient's area.
 	 * @param string     $area    The patient's area key ('' unknown).
+	 * @param bool       $custom  The patient chose to book the single tests as a custom package (Lab_Bundles).
 	 * @return array
 	 */
-	private static function row( array $lab, array $tests, $package, $rating, $point, $area ) {
+	private static function row( array $lab, array $tests, $package, $rating, $point, $area, $custom = false ) {
 		$subtotal = $package ? (float) $package['price'] : 0.0;
 		$original = $package ? max( (float) $package['original_price'], (float) $package['price'] ) : 0.0;
 		$home     = $lab['home'] && ( ! $package || $package['home_sampling'] );
@@ -181,9 +182,10 @@ class Lab_Compare {
 			$home                  = $home && $offer['home_sampling'];
 		}
 
-		// The whole cart at this lab: its single tests as a custom package
-		// (only when it can take them all — otherwise it can't be chosen).
-		$deal      = Lab_Bundles::apply( empty( $missing ) ? $prices : array() );
+		// The whole cart at this lab: its single tests as the custom package
+		// the patient chose (only when it can take them all — otherwise it
+		// can't be chosen).
+		$deal      = Lab_Bundles::apply( $custom && empty( $missing ) ? $prices : array() );
 		$subtotal += empty( $missing ) ? array_sum( $deal['prices'] ) : array_sum( $prices );
 
 		$home    = $home && ! empty( Lab_Hours::for_method( $lab, Lab_Hours::HOME ) );

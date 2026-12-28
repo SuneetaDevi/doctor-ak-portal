@@ -411,7 +411,7 @@ class Lab_Tests_Page {
 				'bundles'     => \DoctorAKPortal\Includes\Lab_Bundles::script_data() + array( 'summary' => \DoctorAKPortal\Includes\Lab_Bundles::summary() ),
 				'labels'      => array(
 					// Custom package (the % sign follows each %d / %2$s percent).
-					'bundleTitle'   => __( 'Build your own package', 'doctor-ak-portal' ),
+					'bundleTitle'   => __( 'Your custom package', 'doctor-ak-portal' ),
 					/* translators: %d: percent off (the % sign follows). */
 					'bundleOn'      => __( 'Your custom package · %d% off', 'doctor-ak-portal' ),
 					/* translators: 1: number of tests, 2: amount saved. */
@@ -426,6 +426,27 @@ class Lab_Tests_Page {
 					'bundleTag'     => __( 'Custom package −%d%', 'doctor-ak-portal' ),
 					/* translators: %d: number of tests. */
 					'bundleStep'    => __( '%d tests', 'doctor-ak-portal' ),
+					// "Build your own package" — only ever on when the patient chooses it.
+					'customStart'   => __( 'Build your package', 'doctor-ak-portal' ),
+					'customMore'    => __( 'Add more tests', 'doctor-ak-portal' ),
+					'customIdle'    => __( 'Your choice of tests · one lab', 'doctor-ak-portal' ),
+					'customBuilding0' => __( 'Building · pick your tests below', 'doctor-ak-portal' ),
+					'customBuilding1' => __( 'Building · 1 test added', 'doctor-ak-portal' ),
+					/* translators: %d: number of tests. */
+					'customBuildingN' => __( 'Building · %d tests added', 'doctor-ak-portal' ),
+					'customBar'     => __( 'Building your custom package', 'doctor-ak-portal' ),
+					'customEmpty'   => __( 'Tap Add on the tests you need below, all from one lab.', 'doctor-ak-portal' ),
+					'customAdded1'  => __( '1 test added.', 'doctor-ak-portal' ),
+					/* translators: %d: number of tests. */
+					'customAddedN'  => __( '%d tests added.', 'doctor-ak-portal' ),
+					'customUnder'   => __( 'Until then the tests are priced separately.', 'doctor-ak-portal' ),
+					/* translators: 1: number of tests, 2: percent off (the % sign follows). */
+					'customReached' => __( '%1$s tests — %2$s% off unlocked.', 'doctor-ak-portal' ),
+					'customOffer'   => __( 'Make it a custom package?', 'doctor-ak-portal' ),
+					/* translators: %d: percent off (the % sign follows). */
+					'percentOff'    => __( '%d% off', 'doctor-ak-portal' ),
+					/* translators: 1: number of tests, 2: amount saved. */
+					'customOfferText' => __( 'Book these %1$s tests together at one lab as your own package and save %2$s.', 'doctor-ak-portal' ),
 					/* translators: %s: city, e.g. "Karachi". */
 					'testsIn'      => __( 'Tests available in %s', 'doctor-ak-portal' ),
 					'chooseTests'  => __( 'Choose your tests', 'doctor-ak-portal' ),

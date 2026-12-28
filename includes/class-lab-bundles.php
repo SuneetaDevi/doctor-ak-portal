@@ -26,11 +26,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * and the lab's share all follow from the discounted prices — the discount
  * is shared in proportion, the same as the price itself.
  *
- * Applied wherever a cart is priced or booked: Lab_Cart::quote() (each lab
- * in the cart), Lab_Compare (each lab's column), Lab_Bookings::place()
- * (through the quote) and Lab_Group_Bookings::book() with `bundle`
- * (several labs from the public checkout). The page scripts get the same
- * tiers (script_data()) and the same rounding.
+ * Never applied by itself: the patient chooses it — "Build your own
+ * package" under Health packages on the lab-tests page (or "Book as a
+ * custom package" in their cart) switches the cart's `custom` flag on
+ * (Lab_Cart), and only then do Lab_Cart::quote() (each lab in the cart),
+ * Lab_Compare (each lab's column), Lab_Bookings::place() (through the
+ * quote) and Lab_Group_Bookings::book() with `bundle` (several labs from
+ * the public checkout) price the single tests with it. The page scripts
+ * get the same tiers (script_data()) and the same rounding.
  */
 class Lab_Bundles {
 

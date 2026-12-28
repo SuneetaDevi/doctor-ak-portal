@@ -15,6 +15,9 @@
  * patient compares the labs offering it. Without scripts the button opens
  * the cheapest lab's page.
  *
+ * With $dak_custom_tiers set (the lab-tests page), the first card is
+ * "Build your own package" (lab-custom-package-card.php).
+ *
  * @package DoctorAKPortal\Templates
  */
 
@@ -29,6 +32,11 @@ $dak_show_lab = isset( $dak_show_lab ) ? (bool) $dak_show_lab : true;
 // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- $icons are fixed SVG.
 ?>
 <ul class="dak-labs-packages">
+	<?php
+	if ( ! empty( $dak_custom_tiers ) ) {
+		include __DIR__ . '/lab-custom-package-card.php';
+	}
+	?>
 	<?php foreach ( $dak_packages as $dak_package ) : ?>
 		<?php
 		// On a lab's page the package is that lab's; elsewhere, every lab's.

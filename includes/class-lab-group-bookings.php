@@ -225,7 +225,7 @@ class Lab_Group_Bookings {
 	 *     @type int    $booked_by  Staff member booking for the patient (0 = the patient).
 	 *     @type string $source     orders.source.
 	 *     @type int    $order_id   A "to book" order (a doctor's suggestion) this books, or 0.
-	 *     @type bool   $bundle     Apply the custom-package discount (Lab_Bundles) to each lab's tests — the public cart's checkout. Always applied when booking a suggestion (order_id).
+	 *     @type bool   $bundle     Apply the custom-package discount (Lab_Bundles) to each lab's tests — the public cart's checkout, when the patient chose a custom package. Always applied when booking a suggestion (order_id).
 	 * }
 	 * @return array|\WP_Error List of the booked orders (Lab_Orders::find()).
 	 */

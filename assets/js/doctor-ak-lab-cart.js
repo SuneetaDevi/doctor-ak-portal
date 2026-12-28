@@ -3,7 +3,8 @@
  *
  * The cart lives in a first-party cookie holding IDs only ("t1.2.3_p4_l5":
  * tests, one package, the lab; "_m2-7.3-7" when tests 2 and 3 were added
- * from lab 7) — see Includes\Lab_Cart. This script reads
+ * from lab 7; "_c1" when the patient chose to book their single tests as a
+ * custom package — "Build your own package") — see Includes\Lab_Cart. This script reads
  * and writes it, keeps the header's cart button and count in step (pages
  * may be cached, so the count is never printed by the server), fills the
  * header's mini cart from the server's priced summary when it's opened,
@@ -31,7 +32,7 @@
 	/* ------------------------------------------------------------ storage */
 
 	function blank() {
-		return { tests: [], package: 0, lab: 0, pins: {} };
+		return { tests: [], package: 0, lab: 0, pins: {}, custom: false };
 	}
 
 	function ids( list ) {
@@ -49,7 +50,7 @@
 	}
 
 	function parse( raw ) {
-		var match = /^t([0-9.]*)_p(\d{0,10})_l(\d{0,10})(?:_m([0-9.\-]*))?$/.exec( raw || '' );
+		var match = /^t([0-9.]*)_p(\d{0,10})_l(\d{0,10})(?:_m([0-9.\-]*))?(?:_c([01]))?$/.exec( raw || '' );
 
 		if ( ! match ) {
 			return blank();
@@ -70,6 +71,7 @@
 			package: parseInt( match[2], 10 ) || 0,
 			lab: parseInt( match[3], 10 ) || 0,
 			pins: pins,
+			custom: '1' === match[5],
 		} );
 	}
 
@@ -98,7 +100,7 @@
 			return test + '-' + cart.pins[ test ];
 		} );
 
-		return 't' + ids( cart.tests ).join( '.' ) + '_p' + ( parseInt( cart.package, 10 ) || 0 ) + '_l' + ( parseInt( cart.lab, 10 ) || 0 ) + ( pairs.length ? '_m' + pairs.join( '.' ) : '' );
+		return 't' + ids( cart.tests ).join( '.' ) + '_p' + ( parseInt( cart.package, 10 ) || 0 ) + '_l' + ( parseInt( cart.lab, 10 ) || 0 ) + ( pairs.length ? '_m' + pairs.join( '.' ) : '' ) + ( cart.custom ? '_c1' : '' );
 	}
 
 	function read() {
@@ -125,6 +127,7 @@
 			package: parseInt( cart.package, 10 ) || 0,
 			lab: parseInt( cart.lab, 10 ) || 0,
 			pins: cart.pins || {},
+			custom: !! cart.custom,
 		} );
 
 		if ( ! current.tests.length && ! current.package ) {
@@ -149,7 +152,7 @@
 	}
 
 	function copy() {
-		return { tests: current.tests.slice(), package: current.package, lab: current.lab, pins: JSON.parse( JSON.stringify( current.pins || {} ) ) };
+		return { tests: current.tests.slice(), package: current.package, lab: current.lab, pins: JSON.parse( JSON.stringify( current.pins || {} ) ), custom: !! current.custom };
 	}
 
 	// How many labs the cart's items are with (the package's lab counts once).
@@ -275,6 +278,17 @@
 		},
 		labCount: function () {
 			return labCount();
+		},
+		// "Build your own package": book the single tests as a custom
+		// package (Lab_Bundles' discount). Only ever switched on by the
+		// patient; off again books them as separate tests.
+		isCustom: function () {
+			return !! current.custom;
+		},
+		setCustom: function ( on ) {
+			var cart = copy();
+			cart.custom = !! on;
+			write( cart );
 		},
 		clear: function () {
 			write( blank() );
@@ -552,7 +566,7 @@
 
 		// The server may have tidied the cart (an item no longer offered).
 		if ( data.cart && encode( data.cart ) !== encode( current ) && ! isEmpty( current ) ) {
-			current = tidy( { tests: ids( data.cart.tests ), package: data.cart.package || 0, lab: data.cart.lab || 0, pins: data.cart.pins || {} } );
+			current = tidy( { tests: ids( data.cart.tests ), package: data.cart.package || 0, lab: data.cart.lab || 0, pins: data.cart.pins || {}, custom: !! data.cart.custom } );
 			syncHeader();
 		}
 	}
