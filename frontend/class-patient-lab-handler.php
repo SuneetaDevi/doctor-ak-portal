@@ -8,6 +8,7 @@
 
 namespace DoctorAKPortal\Frontend;
 
+use DoctorAKPortal\Includes\Lab_Bundles;
 use DoctorAKPortal\Includes\Lab_Geo;
 use DoctorAKPortal\Includes\Lab_Group_Bookings;
 use DoctorAKPortal\Includes\Lab_Hours;
@@ -103,13 +104,19 @@ class Patient_Lab_Handler {
 					$lab       = $quote['lab'];
 					$home_days = $quote['covers_all'] ? Lab_Hours::days( $lab, Lab_Hours::HOME ) : array();
 
+					// All of them at this lab: a custom package (Lab_Bundles), as booking charges it.
+					$deal = Lab_Bundles::apply( $quote['covers_all'] ? $quote['prices'] : array() );
+
 					$order['quotes'][] = array(
 						'lab_id'     => $lab['id'],
 						'name'       => $lab['name'],
 						'place'      => Labs::place_label( $lab ),
 						'covers_all' => $quote['covers_all'],
 						'missing'    => $missing,
-						'subtotal'   => $quote['subtotal'],
+						'subtotal'   => $quote['covers_all'] ? array_sum( $deal['prices'] ) : $quote['subtotal'],
+						// Before the custom-package discount, and the discount.
+						'list_subtotal'  => $quote['subtotal'],
+						'bundle_percent' => $deal['percent'],
 						'home'       => ! empty( $home_days ),
 						'home_fee'   => $lab['home_collection_fee'],
 						'in_city'    => $location ? Lab_Geo::in_city( $lab, $location['city'] ) : true,

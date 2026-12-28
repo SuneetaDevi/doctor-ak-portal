@@ -443,6 +443,10 @@ class Lab_Orders {
 			return $check;
 		}
 
+		// A doctor's suggestion booked at one lab is a custom package too (Lab_Bundles).
+		$quote['prices']   = Lab_Bundles::apply( $quote['prices'] )['prices'];
+		$quote['subtotal'] = array_sum( $quote['prices'] );
+
 		$length = Lab_Hours::slot_length( $quote['lab'] );
 		$share  = Lab_Bookings::shares( $quote['lab'], $quote['prices'] );
 

@@ -514,6 +514,14 @@
 			body.appendChild( multi );
 		}
 
+		// Custom package: several single tests at one lab cost less.
+		if ( data.bundleNote ) {
+			var bundle = document.createElement( 'p' );
+			bundle.className = 'dak-lab-minicart-bundle';
+			bundle.textContent = data.bundleNote;
+			body.appendChild( bundle );
+		}
+
 		if ( data.problem ) {
 			var problem = document.createElement( 'p' );
 			problem.className = 'dak-lab-minicart-problem';

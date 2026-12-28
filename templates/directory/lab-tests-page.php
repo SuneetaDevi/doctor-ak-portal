@@ -9,6 +9,9 @@
  *    with the partner labs below;
  * 2. the cart, priced from the lowest price, and on to /lab-tests/compare/
  *    to choose a lab (then checkout: method and time).
+ * Several single tests at one lab earn the custom package discount
+ * (Lab_Bundles): a "build your own package" strip above the tests shows the
+ * tiers, and the cart shows the one reached and "add 2 more tests to save…".
  * There is no "where are you?" step: doctor-ak-lab-tests-page.js detects
  * the patient's location on arrival (device location → nearest city we
  * cover) and filters the page to that city from the JSON below, keeping the
@@ -54,6 +57,10 @@ $dak_icons = array(
 $dak_money       = function ( $amount ) {
 	return \DoctorAKPortal\Includes\Lab_Catalog::money( $amount );
 };
+
+// Custom package discount (Lab_Bundles): several single tests at one lab cost less.
+$dak_bundles     = \DoctorAKPortal\Includes\Lab_Bundles::enabled() ? \DoctorAKPortal\Includes\Lab_Bundles::tiers() : array();
+$dak_bundle_best = $dak_bundles ? end( $dak_bundles ) : null;
 ?>
 <div class="dak-portal dak-labs-page" data-dak-labs-page>
 
@@ -72,6 +79,9 @@ $dak_money       = function ( $amount ) {
 						<li><?php echo $dak_icons['home']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'Home sample collection', 'doctor-ak-portal' ); ?></li>
 					<?php endif; ?>
 					<li><?php echo $dak_icons['tag']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php echo esc_html( sprintf( /* translators: %d: number of labs. */ _n( 'Prices from %d partner lab', 'Compare %d partner labs', $promo['labs'], 'doctor-ak-portal' ), $promo['labs'] ) ); ?></li>
+					<?php if ( $dak_bundle_best ) : ?>
+						<li><?php echo $dak_icons['wallet']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php echo esc_html( sprintf( /* translators: 1: percent off, 2: number of tests. */ __( 'Up to %1$d%% off on %2$d+ tests', 'doctor-ak-portal' ), $dak_bundle_best['percent'], $dak_bundle_best['min'] ) ); ?></li>
+					<?php endif; ?>
 					<li><?php echo $dak_icons['file']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'Results in your portal', 'doctor-ak-portal' ); ?></li>
 					<li><?php echo $dak_icons['wallet']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'Pay at collection', 'doctor-ak-portal' ); ?></li>
 				</ul>
@@ -168,6 +178,21 @@ $dak_money       = function ( $amount ) {
 					</div>
 				<?php endif; ?>
 
+				<?php if ( $dak_bundles ) : ?>
+					<div class="dak-labs-bundle-promo">
+						<span class="dak-labs-bundle-icon" aria-hidden="true"><?php echo $dak_icons['tag']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
+						<span class="dak-labs-bundle-promo-text">
+							<strong><?php esc_html_e( 'Build your own package', 'doctor-ak-portal' ); ?></strong>
+							<span><?php esc_html_e( 'Add several tests from the same lab and the whole set costs less.', 'doctor-ak-portal' ); ?></span>
+						</span>
+						<span class="dak-labs-bundle-tiers">
+							<?php foreach ( $dak_bundles as $dak_bundle ) : ?>
+								<span class="dak-labs-bundle-tier"><b><?php echo esc_html( sprintf( /* translators: %d: number of tests. */ __( '%d+ tests', 'doctor-ak-portal' ), $dak_bundle['min'] ) ); ?></b><?php echo esc_html( sprintf( /* translators: %d: percent off. */ __( '%d%% off', 'doctor-ak-portal' ), $dak_bundle['percent'] ) ); ?></span>
+							<?php endforeach; ?>
+						</span>
+					</div>
+				<?php endif; ?>
+
 				<ul class="dak-labs-tests" data-dak-labs-list>
 					<?php foreach ( $catalog['tests'] as $test ) : ?>
 						<li class="dak-labs-test" data-dak-labs-test="<?php echo esc_attr( $test['id'] ); ?>" data-search="<?php echo esc_attr( mb_strtolower( $test['name'] . ' ' . $test['keywords'] . ' ' . $test['sample'] ) ); ?>">
@@ -204,6 +229,19 @@ $dak_money       = function ( $amount ) {
 				<h2 id="dak-labs-book-title"><span class="dak-labs-num">2</span><?php esc_html_e( 'Your cart', 'doctor-ak-portal' ); ?></h2>
 
 				<ul class="dak-labs-picked" data-dak-labs-picked aria-label="<?php esc_attr_e( 'In your cart', 'doctor-ak-portal' ); ?>"></ul>
+
+				<?php if ( $dak_bundles ) : ?>
+					<?php // Filled by doctor-ak-lab-tests-page.js: the custom package discount reached, and the next one. ?>
+					<div class="dak-labs-bundle dak-labs-cart-bundle" data-dak-labs-bundle aria-live="polite" hidden>
+						<span class="dak-labs-bundle-icon" aria-hidden="true"><?php echo $dak_icons['tag']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
+						<span class="dak-labs-bundle-text">
+							<strong data-dak-bundle-title></strong>
+							<span data-dak-bundle-text></span>
+							<span class="dak-labs-bundle-meter" aria-hidden="true"><span data-dak-bundle-fill></span></span>
+							<span class="dak-labs-bundle-steps" data-dak-bundle-steps></span>
+						</span>
+					</div>
+				<?php endif; ?>
 
 				<div class="dak-labs-cartform" data-dak-labs-form>
 					<p class="dak-labs-package-note" data-dak-labs-package-note hidden></p>

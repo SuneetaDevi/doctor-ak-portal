@@ -349,6 +349,7 @@ class Lab_Checkout {
 				'lines'    => $group['tests'],
 				'package'  => $group['package'],
 				'subtotal' => (float) $group['subtotal'],
+				'bundle'   => isset( $group['bundle'] ) ? $group['bundle'] : null,
 				'methods'  => array(
 					Lab_Hours::VISIT => array(
 						'available' => true,
@@ -642,6 +643,8 @@ class Lab_Checkout {
 				'booked_by'  => $staff_id,
 				'source'     => $staff_id ? \DoctorAKPortal\Includes\Lab_Group_Bookings::SOURCE_STAFF : Lab_Bookings::SOURCE_ONLINE,
 				'payment_method' => 'collection' === $posted['payment'] ? Lab_Orders::METHOD_COLLECTION : Lab_Orders::METHOD_LATER,
+				// Priced as the cart was (Lab_Cart::quote()): custom-package discount per lab.
+				'bundle'         => true,
 			)
 		);
 

@@ -293,7 +293,11 @@ class Patient_Dashboard {
 						'payOne'   => __( 'Pay at collection', 'doctor-ak-portal' ),
 						'payEach'  => __( 'Pay each lab at collection', 'doctor-ak-portal' ),
 						'labs'     => __( 'labs', 'doctor-ak-portal' ),
+						/* translators: %d: percent off (the % sign follows). */
+						'bundle'   => __( 'Custom package −%d%', 'doctor-ak-portal' ),
 					),
+					// Custom package discount (Lab_Bundles): each lab's tests, priced as booking charges them.
+					'bundles'       => \DoctorAKPortal\Includes\Lab_Bundles::script_data(),
 				)
 			);
 		}

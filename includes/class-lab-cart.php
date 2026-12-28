@@ -339,7 +339,7 @@ class Lab_Cart {
 	 * @return array {
 	 *     @type array      $cart           The cart as it can actually be booked (unknown IDs dropped, lab settled).
 	 *     @type array|null $package        Lab_Catalog package (+ url-less fields), or null.
-	 *     @type array      $tests          Lines outside the package: [ { id, name, sample, prep, report, price, original_price, available } ].
+	 *     @type array      $tests          Lines outside the package: [ { id, name, sample, prep, report, price, original_price, available, lab_id, lab_name, list_price, bundle_percent } ] — price after any custom-package discount (Lab_Bundles), list_price before it.
 	 *     @type array|null $lab            Lab_Catalog::lab() entry, or null when no lab offers everything.
 	 *     @type array      $labs           Labs that could take this booking: [ { lab, subtotal, home } ], cheapest first.
 	 *     @type string[]   $missing        Tests in the cart the chosen lab doesn't offer.
@@ -436,6 +436,7 @@ class Lab_Cart {
 			$subtotal  = $with_pack ? (float) $pack_offer['price'] : 0.0;
 			$home      = $lab['home'] && ( ! $with_pack || $pack_offer['home_sampling'] );
 			$covers    = true;
+			$here      = array(); // test_id => price, for the custom-package discount.
 
 			foreach ( $unpinned as $test ) {
 				$offer = self::offer( $test, $lab['id'] );
@@ -445,8 +446,15 @@ class Lab_Cart {
 					break;
 				}
 
-				$subtotal += $offer['price'];
-				$home      = $home && $offer['home_sampling'];
+				$here[ $test['id'] ] = (float) $offer['price'];
+				$home                = $home && $offer['home_sampling'];
+			}
+
+			// Custom package: every single test at this lab counts, pinned ones too.
+			$bundle = Lab_Bundles::tier( count( $here ) + count( array_keys( $pins, (int) $lab['id'] ) ) );
+
+			foreach ( $here as $price ) {
+				$subtotal += Lab_Bundles::price( $price, $bundle ? $bundle['percent'] : 0 );
 			}
 
 			if ( $covers && ( $with_pack || $unpinned ) ) {
@@ -547,6 +555,9 @@ class Lab_Cart {
 				'available'      => (bool) $offer,
 				'lab_id'         => $at ? (int) $at['id'] : 0,
 				'lab_name'       => $at ? $at['name'] : '',
+				// Before a custom-package discount, and that discount (Lab_Bundles).
+				'list_price'     => $offer ? (float) $offer['price'] : 0.0,
+				'bundle_percent' => 0,
 			);
 
 			if ( ! $offer ) {
@@ -578,6 +589,50 @@ class Lab_Cart {
 			$lines[] = $line;
 		}
 
+		// Custom package: several single tests at one lab cost less
+		// (Lab_Bundles) — each lab's tests on their own; a package's never.
+		$bundle_savings = 0.0;
+		$line_index     = array();
+
+		foreach ( $lines as $index => $line ) {
+			$line_index[ $line['id'] ] = $index;
+		}
+
+		foreach ( $groups as $group_lab => $group ) {
+			$deal = Lab_Bundles::apply( wp_list_pluck( $group['tests'], 'price', 'id' ) );
+
+			$groups[ $group_lab ]['bundle'] = array(
+				'count'   => $deal['count'],
+				'percent' => $deal['percent'],
+				'saving'  => $deal['saving'],
+				'next'    => $deal['next'],
+			);
+
+			if ( ! $deal['percent'] ) {
+				continue;
+			}
+
+			foreach ( $group['tests'] as $i => $line ) {
+				$new  = $deal['prices'][ $line['id'] ];
+				$list = (float) $line['price'];
+				$was  = $line['original_price'] > 0 ? $line['original_price'] : $list;
+
+				$groups[ $group_lab ]['tests'][ $i ]['price']          = $new;
+				$groups[ $group_lab ]['tests'][ $i ]['list_price']     = $list;
+				$groups[ $group_lab ]['tests'][ $i ]['original_price'] = $was;
+				$groups[ $group_lab ]['tests'][ $i ]['bundle_percent'] = $deal['percent'];
+
+				if ( isset( $line_index[ $line['id'] ] ) ) {
+					$lines[ $line_index[ $line['id'] ] ] = $groups[ $group_lab ]['tests'][ $i ];
+				}
+			}
+
+			$groups[ $group_lab ]['subtotal'] -= $deal['saving'];
+			$subtotal                         -= $deal['saving'];
+			$savings                          += $deal['saving'];
+			$bundle_savings                   += $deal['saving'];
+		}
+
 		$count = count( $lines ) + ( $package ? 1 : 0 );
 		$multi = count( $groups ) > 1;
 
@@ -603,6 +658,10 @@ class Lab_Cart {
 			'missing'     => $missing,
 			'subtotal'    => (float) $subtotal,
 			'savings'     => (float) $savings,
+			// Custom package (Lab_Bundles): what it took off in all, and — one
+			// lab — its tier and the next one { count, percent, saving, next }.
+			'bundle_savings' => (float) $bundle_savings,
+			'bundle'         => ! $multi && $lab && isset( $groups[ $lab['id'] ]['bundle'] ) ? $groups[ $lab['id'] ]['bundle'] : null,
 			'home'        => (bool) $home,
 			'home_fee'    => $lab ? (float) $lab['home_collection_fee'] : 0.0,
 			'count'       => $count,
@@ -699,6 +758,11 @@ class Lab_Cart {
 			'multiNote' => $multi
 				/* translators: %d: number of labs. */
 				? sprintf( _n( 'Your tests are with %d lab.', 'Your tests are with %d labs — a separate sample collection at each.', $labs_count, 'doctor-ak-portal' ), $labs_count )
+				: '',
+			// Custom package: "Custom package · 10% off — you save Rs. 250".
+			'bundleNote' => ! empty( $quote['bundle_savings'] )
+				/* translators: %s: amount saved. */
+				? sprintf( __( 'Custom package discount — you save %s', 'doctor-ak-portal' ), Lab_Catalog::money( $quote['bundle_savings'] ) )
 				: '',
 			'subtotal'  => Lab_Catalog::money( $quote['subtotal'] ),
 			'ready'     => $quote['ready'],

@@ -529,6 +529,9 @@ class Admin_Labs {
 			$data['booking_settings'] = array(
 				'ahead_days' => Lab_Hours::book_ahead_days(),
 				'holidays'   => Lab_Hours::holidays(),
+				// Custom package discount (Lab_Bundles).
+				'bundles_on' => '1' === (string) get_option( \DoctorAKPortal\Includes\Lab_Bundles::OPTION_ENABLED, '1' ),
+				'bundles'    => \DoctorAKPortal\Includes\Lab_Bundles::tiers(),
 			);
 		} elseif ( 'tests' === $view ) {
 			$data['tests']           = Lab_Tests::all();
@@ -921,7 +924,48 @@ class Admin_Labs {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in guard().
 		$ahead    = isset( $_POST['ahead_days'] ) ? absint( $_POST['ahead_days'] ) : Lab_Hours::DEFAULT_AHEAD_DAYS;
 		$holidays = Lab_Hours::parse_holidays( isset( $_POST['holidays'] ) ? sanitize_textarea_field( wp_unslash( $_POST['holidays'] ) ) : '' );
+
+		// Custom package discount: tiers of { tests, percent } (blank rows ignored).
+		$bundle_on   = ! empty( $_POST['bundles_enabled'] );
+		$bundle_rows = array();
+		$bundle_min  = isset( $_POST['bundle_min'] ) && is_array( $_POST['bundle_min'] ) ? array_map( 'absint', wp_unslash( $_POST['bundle_min'] ) ) : array();
+		$bundle_pct  = isset( $_POST['bundle_percent'] ) && is_array( $_POST['bundle_percent'] ) ? array_map( 'absint', wp_unslash( $_POST['bundle_percent'] ) ) : array();
+		$has_bundles = isset( $_POST['bundle_form'] );
 		// phpcs:enable
+
+		foreach ( $bundle_min as $i => $min ) {
+			if ( $min > 0 || ! empty( $bundle_pct[ $i ] ) ) {
+				$bundle_rows[] = array(
+					'min'     => $min,
+					'percent' => isset( $bundle_pct[ $i ] ) ? $bundle_pct[ $i ] : 0,
+				);
+			}
+		}
+
+		if ( $has_bundles ) {
+			$clean = \DoctorAKPortal\Includes\Lab_Bundles::clean_tiers( $bundle_rows );
+
+			if ( count( $clean ) < count( $bundle_rows ) ) {
+				self::back(
+					array( 'view' => 'labs' ),
+					'',
+					new \WP_Error(
+						'doctor_ak_lab_bundles_invalid',
+						sprintf(
+							/* translators: 1: fewest tests, 2: most tests, 3: largest percent. */
+							__( 'Check the custom package discounts: each needs %1$d–%2$d tests and 1–%3$d%% off, a different number of tests, and a bigger discount for more tests.', 'doctor-ak-portal' ),
+							\DoctorAKPortal\Includes\Lab_Bundles::MIN_TESTS,
+							\DoctorAKPortal\Includes\Lab_Cart::MAX_TESTS,
+							\DoctorAKPortal\Includes\Lab_Bundles::MAX_PERCENT
+						)
+					)
+				);
+			}
+
+			if ( $bundle_on && ! $clean ) {
+				self::back( array( 'view' => 'labs' ), '', new \WP_Error( 'doctor_ak_lab_bundles_empty', __( 'Add at least one custom package discount, or switch the discount off.', 'doctor-ak-portal' ) ) );
+			}
+		}
 
 		if ( $ahead > \DoctorAKPortal\Includes\Lab_Orders::BOOK_AHEAD_DAYS ) {
 			/* translators: %d: maximum days. */
@@ -929,6 +973,12 @@ class Admin_Labs {
 		}
 
 		Lab_Hours::save_settings( $ahead, $holidays );
+
+		if ( $has_bundles ) {
+			\DoctorAKPortal\Includes\Lab_Bundles::save( $bundle_on, $bundle_rows );
+			// The lab-test page prints the tiers: drop any cached copy of it.
+			\DoctorAKPortal\Includes\Page_Cache::purge_all();
+		}
 
 		self::back( array( 'view' => 'labs' ), 'settings_saved' );
 	}

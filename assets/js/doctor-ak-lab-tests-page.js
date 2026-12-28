@@ -38,6 +38,69 @@
 		return 'Rs. ' + Math.round( amount ).toLocaleString( 'en-US' );
 	}
 
+	/*
+	 * Custom package (Lab_Bundles): several single tests at one lab cost
+	 * less — the best tier reached comes off each test, rounded to whole
+	 * rupees per test, exactly as the server prices it.
+	 */
+	var Bundle = {
+		on: !! ( settings.bundles && settings.bundles.on && settings.bundles.tiers && settings.bundles.tiers.length ),
+		tiers: ( settings.bundles && settings.bundles.tiers ) || [],
+
+		// The best tier reached with this many tests, or null.
+		tier: function ( count ) {
+			var found = null;
+
+			if ( this.on ) {
+				this.tiers.forEach( function ( tier ) {
+					if ( count >= tier.min ) {
+						found = tier;
+					}
+				} );
+			}
+
+			return found;
+		},
+
+		// The next tier up, with how many more tests it needs, or null.
+		next: function ( count ) {
+			var found = null;
+
+			if ( this.on ) {
+				this.tiers.forEach( function ( tier ) {
+					if ( ! found && count < tier.min ) {
+						found = { min: tier.min, percent: tier.percent, need: tier.min - count };
+					}
+				} );
+			}
+
+			return found;
+		},
+
+		price: function ( price, percent ) {
+			if ( ! percent || price <= 0 ) {
+				return price;
+			}
+
+			return Math.min( price, Math.max( 0, Math.round( price * ( 100 - percent ) / 100 ) ) );
+		},
+
+		// A lab's single-test prices → { total, saving, percent }.
+		apply: function ( prices ) {
+			var tier = this.tier( prices.length );
+			var percent = tier ? tier.percent : 0;
+			var total = 0;
+			var list = 0;
+
+			prices.forEach( function ( price ) {
+				list += price;
+				total += Bundle.price( price, percent );
+			} );
+
+			return { total: total, saving: list - total, percent: percent };
+		}
+	};
+
 	/* ---------------------------------------------------------------------
 	 * Location
 	 * ------------------------------------------------------------------- */
@@ -645,6 +708,7 @@
 			} ).map( function ( id ) {
 				var subtotal = pack ? pack.offers[ id ] : 0;
 				var covers = true;
+				var prices = [];
 
 				list.forEach( function ( testId ) {
 					var price = tests[ testId ].prices[ id ];
@@ -652,11 +716,16 @@
 					if ( undefined === price ) {
 						covers = false;
 					} else {
-						subtotal += price;
+						prices.push( price );
 					}
 				} );
 
-				return { lab: labs[ id ], subtotal: subtotal, covers: covers };
+				// The whole cart at this lab: its single tests as a custom package.
+				var deal = Bundle.apply( covers ? prices : [] );
+
+				subtotal += covers ? deal.total : 0;
+
+				return { lab: labs[ id ], subtotal: subtotal, covers: covers, bundle: deal };
 			} ).filter( function ( quote ) {
 				return quote.covers && ( pack || list.length );
 			} ).sort( function ( a, b ) {
@@ -783,6 +852,10 @@
 				tag( labels.lowest || 'Lowest price', 'is-best' );
 			}
 
+			if ( quote.bundle && quote.bundle.percent ) {
+				tag( fill( labels.bundleTag || 'Custom package −%d%', quote.bundle.percent ), 'is-bundle' );
+			}
+
 			if ( lab.home ) {
 				tag( lab.homeFee > 0 ? fill( labels.homeFee, money( lab.homeFee ) ) : ( labels.homeFree || 'Free home collection' ) );
 			} else {
@@ -897,8 +970,9 @@
 			var cart = cartApi.get();
 			var pack = currentPackage();
 			var packAt = packLab();
-			var plan = { total: pack && packAt ? pack.offers[ packAt ] : 0, labs: {}, at: {}, url: next.url, count: 0 };
+			var plan = { total: pack && packAt ? pack.offers[ packAt ] : 0, labs: {}, at: {}, url: next.url, count: 0, bundle: { saving: 0, percent: 0, tests: 0 } };
 			var ok = true;
+			var byLab = {}; // lab_id => single-test prices there (custom package, per lab).
 
 			// The package's lab isn't settled yet: compare first.
 			if ( pack && ! packAt ) {
@@ -923,8 +997,22 @@
 					return;
 				}
 
-				plan.total += price;
+				byLab[ at ] = ( byLab[ at ] || [] ).concat( [ price ] );
 				plan.labs[ at ] = true;
+			} );
+
+			// Each lab's single tests as a custom package of their own.
+			Object.keys( byLab ).forEach( function ( labId ) {
+				var deal = Bundle.apply( byLab[ labId ] );
+
+				plan.total += deal.total;
+				plan.bundle.saving += deal.saving;
+
+				// The lab with the most tests is the one the cart's nudge is about.
+				if ( byLab[ labId ].length > plan.bundle.tests ) {
+					plan.bundle.tests = byLab[ labId ].length;
+					plan.bundle.percent = deal.percent;
+				}
 			} );
 
 			plan.count = Object.keys( plan.labs ).length;
@@ -987,6 +1075,75 @@
 			return false;
 		}
 
+		/*
+		 * The cart's custom package box: the discount the single tests at
+		 * one lab have reached (and what it saves), a meter towards the
+		 * biggest tier, and "Add 2 more tests to save 10%".
+		 *
+		 * @param {number}  count   Single tests at the lab.
+		 * @param {number}  saving  What the discount takes off there.
+		 * @param {boolean} canBook A lab can take them all (else no discount yet).
+		 */
+		var bundleBox = root.querySelector( '[data-dak-labs-bundle]' );
+
+		function renderBundle( count, saving, canBook ) {
+			if ( ! bundleBox ) {
+				return;
+			}
+
+			if ( ! Bundle.on || count < 1 ) {
+				bundleBox.hidden = true;
+				return;
+			}
+
+			var tier = canBook ? Bundle.tier( count ) : null;
+			var next = Bundle.next( count );
+			var last = Bundle.tiers[ Bundle.tiers.length - 1 ];
+			var parts = [];
+			var steps = bundleBox.querySelector( '[data-dak-bundle-steps]' );
+			var bar = bundleBox.querySelector( '[data-dak-bundle-fill]' );
+
+			bundleBox.hidden = false;
+			bundleBox.classList.toggle( 'is-on', !! tier );
+			bundleBox.classList.toggle( 'is-hint', ! tier );
+			bundleBox.querySelector( '[data-dak-bundle-title]' ).textContent = tier ? fill( labels.bundleOn, tier.percent ) : ( labels.bundleTitle || '' );
+
+			if ( tier && saving > 0 ) {
+				parts.push( fill( labels.bundleSaved, count, money( saving ) ) + '.' );
+			}
+
+			if ( next ) {
+				parts.push( fill( 1 === next.need ? labels.bundleNext1 : labels.bundleNextN, next.need, next.percent ) + '.' );
+			} else if ( tier ) {
+				parts.push( labels.bundleTop || '' );
+			}
+
+			if ( ! canBook ) {
+				parts.push( labels.bundleSame || '' );
+			}
+
+			bundleBox.querySelector( '[data-dak-bundle-text]' ).textContent = parts.join( ' ' );
+
+			if ( bar ) {
+				bar.style.width = Math.min( 100, Math.round( count / last.min * 100 ) ) + '%';
+			}
+
+			if ( steps ) {
+				steps.innerHTML = '';
+
+				Bundle.tiers.forEach( function ( step ) {
+					var chip = document.createElement( 'span' );
+					var reached = canBook && count >= step.min;
+
+					chip.className = 'dak-labs-bundle-step' + ( reached ? ' is-reached' : '' ) + ( tier && tier.min === step.min ? ' is-current' : '' );
+					chip.innerHTML = '<b></b><em></em>';
+					chip.querySelector( 'b' ).textContent = fill( labels.bundleStep || '%d tests', step.min );
+					chip.querySelector( 'em' ).textContent = '−' + step.percent + '%';
+					steps.appendChild( chip );
+				} );
+			}
+		}
+
 		// Everything that depends on what's in the cart.
 		function sync() {
 			if ( autoPickLab() ) {
@@ -1019,6 +1176,7 @@
 			pickedList.innerHTML = '';
 
 			if ( ! items ) {
+				renderBundle( 0, 0, false );
 				return;
 			}
 
@@ -1083,6 +1241,7 @@
 				} );
 
 				cartText.textContent = ( 1 === items ? labels.item : fill( labels.items, items ) ) + ' · ' + money( plan.total ) + ( plan.count > 1 ? ' · ' + fill( labels.nLabs || '%d labs', plan.count ) : '' );
+				renderBundle( plan.bundle.tests, plan.bundle.saving, true );
 				return;
 			}
 
@@ -1129,6 +1288,9 @@
 			}
 
 			cartText.textContent = ( 1 === items ? labels.item : fill( labels.items, items ) ) + ' · ' + fill( labels.from, money( from ) );
+
+			// The cheapest lab taking it all: its custom package discount.
+			renderBundle( list.length, found.length ? found[0].bundle.saving : 0, found.length > 0 );
 		}
 
 		root.addEventListener( 'click', function ( event ) {

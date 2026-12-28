@@ -52,6 +52,29 @@
 		return 'PKR ' + Math.round( amount ).toLocaleString( 'en-US' );
 	}
 
+	/*
+	 * Custom package (Lab_Bundles): the best tier reached by the tests at one
+	 * lab comes off each of them, rounded to whole rupees per test — exactly
+	 * as the server charges a doctor's suggestion. Returns { total, percent }.
+	 */
+	function bundle( prices ) {
+		var tiers = settings.bundles && settings.bundles.on ? settings.bundles.tiers || [] : [];
+		var percent = 0;
+		var total = 0;
+
+		tiers.forEach( function ( tier ) {
+			if ( prices.length >= tier.min ) {
+				percent = tier.percent;
+			}
+		} );
+
+		prices.forEach( function ( price ) {
+			total += percent && price > 0 ? Math.min( price, Math.max( 0, Math.round( price * ( 100 - percent ) / 100 ) ) ) : price;
+		} );
+
+		return { total: total, percent: percent };
+	}
+
 	function checked( form, name ) {
 		return form.querySelector( 'input[name="' + name + '"]:checked' );
 	}
@@ -332,15 +355,19 @@
 				var state = when[ labId ] || ( when[ labId ] = { collection: 'lab', date: '', slot: '' } );
 				var section = document.createElement( 'section' );
 				var head = document.createElement( 'div' );
-				var subtotal = 0;
+				var prices = [];
 				var names = [];
 
 				data.tests.forEach( function ( test ) {
 					if ( plan[ test.id ] === labId ) {
-						subtotal += priceAt( labId, test.id ) || 0;
+						prices.push( priceAt( labId, test.id ) || 0 );
 						names.push( test.name );
 					}
 				} );
+
+				// This lab's tests as a custom package of their own.
+				var deal = bundle( prices );
+				var subtotal = deal.total;
 
 				if ( ! lab.home && 'home' === state.collection ) {
 					state.collection = 'lab';
@@ -380,6 +407,15 @@
 				head.querySelector( 'strong' ).textContent = lab.name;
 				head.querySelector( 'span' ).textContent = ( lab.place || lab.area || '' ) + ( names.length ? ' · ' + names.join( ', ' ) : '' );
 				head.querySelector( 'em' ).textContent = money( subtotal + fee );
+
+				if ( deal.percent ) {
+					var tag = document.createElement( 'b' );
+					tag.className = 'dak-lab-tag is-bundle';
+					tag.textContent = ( labels.bundle || 'Custom package −%d%' ).replace( '%d', deal.percent );
+					head.querySelector( 'span' ).appendChild( document.createTextNode( ' ' ) );
+					head.querySelector( 'span' ).appendChild( tag );
+				}
+
 				section.appendChild( head );
 
 				var methodsBox = document.createElement( 'div' );

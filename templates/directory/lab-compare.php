@@ -181,6 +181,31 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 			</div>
 		</section>
 
+		<?php
+		// Custom package (Lab_Bundles): the single tests in the cart, booked
+		// together at whichever lab is chosen below.
+		$dak_single = count( $quote['tests'] );
+		$dak_tier   = \DoctorAKPortal\Includes\Lab_Bundles::tier( $dak_single );
+		$dak_next   = \DoctorAKPortal\Includes\Lab_Bundles::next( $dak_single );
+		?>
+		<?php if ( $dak_single && ( $dak_tier || $dak_next ) ) : ?>
+			<div class="dak-labs-bundle dak-labs-cmp-bundle <?php echo $dak_tier ? 'is-on' : 'is-hint'; ?>">
+				<span class="dak-labs-bundle-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5l6.5 6.5-7.5 7.5-6.5-6.5V3.5z"/><circle cx="6.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/></svg></span>
+				<span class="dak-labs-bundle-text">
+					<?php if ( $dak_tier ) : ?>
+						<strong><?php echo esc_html( \DoctorAKPortal\Includes\Lab_Bundles::label( $dak_tier['percent'] ) ); ?></strong>
+						<span><?php echo esc_html( sprintf( /* translators: 1: number of tests, 2: percent off. */ __( 'Your %1$d tests are booked together at one lab, so the prices below already include %2$d%% off.', 'doctor-ak-portal' ), $dak_single, $dak_tier['percent'] ) ); ?></span>
+					<?php else : ?>
+						<strong><?php esc_html_e( 'Build your own package', 'doctor-ak-portal' ); ?></strong>
+						<span><?php echo esc_html( \DoctorAKPortal\Includes\Lab_Bundles::summary() ); ?></span>
+					<?php endif; ?>
+					<?php if ( $dak_next ) : ?>
+						<span class="dak-labs-bundle-next"><?php echo esc_html( \DoctorAKPortal\Includes\Lab_Bundles::nudge( $dak_next, false ) . '.' ); ?> <a href="<?php echo esc_url( $landing_url ); ?>#dak-labs-picker"><?php esc_html_e( 'Add tests', 'doctor-ak-portal' ); ?></a></span>
+					<?php endif; ?>
+				</span>
+			</div>
+		<?php endif; ?>
+
 		<?php if ( $compare['outside'] ) : ?>
 			<div class="dak-alert dak-alert-info dak-labs-co-alert" role="status"><?php esc_html_e( 'No lab in your city offers this health package yet — these labs elsewhere do.', 'doctor-ak-portal' ); ?></div>
 		<?php endif; ?>
@@ -276,6 +301,9 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 									<strong><?php echo esc_html( Lab_Catalog::money( $dak_row['subtotal'] ) ); ?></strong>
 									<?php if ( $dak_row['savings'] > 0 ) : ?>
 										<span class="dak-labs-off"><?php echo esc_html( sprintf( /* translators: %s: amount. */ __( 'You save %s', 'doctor-ak-portal' ), Lab_Catalog::money( $dak_row['savings'] ) ) ); ?></span>
+									<?php endif; ?>
+									<?php if ( ! empty( $dak_row['bundle_percent'] ) ) : ?>
+										<span class="dak-labs-bundle-tag"><?php echo esc_html( \DoctorAKPortal\Includes\Lab_Bundles::label( $dak_row['bundle_percent'] ) ); ?></span>
 									<?php endif; ?>
 									<?php if ( null !== $dak_row['package_price'] ) : ?>
 										<span class="dak-labs-cmp-pack">

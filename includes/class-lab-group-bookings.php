@@ -225,6 +225,7 @@ class Lab_Group_Bookings {
 	 *     @type int    $booked_by  Staff member booking for the patient (0 = the patient).
 	 *     @type string $source     orders.source.
 	 *     @type int    $order_id   A "to book" order (a doctor's suggestion) this books, or 0.
+	 *     @type bool   $bundle     Apply the custom-package discount (Lab_Bundles) to each lab's tests — the public cart's checkout. Always applied when booking a suggestion (order_id).
 	 * }
 	 * @return array|\WP_Error List of the booked orders (Lab_Orders::find()).
 	 */
@@ -356,6 +357,13 @@ class Lab_Group_Bookings {
 				}
 
 				$prices = $quote['prices'];
+
+				// The custom-package discount for this lab's tests: the public
+				// cart (as Lab_Cart::quote() showed it) and a doctor's
+				// suggestion being booked (as the patient's portal shows it).
+				if ( ! empty( $args['bundle'] ) || $existing ) {
+					$prices = Lab_Bundles::apply( $prices )['prices'];
+				}
 			}
 
 			$when       = isset( $schedule[ $lab_id ] ) ? (array) $schedule[ $lab_id ] : array();

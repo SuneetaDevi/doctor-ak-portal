@@ -166,6 +166,7 @@ class Lab_Compare {
 		$original = $package ? max( (float) $package['original_price'], (float) $package['price'] ) : 0.0;
 		$home     = $lab['home'] && ( ! $package || $package['home_sampling'] );
 		$missing  = array();
+		$prices   = array(); // test_id => price here, for the custom-package discount.
 
 		foreach ( $tests as $test ) {
 			$offer = Lab_Cart::offer( $test, $lab['id'] );
@@ -175,10 +176,15 @@ class Lab_Compare {
 				continue;
 			}
 
-			$subtotal += (float) $offer['price'];
-			$original += max( (float) $offer['original_price'], (float) $offer['price'] );
-			$home      = $home && $offer['home_sampling'];
+			$prices[ $test['id'] ] = (float) $offer['price'];
+			$original             += max( (float) $offer['original_price'], (float) $offer['price'] );
+			$home                  = $home && $offer['home_sampling'];
 		}
+
+		// The whole cart at this lab: its single tests as a custom package
+		// (only when it can take them all — otherwise it can't be chosen).
+		$deal      = Lab_Bundles::apply( empty( $missing ) ? $prices : array() );
+		$subtotal += empty( $missing ) ? array_sum( $deal['prices'] ) : array_sum( $prices );
 
 		$home    = $home && ! empty( Lab_Hours::for_method( $lab, Lab_Hours::HOME ) );
 		$points  = Lab_Geo::lab_points( $lab, $lab['centres'] );
@@ -219,6 +225,9 @@ class Lab_Compare {
 			'missing'        => $missing,
 			'subtotal'       => $subtotal,
 			'savings'        => max( 0.0, $original - $subtotal ),
+			// Custom package (Lab_Bundles): its discount here and what it saves.
+			'bundle_percent' => $deal['percent'],
+			'bundle_saving'  => $deal['saving'],
 			// This lab's own price for the package (and its "was" price).
 			'package_price'    => $package ? (float) $package['price'] : null,
 			'package_original' => $package ? (float) $package['original_price'] : 0.0,

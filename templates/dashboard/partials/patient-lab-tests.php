@@ -246,7 +246,12 @@ $dak_phone = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone
 										<span class="dak-lab-choice-body">
 											<span class="dak-lab-choice-top">
 												<strong><?php echo esc_html( $quote['name'] ); ?></strong>
-												<span class="dak-lab-choice-price"><?php echo esc_html( $dak_money( $quote['subtotal'] ) ); ?></span>
+												<span class="dak-lab-choice-price">
+													<?php echo esc_html( $dak_money( $quote['subtotal'] ) ); ?>
+													<?php if ( ! empty( $quote['bundle_percent'] ) ) : ?>
+														<s><?php echo esc_html( $dak_money( $quote['list_subtotal'] ) ); ?></s>
+													<?php endif; ?>
+												</span>
 											</span>
 											<?php if ( '' !== $quote['place'] ) : ?>
 												<span class="dak-lab-choice-place"><?php echo $dak_lab_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php echo esc_html( $quote['place'] ); ?></span>
@@ -256,6 +261,9 @@ $dak_phone = \DoctorAKPortal\Includes\Clinic_Locations::website_contact()['phone
 														<span class="dak-lab-tag is-best"><?php echo esc_html( '' !== $order['doctor_name'] ? __( 'Your doctor’s choice', 'doctor-ak-portal' ) : __( 'Chosen by the clinic', 'doctor-ak-portal' ) ); ?></span>
 													<?php elseif ( 0 === $dak_index && count( $dak_covering ) > 1 ) : ?>
 														<span class="dak-lab-tag is-best"><?php esc_html_e( 'Suggested', 'doctor-ak-portal' ); ?></span>
+													<?php endif; ?>
+													<?php if ( ! empty( $quote['bundle_percent'] ) ) : ?>
+														<span class="dak-lab-tag is-bundle"><?php echo esc_html( \DoctorAKPortal\Includes\Lab_Bundles::label( $quote['bundle_percent'] ) ); ?></span>
 													<?php endif; ?>
 													<?php if ( $quote['rating'] ) : ?>
 														<span class="dak-lab-tag"><?php echo esc_html( sprintf( /* translators: 1: rating, 2: number of reviews. */ __( '★ %1$s (%2$d)', 'doctor-ak-portal' ), number_format_i18n( $quote['rating']['average'], 1 ), $quote['rating']['count'] ) ); ?></span>

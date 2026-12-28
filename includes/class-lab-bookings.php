@@ -20,7 +20,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Class Lab_Bookings
  *
  * place() turns the cart into a booked Lab_Orders row: it re-prices the
- * cart from the live catalogue (Lab_Cart::quote), refuses if the price the
+ * cart from the live catalogue (Lab_Cart::quote — test prices already
+ * include any custom-package discount, Lab_Bundles), refuses if the price the
  * patient saw has changed, checks the day and time slot against the lab's
  * hours for the chosen collection method (Lab_Hours), then saves the order,
  * its tests (a package's tests at no extra charge, noted with the package

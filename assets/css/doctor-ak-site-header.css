@@ -2069,7 +2069,8 @@ html body[class*='elementor-kit-'] .elementor {
 }
 
 /* Several labs in the cart: a separate collection at each. */
-.dak-lab-minicart-multi {
+.dak-lab-minicart-multi,
+.dak-lab-minicart-bundle {
 	margin: 10px 2px 0 !important;
 	padding: 8px 10px !important;
 	border-radius: 8px !important;
@@ -2077,4 +2078,9 @@ html body[class*='elementor-kit-'] .elementor {
 	color: var( --dak-primary-dark, #0f5132 ) !important;
 	font-size: 0.8125rem !important;
 	font-weight: 600 !important;
+}
+/* Mini cart: the custom package discount (Lab_Bundles). */
+.dak-lab-minicart-bundle {
+	background: #fff7e6 !important;
+	color: #92400e !important;
 }

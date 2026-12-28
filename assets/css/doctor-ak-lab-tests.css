@@ -3847,3 +3847,255 @@
 	font-size: 13px !important;
 	cursor: pointer !important;
 }
+
+/* ---------------------------------------------------------------------
+ * Custom package ("build your own package") — Lab_Bundles.
+ * Amber while it's a hint ("add 2 more tests…"), green once earned.
+ * ------------------------------------------------------------------- */
+.dak-labs-page .dak-labs-bundle-promo {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 10px 14px !important;
+	margin: 0 0 14px !important;
+	padding: 12px 14px !important;
+	border: 1px solid #f5d9a8 !important;
+	border-radius: 14px !important;
+	background: linear-gradient( 135deg, #fffaf0 0%, #fff3dc 100% ) !important;
+}
+
+.dak-labs-page .dak-labs-bundle-icon {
+	display: inline-flex !important;
+	flex: 0 0 auto !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 36px !important;
+	height: 36px !important;
+	border-radius: 10px !important;
+	background: #f59e0b !important;
+	color: #fff !important;
+}
+
+.dak-labs-page .dak-labs-bundle-icon svg {
+	width: 19px !important;
+	height: 19px !important;
+}
+
+.dak-labs-page .dak-labs-bundle-promo-text {
+	display: grid !important;
+	flex: 1 1 260px !important;
+	gap: 2px !important;
+	min-width: 0 !important;
+}
+
+.dak-labs-page .dak-labs-bundle-promo-text strong {
+	color: #7c4a03 !important;
+	font-size: 15px !important;
+	font-weight: 800 !important;
+}
+
+.dak-labs-page .dak-labs-bundle-promo-text span {
+	color: #8a5a12 !important;
+	font-size: 13px !important;
+}
+
+.dak-labs-page .dak-labs-bundle-tiers {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 6px !important;
+}
+
+.dak-labs-page .dak-labs-bundle-tier {
+	display: inline-flex !important;
+	align-items: baseline !important;
+	gap: 6px !important;
+	padding: 5px 11px !important;
+	border: 1px solid #f2c97d !important;
+	border-radius: 999px !important;
+	background: #fff !important;
+	color: #b45309 !important;
+	font-size: 13px !important;
+	font-weight: 800 !important;
+	white-space: nowrap !important;
+}
+
+.dak-labs-page .dak-labs-bundle-tier b {
+	color: #57534e !important;
+	font-weight: 600 !important;
+}
+
+/* The box in the cart, checkout and compare. */
+.dak-labs-page .dak-labs-bundle {
+	display: flex !important;
+	align-items: flex-start !important;
+	gap: 12px !important;
+	margin: 12px 0 !important;
+	padding: 12px 14px !important;
+	border: 1px solid #f5d9a8 !important;
+	border-radius: 14px !important;
+	background: #fffaf0 !important;
+}
+
+.dak-labs-page .dak-labs-bundle[hidden] {
+	display: none !important;
+}
+
+.dak-labs-page .dak-labs-bundle.is-on {
+	border-color: #abefc6 !important;
+	background: #ecfdf3 !important;
+}
+
+.dak-labs-page .dak-labs-bundle.is-on .dak-labs-bundle-icon {
+	background: #12b76a !important;
+}
+
+.dak-labs-page .dak-labs-bundle-text {
+	display: grid !important;
+	flex: 1 1 auto !important;
+	gap: 3px !important;
+	min-width: 0 !important;
+}
+
+.dak-labs-page .dak-labs-bundle-text strong {
+	color: #7c4a03 !important;
+	font-size: 14.5px !important;
+	font-weight: 800 !important;
+	line-height: 1.3 !important;
+}
+
+.dak-labs-page .dak-labs-bundle.is-on .dak-labs-bundle-text strong {
+	color: #05603a !important;
+}
+
+.dak-labs-page .dak-labs-bundle-text > span {
+	color: #57534e !important;
+	font-size: 13px !important;
+	line-height: 1.45 !important;
+}
+
+.dak-labs-page .dak-labs-bundle-next {
+	font-weight: 600 !important;
+	color: #b45309 !important;
+}
+
+.dak-labs-page .dak-labs-bundle-next a {
+	color: inherit !important;
+	text-decoration: underline !important;
+	text-underline-offset: 2px !important;
+}
+
+.dak-labs-page .dak-labs-bundle-text > .dak-labs-bundle-meter {
+	display: block !important;
+	height: 6px !important;
+	margin: 6px 0 2px !important;
+	border-radius: 999px !important;
+	background: rgba( 180, 83, 9, 0.14 ) !important;
+	overflow: hidden !important;
+}
+
+.dak-labs-page .dak-labs-bundle.is-on .dak-labs-bundle-meter {
+	background: rgba( 18, 183, 106, 0.16 ) !important;
+}
+
+.dak-labs-page .dak-labs-bundle-meter span {
+	display: block !important;
+	height: 100% !important;
+	width: 0;
+	border-radius: inherit !important;
+	background: #f59e0b !important;
+	transition: width 0.3s ease !important;
+}
+
+.dak-labs-page .dak-labs-bundle.is-on .dak-labs-bundle-meter span {
+	background: #12b76a !important;
+}
+
+.dak-labs-page .dak-labs-bundle-text > .dak-labs-bundle-steps {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 6px !important;
+	margin-top: 4px !important;
+}
+
+.dak-labs-page .dak-labs-bundle-step {
+	display: inline-flex !important;
+	align-items: baseline !important;
+	gap: 6px !important;
+	padding: 3px 10px !important;
+	border: 1px dashed #e7c58a !important;
+	border-radius: 999px !important;
+	background: #fff !important;
+	font-size: 12px !important;
+	white-space: nowrap !important;
+}
+
+.dak-labs-page .dak-labs-bundle-step b {
+	color: #57534e !important;
+	font-weight: 600 !important;
+}
+
+.dak-labs-page .dak-labs-bundle-step em {
+	color: #b45309 !important;
+	font-style: normal !important;
+	font-weight: 800 !important;
+}
+
+.dak-labs-page .dak-labs-bundle-step.is-reached {
+	border-style: solid !important;
+	border-color: #75e0a7 !important;
+	background: #d1fadf !important;
+}
+
+.dak-labs-page .dak-labs-bundle-step.is-reached em {
+	color: #05603a !important;
+}
+
+.dak-labs-page .dak-labs-bundle-step.is-current {
+	box-shadow: 0 0 0 2px rgba( 18, 183, 106, 0.25 ) !important;
+}
+
+/* Lab cards: "Custom package −10%". */
+.dak-labs-tag.is-bundle,
+.dak-labs-page .dak-labs-bundle-tag {
+	background: #d1fadf !important;
+	color: #05603a !important;
+}
+
+.dak-labs-page .dak-labs-bundle-tag {
+	display: inline-block !important;
+	margin-top: 4px !important;
+	padding: 2px 9px !important;
+	border-radius: 999px !important;
+	font-size: 12px !important;
+	font-weight: 700 !important;
+}
+
+.dak-labs-page .dak-labs-cmp-bundle {
+	margin: 0 0 16px !important;
+}
+
+.dak-labs-page .dak-labs-co-summary .dak-labs-bundle {
+	margin: 4px 0 12px !important;
+	padding: 10px 12px !important;
+}
+
+.dak-labs-page .dak-labs-co-summary .dak-labs-bundle-icon {
+	width: 30px !important;
+	height: 30px !important;
+	border-radius: 8px !important;
+}
+
+.dak-labs-page .dak-labs-co-line-price s {
+	margin-left: 4px !important;
+}
+
+@media ( max-width: 600px ) {
+	.dak-labs-page .dak-labs-bundle-promo {
+		padding: 11px 12px !important;
+	}
+
+	.dak-labs-page .dak-labs-bundle-icon {
+		width: 32px !important;
+		height: 32px !important;
+	}
+}

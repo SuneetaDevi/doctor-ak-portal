@@ -407,7 +407,25 @@ class Lab_Tests_Page {
 				'compareUrl'  => Lab_Checkout::compare_url(),
 				'locCookie'   => \DoctorAKPortal\Includes\Lab_Geo::COOKIE,
 				'secure'      => is_ssl(),
+				// Custom package discount tiers (Lab_Bundles) — priced the same as the server.
+				'bundles'     => \DoctorAKPortal\Includes\Lab_Bundles::script_data() + array( 'summary' => \DoctorAKPortal\Includes\Lab_Bundles::summary() ),
 				'labels'      => array(
+					// Custom package (the % sign follows each %d / %2$s percent).
+					'bundleTitle'   => __( 'Build your own package', 'doctor-ak-portal' ),
+					/* translators: %d: percent off (the % sign follows). */
+					'bundleOn'      => __( 'Your custom package · %d% off', 'doctor-ak-portal' ),
+					/* translators: 1: number of tests, 2: amount saved. */
+					'bundleSaved'   => __( '%1$s tests at one lab — you save %2$s', 'doctor-ak-portal' ),
+					/* translators: 1: number of tests, 2: percent off (the % sign follows). */
+					'bundleNext1'   => __( 'Add %1$s more test to save %2$s%', 'doctor-ak-portal' ),
+					/* translators: 1: number of tests, 2: percent off (the % sign follows). */
+					'bundleNextN'   => __( 'Add %1$s more tests to save %2$s%', 'doctor-ak-portal' ),
+					'bundleTop'     => __( 'You’ve unlocked the biggest discount.', 'doctor-ak-portal' ),
+					'bundleSame'    => __( 'Only single tests booked at the same lab count.', 'doctor-ak-portal' ),
+					/* translators: %d: percent off (the % sign follows). */
+					'bundleTag'     => __( 'Custom package −%d%', 'doctor-ak-portal' ),
+					/* translators: %d: number of tests. */
+					'bundleStep'    => __( '%d tests', 'doctor-ak-portal' ),
 					/* translators: %s: city, e.g. "Karachi". */
 					'testsIn'      => __( 'Tests available in %s', 'doctor-ak-portal' ),
 					'chooseTests'  => __( 'Choose your tests', 'doctor-ak-portal' ),

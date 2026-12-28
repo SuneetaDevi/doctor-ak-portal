@@ -450,6 +450,10 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 							sprintf( _n( '%d holiday', '%d holidays', count( $dak_holiday_lines ), 'doctor-ak-portal' ), count( $dak_holiday_lines ) )
 						)
 					);
+
+					$dak_bundle_summary = \DoctorAKPortal\Includes\Lab_Bundles::summary();
+					/* translators: %s: e.g. "3+ tests 5% off · 5+ tests 10% off". */
+					echo esc_html( ' · ' . ( '' !== $dak_bundle_summary ? sprintf( __( 'Custom package: %s', 'doctor-ak-portal' ), $dak_bundle_summary ) : __( 'Custom package discount off', 'doctor-ak-portal' ) ) );
 					?>
 				</span>
 			</summary>
@@ -466,6 +470,36 @@ $dak_hidden_nonce = '<input type="hidden" name="_wpnonce" value="' . esc_attr( $
 					<textarea id="dak-lab-holidays" name="holidays" rows="4" placeholder="2026-12-25 Christmas" aria-describedby="dak-lab-holidays-help"><?php echo esc_textarea( implode( "\n", $dak_holiday_lines ) ); ?></textarea>
 					<small id="dak-lab-holidays-help"><?php esc_html_e( 'One per line: the date (YYYY-MM-DD) and an optional name. A single lab’s own closed days are set on that lab (Edit → Closed dates).', 'doctor-ak-portal' ); ?></small>
 				</div>
+				<?php
+				// Custom package discount (Lab_Bundles): up to MAX_TIERS rows, blank ones to fill in.
+				$dak_bundle_rows = isset( $dak_booking_settings['bundles'] ) ? $dak_booking_settings['bundles'] : array();
+				$dak_bundle_rows = array_pad( $dak_bundle_rows, \DoctorAKPortal\Includes\Lab_Bundles::MAX_TIERS, array( 'min' => '', 'percent' => '' ) );
+				?>
+				<fieldset class="dak-field dak-lab-bundles">
+					<input type="hidden" name="bundle_form" value="1">
+					<legend><?php esc_html_e( 'Custom package discount', 'doctor-ak-portal' ); ?></legend>
+					<label class="dak-lab-bundles-toggle">
+						<input type="checkbox" name="bundles_enabled" value="1"<?php checked( ! empty( $dak_booking_settings['bundles_on'] ) ); ?>>
+						<span><?php esc_html_e( 'Give patients a discount when they book several single tests at the same lab', 'doctor-ak-portal' ); ?></span>
+					</label>
+					<table class="dak-lab-bundles-table">
+						<thead>
+							<tr>
+								<th scope="col"><?php esc_html_e( 'Tests at one lab (at least)', 'doctor-ak-portal' ); ?></th>
+								<th scope="col"><?php esc_html_e( 'Discount', 'doctor-ak-portal' ); ?></th>
+							</tr>
+						</thead>
+						<tbody>
+							<?php foreach ( $dak_bundle_rows as $dak_bi => $dak_bundle ) : ?>
+								<tr>
+									<td><input type="number" name="bundle_min[]" min="<?php echo esc_attr( \DoctorAKPortal\Includes\Lab_Bundles::MIN_TESTS ); ?>" max="<?php echo esc_attr( \DoctorAKPortal\Includes\Lab_Cart::MAX_TESTS ); ?>" value="<?php echo esc_attr( $dak_bundle['min'] ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %d: row number. */ __( 'Tier %d: number of tests', 'doctor-ak-portal' ), $dak_bi + 1 ) ); ?>"> <span><?php esc_html_e( 'tests', 'doctor-ak-portal' ); ?></span></td>
+									<td><input type="number" name="bundle_percent[]" min="1" max="<?php echo esc_attr( \DoctorAKPortal\Includes\Lab_Bundles::MAX_PERCENT ); ?>" value="<?php echo esc_attr( $dak_bundle['percent'] ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %d: row number. */ __( 'Tier %d: percent off', 'doctor-ak-portal' ), $dak_bi + 1 ) ); ?>"> <span><?php esc_html_e( '% off', 'doctor-ak-portal' ); ?></span></td>
+								</tr>
+							<?php endforeach; ?>
+						</tbody>
+					</table>
+					<small><?php esc_html_e( 'Patients see it as “build your own package”: e.g. 3 tests 5% off, 5 tests 10% off. Only single tests booked at the same lab count — a health package’s tests never do. The best tier reached comes off each of those tests’ price (on top of any offer the lab runs), so the platform’s share and the lab’s share are both reduced in proportion. Leave a row empty to remove it.', 'doctor-ak-portal' ); ?></small>
+				</fieldset>
 				<button type="submit" class="dak-button dak-button-primary dak-button-sm"><?php esc_html_e( 'Save booking settings', 'doctor-ak-portal' ); ?></button>
 			</form>
 		</details>

@@ -66,6 +66,37 @@ foreach ( $dak_days as $dak_day ) {
 $dak_slot  = in_array( $values['slot'], wp_list_pluck( $dak_slots, 'value' ), true ) ? $values['slot'] : ( $dak_slots ? $dak_slots[0]['value'] : '' );
 $dak_total = $quote['subtotal'] + ( $dak_is_home ? $dak_fee : 0 );
 $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
+
+/*
+ * Custom package (Lab_Bundles): the discount the single tests at one lab
+ * earn — and how many more tests reach the next one. Nothing to show for a
+ * lab with no single tests, or when the discount is off.
+ */
+$dak_bundle_box = function ( $bundle ) use ( $landing_url ) {
+	if ( ! $bundle || ( ! $bundle['percent'] && ( ! $bundle['next'] || $bundle['count'] < 1 ) ) ) {
+		return '';
+	}
+
+	$on    = $bundle['percent'] > 0;
+	$nudge = \DoctorAKPortal\Includes\Lab_Bundles::nudge( $bundle['next'] );
+	$html  = '<div class="dak-labs-bundle' . ( $on ? ' is-on' : ' is-hint' ) . '">';
+	$html .= '<span class="dak-labs-bundle-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5l6.5 6.5-7.5 7.5-6.5-6.5V3.5z"/><circle cx="6.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/></svg></span>';
+	$html .= '<span class="dak-labs-bundle-text">';
+
+	if ( $on ) {
+		$html .= '<strong>' . esc_html( \DoctorAKPortal\Includes\Lab_Bundles::label( $bundle['percent'] ) ) . '</strong>';
+		/* translators: 1: number of tests, 2: amount saved. */
+		$html .= '<span>' . esc_html( sprintf( _n( '%1$d test from this lab — you save %2$s.', '%1$d tests from this lab — you save %2$s.', $bundle['count'], 'doctor-ak-portal' ), $bundle['count'], Lab_Catalog::money( $bundle['saving'] ) ) ) . '</span>';
+	} else {
+		$html .= '<strong>' . esc_html__( 'Build your own package', 'doctor-ak-portal' ) . '</strong>';
+	}
+
+	if ( '' !== $nudge ) {
+		$html .= '<span class="dak-labs-bundle-next">' . esc_html( $nudge . '.' ) . ( '' !== $landing_url ? ' <a href="' . esc_url( $landing_url . '#dak-labs-picker' ) . '">' . esc_html__( 'Add tests', 'doctor-ak-portal' ) . '</a>' : '' ) . '</span>';
+	}
+
+	return $html . '</span></div>';
+};
 ?>
 <div class="dak-portal dak-labs-page dak-labs-browse dak-labs-checkout" data-dak-checkout>
 	<?php echo $crumbs; ?>
@@ -307,11 +338,17 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 								<?php foreach ( $dak_group['lines'] as $dak_line ) : ?>
 									<li class="dak-labs-co-line" data-dak-co-test="<?php echo esc_attr( $dak_line['id'] ); ?>">
 										<div class="dak-labs-co-line-name"><strong><?php echo esc_html( $dak_line['name'] ); ?></strong><span><?php echo esc_html( implode( ' · ', array_filter( array( $dak_line['sample'], $dak_line['report'] ) ) ) ); ?></span></div>
-										<span class="dak-labs-co-line-price"><?php echo esc_html( Lab_Catalog::money( $dak_line['price'] ) ); ?></span>
+										<span class="dak-labs-co-line-price">
+											<?php echo esc_html( Lab_Catalog::money( $dak_line['price'] ) ); ?>
+											<?php if ( $dak_line['original_price'] > $dak_line['price'] ) : ?>
+												<s><?php echo esc_html( Lab_Catalog::money( $dak_line['original_price'] ) ); ?></s>
+											<?php endif; ?>
+										</span>
 										<button type="button" class="dak-labs-co-remove" data-dak-co-remove="test" data-test="<?php echo esc_attr( $dak_line['id'] ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: test name. */ __( 'Remove %s', 'doctor-ak-portal' ), $dak_line['name'] ) ); ?>"><?php echo $icons['x']; ?></button>
 									</li>
 								<?php endforeach; ?>
 							</ul>
+							<?php echo $dak_bundle_box( isset( $dak_group['bundle'] ) ? $dak_group['bundle'] : null ); ?>
 						</div>
 					<?php endforeach; ?>
 				<?php elseif ( $lab ) : ?>
@@ -360,6 +397,7 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 						</li>
 					<?php endforeach; ?>
 				</ul>
+				<?php echo $lab ? $dak_bundle_box( isset( $quote['bundle'] ) ? $quote['bundle'] : null ) : ''; ?>
 				<?php endif; ?>
 
 				<dl class="dak-labs-co-totals">
