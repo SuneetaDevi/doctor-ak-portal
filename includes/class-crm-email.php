@@ -251,6 +251,13 @@ class Crm_Email {
 		$paragraphs = array_values( array_filter( array_map( 'trim', preg_split( '/\R[ \t]*\R/', $body ) ), 'strlen' ) );
 		$marketing  = self::PURPOSE_MARKETING === $content['purpose'];
 		$clinic     = self::clinic_name();
+		$doctor     = ! empty( $contact['is_doctor'] );
+		$surname    = $doctor && ! empty( $contact['last_name'] ) ? $contact['last_name'] : $values['first_name'];
+
+		if ( $doctor ) {
+			// Doctors on the panel: never offers & news, no unsubscribe link.
+			$marketing = false;
+		}
 		$headers    = array();
 		$notes      = array();
 
@@ -274,18 +281,24 @@ class Crm_Email {
 			'email'   => array(
 				'preheader'   => self::cut( preg_replace( '/\s+/', ' ', isset( $paragraphs[0] ) ? $paragraphs[0] : '' ), 140 ),
 				'heading'     => $heading,
-				'greeting'    => '' !== $values['first_name'] ? sprintf( /* translators: %s: first name. */ __( 'Hi %s,', 'doctor-ak-portal' ), $values['first_name'] ) : __( 'Hello,', 'doctor-ak-portal' ),
+				'greeting'    => $doctor
+					/* translators: %s: doctor's surname. */
+					? ( '' !== $surname ? sprintf( __( 'Dear Dr. %s,', 'doctor-ak-portal' ), $surname ) : __( 'Dear Doctor,', 'doctor-ak-portal' ) )
+					: ( '' !== $values['first_name'] ? sprintf( /* translators: %s: first name. */ __( 'Hi %s,', 'doctor-ak-portal' ), $values['first_name'] ) : __( 'Hello,', 'doctor-ak-portal' ) ),
 				'paragraphs'  => $paragraphs,
 				'button'      => '' !== $content['button_label'] && '' !== $content['button_url'] ? array(
 					'label' => $content['button_label'],
 					'url'   => $content['button_url'],
 				) : array(),
 				'notes'       => $notes,
-				'footer_note' => $marketing
+				'footer_note' => $doctor
 					/* translators: %s: clinic name. */
-					? sprintf( __( 'You’re receiving this because you’ve visited or contacted %s.', 'doctor-ak-portal' ), $clinic )
-					/* translators: %s: clinic name. */
-					: sprintf( __( 'You’re receiving this from %s about your care with us.', 'doctor-ak-portal' ), $clinic ),
+					? sprintf( __( 'You’re receiving this from %s as a doctor on our panel.', 'doctor-ak-portal' ), $clinic )
+					: ( $marketing
+						/* translators: %s: clinic name. */
+						? sprintf( __( 'You’re receiving this because you’ve visited or contacted %s.', 'doctor-ak-portal' ), $clinic )
+						/* translators: %s: clinic name. */
+						: sprintf( __( 'You’re receiving this from %s about your care with us.', 'doctor-ak-portal' ), $clinic ) ),
 			),
 			'headers' => $headers,
 			'text'    => $body,
@@ -798,10 +811,19 @@ class Crm_Email {
 	 * @param array[] $contacts       Audience.
 	 * @param string  $audience_label Who it went to, in words.
 	 * @param int     $user_id        Acting user.
+	 * @param string  $kind           'campaign' (patients) or Crm_Doctors::KIND
+	 *                                (doctors: always a care message; rows keep
+	 *                                contact_id 0 and the doctor's address).
 	 * @return array|\WP_Error { id, total, skipped }
 	 */
-	public static function create_campaign( array $input, array $contacts, $audience_label, $user_id ) {
+	public static function create_campaign( array $input, array $contacts, $audience_label, $user_id, $kind = 'campaign' ) {
 		global $wpdb;
+
+		$kind = Crm_Doctors::KIND === $kind ? Crm_Doctors::KIND : 'campaign';
+
+		if ( Crm_Doctors::KIND === $kind ) {
+			$input['purpose'] = self::PURPOSE_CARE;
+		}
 
 		$content = self::clean_content( $input );
 
@@ -812,7 +834,7 @@ class Crm_Email {
 		$split = self::recipients( $contacts, $content['purpose'] );
 
 		if ( ! $split['send'] ) {
-			return new \WP_Error( 'doctor_ak_crm_email_nobody', __( 'No one in this group can receive this email (no email address, or unsubscribed from offers and news).', 'doctor-ak-portal' ) );
+			return new \WP_Error( 'doctor_ak_crm_email_nobody', Crm_Doctors::KIND === $kind ? __( 'None of these doctors has a valid email address.', 'doctor-ak-portal' ) : __( 'No one in this group can receive this email (no email address, or unsubscribed from offers and news).', 'doctor-ak-portal' ) );
 		}
 
 		$now = current_time( 'mysql' );
@@ -857,7 +879,7 @@ class Crm_Email {
 
 			foreach ( $chunk as $r ) {
 				$values[] = '( %d, %d, %s, %s, %s, %s, %s, %s, %d, %s )';
-				array_push( $args, (int) $r[0], $campaign_id, 'campaign', $content['purpose'], self::cut( $r[1], 191 ), self::cut( $content['subject'], 191 ), $r[2], $r[3], (int) $user_id, $now );
+				array_push( $args, (int) $r[0], $campaign_id, $kind, $content['purpose'], self::cut( $r[1], 191 ), self::cut( $content['subject'], 191 ), $r[2], $r[3], (int) $user_id, $now );
 			}
 
 			$wpdb->query( $wpdb->prepare( 'INSERT INTO ' . self::table( self::T_MESSAGES ) . ' ( contact_id, campaign_id, kind, purpose, to_email, subject, status, error, sent_by, created_at ) VALUES ' . implode( ', ', $values ), $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- placeholders only.
@@ -915,7 +937,7 @@ class Crm_Email {
 			}
 
 			$campaign = $campaigns[ $cid ];
-			$contact  = Crm::find( (int) $row['contact_id'] );
+			$contact  = Crm_Doctors::KIND === $row['kind'] ? Crm_Doctors::contact_by_email( $row['to_email'] ) : Crm::find( (int) $row['contact_id'] );
 			$result   = array(
 				'status' => 'skipped',
 				'error'  => '',
@@ -1107,13 +1129,19 @@ class Crm_Email {
 		}
 
 		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$m} m WHERE {$where}", $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name and fixed SQL.
-		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT m.id, m.contact_id, m.to_email, m.status, m.error, m.sent_at, c.name FROM {$m} m LEFT JOIN {$contacts} c ON c.id = m.contact_id WHERE {$where} ORDER BY m.id ASC LIMIT %d OFFSET %d", array_merge( $args, array( $per, ( $page - 1 ) * $per ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table names and fixed SQL.
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT m.id, m.contact_id, m.kind, m.to_email, m.status, m.error, m.sent_at, c.name FROM {$m} m LEFT JOIN {$contacts} c ON c.id = m.contact_id WHERE {$where} ORDER BY m.id ASC LIMIT %d OFFSET %d", array_merge( $args, array( $per, ( $page - 1 ) * $per ) ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table names and fixed SQL.
 
 		$out               = self::shape_campaign( $c, self::counts( array( (int) $id ) )[ (int) $id ] );
 		$out['recipients'] = array_map(
 			function ( $r ) {
+				if ( Crm_Doctors::KIND === $r['kind'] ) {
+					$r['name'] = Crm_Doctors::name_by_email( $r['to_email'] );
+					$r['name'] = '' !== $r['name'] ? $r['name'] : __( '(doctor removed)', 'doctor-ak-portal' );
+				}
+
 				return array(
 					'contactId' => (int) $r['contact_id'],
+					'doctor'    => Crm_Doctors::KIND === $r['kind'],
 					'name'      => null !== $r['name'] ? $r['name'] : __( '(removed)', 'doctor-ak-portal' ),
 					'email'     => $r['to_email'],
 					'status'    => $r['status'],
@@ -1194,6 +1222,106 @@ class Crm_Email {
 		}
 
 		return $n;
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Doctors (Crm_Doctors): one-off emails and their history
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * Sends one email to one active doctor now (their side panel). Always a
+	 * care message; logged with contact_id 0 and kind 'doctor'.
+	 *
+	 * @param int   $doctor_id Doctor's user ID.
+	 * @param array $input     Content.
+	 * @param int   $user_id   Acting user.
+	 * @return int|\WP_Error Message ID.
+	 */
+	public static function send_doctor( $doctor_id, array $input, $user_id ) {
+		global $wpdb;
+
+		$input['purpose'] = self::PURPOSE_CARE;
+		$content          = self::clean_content( $input );
+
+		if ( is_wp_error( $content ) ) {
+			return $content;
+		}
+
+		$user = Crm_Doctors::find( $doctor_id );
+
+		if ( ! $user ) {
+			return new \WP_Error( 'doctor_ak_crm_doctor_missing', __( 'That doctor isn’t active any more.', 'doctor-ak-portal' ) );
+		}
+
+		$contact = Crm_Doctors::contact( $user );
+
+		if ( '' === $contact['email_norm'] ) {
+			return new \WP_Error( 'doctor_ak_crm_email_none', __( 'This doctor has no valid email address.', 'doctor-ak-portal' ) );
+		}
+
+		$composed = self::compose( $content, $contact );
+		$ok       = self::deliver( $contact['email'], $composed );
+		$now      = current_time( 'mysql' );
+
+		$wpdb->insert(
+			self::table( self::T_MESSAGES ),
+			array(
+				'contact_id'  => 0,
+				'campaign_id' => 0,
+				'kind'        => Crm_Doctors::KIND,
+				'purpose'     => self::PURPOSE_CARE,
+				'to_email'    => self::cut( $contact['email'], 191 ),
+				'subject'     => self::cut( $composed['subject'], 191 ),
+				'body'        => $composed['text'],
+				'status'      => $ok ? 'sent' : 'failed',
+				'error'       => $ok ? '' : __( 'The mail server didn’t accept it.', 'doctor-ak-portal' ),
+				'sent_by'     => (int) $user_id,
+				'created_at'  => $now,
+				'sent_at'     => $now,
+			)
+		);
+
+		if ( ! $ok ) {
+			return new \WP_Error( 'doctor_ak_crm_email_failed', __( 'The email couldn’t be sent. Check the site’s email settings and try again.', 'doctor-ak-portal' ) );
+		}
+
+		return (int) $wpdb->insert_id;
+	}
+
+	/**
+	 * CRM emails to a doctor's address (one-off and group), newest first.
+	 *
+	 * @param string $email Doctor's address.
+	 * @return array[] { at, subject, status, statusLabel, error, campaignId, campaign, by, body }
+	 */
+	public static function doctor_history( $email ) {
+		global $wpdb;
+
+		if ( ! Crm::tables_ready() || '' === (string) $email ) {
+			return array();
+		}
+
+		$m        = self::table( self::T_MESSAGES );
+		$c        = self::table( self::T_CAMPAIGNS );
+		$rows     = $wpdb->get_results( $wpdb->prepare( "SELECT m.*, c.name AS campaign_name FROM {$m} m LEFT JOIN {$c} c ON c.id = m.campaign_id WHERE m.kind = %s AND m.to_email = %s ORDER BY m.id DESC LIMIT 100", Crm_Doctors::KIND, (string) $email ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table names.
+		$statuses = self::statuses();
+		$out      = array();
+
+		foreach ( $rows ? $rows : array() as $r ) {
+			$out[] = array(
+				'at'          => $r['sent_at'] ? $r['sent_at'] : $r['created_at'],
+				'subject'     => $r['subject'],
+				'status'      => $r['status'],
+				'statusLabel' => isset( $statuses[ $r['status'] ] ) ? $statuses[ $r['status'] ] : $r['status'],
+				'error'       => (string) $r['error'],
+				'campaignId'  => (int) $r['campaign_id'],
+				'campaign'    => (string) $r['campaign_name'],
+				'by'          => (int) $r['sent_by'] ? self::user_name( (int) $r['sent_by'] ) : '',
+				'body'        => (string) $r['body'],
+			);
+		}
+
+		return $out;
 	}
 
 	/* ---------------------------------------------------------------------

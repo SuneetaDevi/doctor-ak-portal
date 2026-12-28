@@ -420,19 +420,12 @@ class Lab_Tests_Page {
 					/* translators: %s: comma-separated test names. */
 					'notHere'      => __( 'Not available in your city: %s', 'doctor-ak-portal' ),
 					'locating'     => __( 'Finding you…', 'doctor-ak-portal' ),
-					/* translators: %s: e.g. "Clifton, Karachi". */
-					'located'      => __( 'Nearest area with our labs: %s. Change it if that’s not right.', 'doctor-ak-portal' ),
-					'locateFailed' => __( 'We couldn’t get your location. Please choose your city and area instead.', 'doctor-ak-portal' ),
-					// On arrival, without a click.
-					'locatingAuto'     => __( 'Finding labs near you… (allow location access, or choose your city below)', 'doctor-ak-portal' ),
-					'locateFailedAuto' => __( 'We couldn’t detect your location automatically. Please choose your city and area.', 'doctor-ak-portal' ),
-					'locateFar'    => __( 'You seem to be outside the cities we cover. Please choose the nearest city.', 'doctor-ak-portal' ),
+					'locateFailed' => __( 'We couldn’t get your location — please allow location access in your browser and try again.', 'doctor-ak-portal' ),
 					'distancesOn'  => __( 'Distances are now from where you are.', 'doctor-ak-portal' ),
 					/* translators: %s: km. */
 					'kmAway'       => __( '%s km away', 'doctor-ak-portal' ),
 					/* translators: 1: km, 2: area. */
 					'kmFrom'       => __( '%1$s km from %2$s', 'doctor-ak-portal' ),
-					'cityPick'     => __( 'Please choose your city.', 'doctor-ak-portal' ),
 					'notAvailable' => __( 'Not available here', 'doctor-ak-portal' ),
 					'oneLab'       => __( '1 lab', 'doctor-ak-portal' ),
 					/* translators: %d: number of labs. */

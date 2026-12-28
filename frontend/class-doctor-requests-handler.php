@@ -7,6 +7,7 @@
 
 namespace DoctorAKPortal\Frontend;
 
+use DoctorAKPortal\Includes\Page_Cache;
 use DoctorAKPortal\Includes\Pmdc;
 use DoctorAKPortal\Includes\Roles;
 
@@ -89,6 +90,10 @@ class Doctor_Requests_Handler {
 		$doctor = $this->authorized_pending_doctor();
 
 		update_user_meta( $doctor->ID, 'doctor_ak_registration_status', 'rejected' );
+
+		// Make sure no cached public page (doctors list, home, services) still
+		// carries this doctor — e.g. one cached before they registered again.
+		Page_Cache::purge_all();
 
 		wp_send_json_success( array( 'message' => __( 'Doctor request rejected.', 'doctor-ak-portal' ) ) );
 	}

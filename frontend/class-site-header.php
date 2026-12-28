@@ -31,7 +31,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * shortcode, since the header is meant to replace the active theme's own
  * header wherever the plugin is installed.
  *
- * The nav itself (Doctors/Services/Clinics/Videos, the Doctors mega-menu's
+ * The nav itself (Doctors/Services/Clinics/Labs/Videos, the Doctors mega-menu's
  * specialty/clinic lists) is fully plugin-rendered from real data — it no
  * longer reads a wp_nav_menu() location under Appearance -> Menus. That
  * gave up site-owner-editable links in exchange for the mega-menu actually
@@ -239,6 +239,13 @@ class Site_Header {
 			'doctor_index'       => self::doctors_for_menu(),
 			'service_categories' => self::service_categories_for_menu(),
 			'clinics'            => self::clinics_for_menu(),
+			// Labs menu: partner labs that take bookings, "View all labs" and
+			// "Book a lab test" (left out without the lab-tests page or labs).
+			'labs_menu'          => self::labs_for_menu(),
+			'labs_url'           => Lab_Browse::labs_url(),
+			// Any lab-test page (landing, a lab / test / category page,
+			// compare, checkout) highlights "Labs".
+			'labs_current'       => Lab_Tests_Page::is_lab_request(),
 			'booking_url'        => Page_Finder::url_for_shortcode( 'book_appointment' ),
 			'doctor_join_url'    => $doctor_join_url,
 			'gallery_url'        => self::gallery_url(),
@@ -340,6 +347,64 @@ class Site_Header {
 		return array(
 			'clinics' => $clinics,
 			'cities'  => $cities,
+		);
+	}
+
+	/**
+	 * The Labs menu's data (Lab_Browse::partner_labs(), the same labs the
+	 * lab pages list): each lab as name, address line, city, logo and page
+	 * link, plus the cities that have labs, most first, for the city chips.
+	 * Empty without the lab-tests page — nothing to book on.
+	 *
+	 * @return array { labs: [{ name, place, city, logo, initials, home, url }], cities: [{ slug, label, count }] }
+	 */
+	private static function labs_for_menu() {
+		if ( '' === Lab_Tests_Page::public_url() ) {
+			return array(
+				'labs'   => array(),
+				'cities' => array(),
+			);
+		}
+
+		$labs   = array();
+		$cities = array();
+
+		foreach ( Lab_Browse::partner_labs() as $lab ) {
+			$labs[] = array(
+				'name'     => $lab['name'],
+				'place'    => $lab['place'],
+				'city'     => $lab['city_key'],
+				'logo'     => $lab['logo'],
+				'initials' => $lab['initials'],
+				'home'     => $lab['home'],
+				'url'      => $lab['url'],
+			);
+
+			if ( '' !== $lab['city_key'] ) {
+				if ( ! isset( $cities[ $lab['city_key'] ] ) ) {
+					$cities[ $lab['city_key'] ] = array(
+						'slug'  => $lab['city_key'],
+						'label' => $lab['city'],
+						'count' => 0,
+					);
+				}
+
+				++$cities[ $lab['city_key'] ]['count'];
+			}
+		}
+
+		$cities = array_values( $cities );
+
+		usort(
+			$cities,
+			function ( $a, $b ) {
+				return $a['count'] === $b['count'] ? strcasecmp( $a['label'], $b['label'] ) : $b['count'] - $a['count'];
+			}
+		);
+
+		return array(
+			'labs'   => $labs,
+			'cities' => $cities,
 		);
 	}
 

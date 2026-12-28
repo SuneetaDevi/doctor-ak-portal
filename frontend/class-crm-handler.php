@@ -11,6 +11,7 @@ namespace DoctorAKPortal\Frontend;
 use DoctorAKPortal\Includes\Appointments;
 use DoctorAKPortal\Includes\Assets;
 use DoctorAKPortal\Includes\Crm;
+use DoctorAKPortal\Includes\Crm_Doctors;
 use DoctorAKPortal\Includes\Crm_Email;
 use DoctorAKPortal\Includes\Crm_Import;
 use DoctorAKPortal\Includes\Crm_Reports;
@@ -36,6 +37,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   tags or contact details, merge, delete, bulk-edit, export, email or
  *   see reports. Their timeline shows only their own bookings, visits and
  *   reviews, and no emails.
+ * - The "Doctors" view (staff only): the clinic's active doctors, to email
+ *   one or many (see Crm_Doctors) — not CRM contacts.
  * Each role can be switched off under Roles & Permissions ("CRM").
  */
 class Crm_Handler {
@@ -193,7 +196,7 @@ class Crm_Handler {
 		$op      = sanitize_key( $this->text( 'op' ) );
 		$staff   = 'doctor' !== $viewer['role'];
 		$user_id = get_current_user_id();
-		$staff_ops = array( 'create', 'bulk', 'merge', 'export', 'delete', 'import', 'templates', 'template_save', 'template_status', 'email_check', 'email_preview', 'email_test', 'email_send', 'campaign_create', 'campaign_process', 'campaigns', 'campaign', 'campaign_cancel', 'campaign_retry', 'opt_out', 'segment_save', 'segment_delete', 'report' );
+		$staff_ops = array( 'create', 'bulk', 'merge', 'export', 'delete', 'import', 'templates', 'template_save', 'template_status', 'email_check', 'email_preview', 'email_test', 'email_send', 'campaign_create', 'campaign_process', 'campaigns', 'campaign', 'campaign_cancel', 'campaign_retry', 'opt_out', 'segment_save', 'segment_delete', 'report', 'doctors', 'doctor', 'doctor_email_check', 'doctor_email_send', 'doctor_campaign_create' );
 
 		if ( ! $staff && in_array( $op, $staff_ops, true ) ) {
 			wp_send_json_error( array( 'message' => __( 'Only clinic staff can do that.', 'doctor-ak-portal' ) ), 403 );
@@ -499,7 +502,7 @@ class Crm_Handler {
 			case 'email_preview':
 				$content = Crm_Email::clean_content( $this->content() );
 				$this->fail_if_error( $content );
-				$contact = Crm::find( absint( $this->text( 'contact_id' ) ) );
+				$contact = $this->preview_contact();
 				wp_send_json_success(
 					array_merge(
 						Crm_Email::preview( $content, $contact ? $contact : Crm_Email::sample_contact() ),
@@ -510,7 +513,7 @@ class Crm_Handler {
 
 			case 'email_test':
 				$to = wp_get_current_user()->user_email;
-				$this->fail_if_error( Crm_Email::send_test( $this->content(), Crm::find( absint( $this->text( 'contact_id' ) ) ), $to ) );
+				$this->fail_if_error( Crm_Email::send_test( $this->content(), $this->preview_contact(), $to ) );
 				/* translators: %s: email address. */
 				wp_send_json_success( array( 'message' => sprintf( __( 'Test sent to %s.', 'doctor-ak-portal' ), $to ) ) );
 				break;
@@ -525,6 +528,55 @@ class Crm_Handler {
 						'contact' => $this->detail( Crm::find( $contact['id'] ), $viewer ),
 					)
 				);
+				break;
+
+			case 'doctors':
+				wp_send_json_success( array( 'doctors' => Crm_Doctors::all() ) );
+				break;
+
+			case 'doctor':
+				$doctor = Crm_Doctors::detail( absint( $this->text( 'doctor_id' ) ) );
+
+				if ( ! $doctor ) {
+					wp_send_json_error( array( 'message' => __( 'That doctor isn’t active any more.', 'doctor-ak-portal' ) ), 404 );
+				}
+
+				wp_send_json_success( $doctor );
+				break;
+
+			case 'doctor_email_check':
+				$contacts = $this->doctor_audience();
+				$split    = Crm_Email::recipients( $contacts, Crm_Email::PURPOSE_CARE );
+				wp_send_json_success(
+					array(
+						'matched' => count( $contacts ),
+						'send'    => count( $split['send'] ),
+						'counts'  => $split['counts'],
+						'sample'  => $split['send'] ? array(
+							'id'   => $split['send'][0]['user_id'],
+							'name' => $split['send'][0]['name'],
+						) : null,
+					)
+				);
+				break;
+
+			case 'doctor_email_send':
+				$doctor_id = absint( $this->text( 'doctor_id' ) );
+				$this->fail_if_error( Crm_Email::send_doctor( $doctor_id, $this->content(), $user_id ) );
+				$doctor = Crm_Doctors::detail( $doctor_id );
+				wp_send_json_success(
+					array(
+						/* translators: %s: email address. */
+						'message' => sprintf( __( 'Email sent to %s.', 'doctor-ak-portal' ), $doctor ? $doctor['email'] : '' ),
+						'doctor'  => $doctor,
+					)
+				);
+				break;
+
+			case 'doctor_campaign_create':
+				$result = Crm_Email::create_campaign( $this->content(), $this->doctor_audience(), $this->text( 'audience_label' ), $user_id, Crm_Doctors::KIND );
+				$this->fail_if_error( $result );
+				wp_send_json_success( $result );
 				break;
 
 			case 'campaign_create':
@@ -645,6 +697,40 @@ class Crm_Handler {
 		$this->fail_if_error( $contacts );
 
 		return $contacts;
+	}
+
+	/**
+	 * Who a doctors' email goes to: the chosen doctors (audience=ids) or
+	 * every active doctor (audience=all).
+	 *
+	 * @return array[] Contact-like doctors (Crm_Doctors::contact()).
+	 */
+	private function doctor_audience() {
+		$ids = isset( $_POST['ids'] ) ? array_filter( array_map( 'absint', (array) wp_unslash( $_POST['ids'] ) ) ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- verified in handle(); absint()ed.
+
+		if ( 'all' !== $this->text( 'audience' ) && ! $ids ) {
+			wp_send_json_error( array( 'message' => __( 'Select at least one doctor first.', 'doctor-ak-portal' ) ) );
+		}
+
+		return Crm_Doctors::audience( 'all' === $this->text( 'audience' ) ? array() : $ids );
+	}
+
+	/**
+	 * Who the preview / test email is filled in for: a doctor (doctor_id),
+	 * a contact (contact_id), or null for the example person.
+	 *
+	 * @return array|null
+	 */
+	private function preview_contact() {
+		$doctor_id = absint( $this->text( 'doctor_id' ) );
+
+		if ( $doctor_id ) {
+			$user = Crm_Doctors::find( $doctor_id );
+
+			return $user ? Crm_Doctors::contact( $user ) : null;
+		}
+
+		return Crm::find( absint( $this->text( 'contact_id' ) ) );
 	}
 
 	/** List filters from the request. */

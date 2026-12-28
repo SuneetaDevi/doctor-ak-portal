@@ -7,7 +7,7 @@
  *    toggle, account) that scrolls away with the page;
  *  - header.dak-site-header — the sticky main bar: logo, nav, Book Now.
  *
- * Doctors / Services / Clinics / Book Now are disclosure buttons (they never
+ * Doctors / Services / Clinics / Labs / Book Now are disclosure buttons (they never
  * navigate) that open one panel each; every panel has its own "View all"
  * link to the matching directory. Behaviour (click/tap, hover intent, one
  * open at a time, Escape/outside click, mobile drawer, in-panel search) lives
@@ -37,6 +37,9 @@
  * @var array    $doctor_index       Site_Header::doctors_for_menu() — { name, specialty, search, url }.
  * @var array    $service_categories Site_Header::service_categories_for_menu() — { slug, label, services: [{ name, url }] }.
  * @var array    $clinics            Site_Header::clinics_for_menu() — { clinics: [{ name, place, city, url }], cities: [{ slug, label, count }] }.
+ * @var array    $labs_menu          Site_Header::labs_for_menu() — { labs: [{ name, place, city, logo, initials, home, url }], cities: [{ slug, label, count }] }; the Labs item shows when it has labs and $lab_tests_url is set.
+ * @var string   $labs_url           All partner labs (/lab-tests/labs/), or ''.
+ * @var bool     $labs_current       Whether this is a lab-test page (highlights "Labs").
  * @var array    $section_paths      Nav key => list of page URLs that count as "in" that section (directory + detail page).
  * @var string   $current_path       Site_Header::current_path() — current URL path, for the active-page indicator.
  * @var bool     $is_logged_in       Whether a user is logged in.
@@ -217,6 +220,9 @@ $dak_service_total      = array_sum(
 );
 $dak_clinic_list        = isset( $clinics['clinics'] ) ? $clinics['clinics'] : array();
 $dak_clinic_cities      = isset( $clinics['cities'] ) ? $clinics['cities'] : array();
+$dak_lab_list           = isset( $labs_menu['labs'] ) ? $labs_menu['labs'] : array();
+$dak_lab_cities         = isset( $labs_menu['cities'] ) ? $labs_menu['cities'] : array();
+$labs_url               = isset( $labs_url ) ? (string) $labs_url : '';
 $dak_home_url           = home_url( '/' );
 $dak_is_home            = '' === $current_path;
 $dak_phone_href         = '' !== $phone ? 'tel:' . preg_replace( '/[^0-9+]/', '', $phone ) : '';
@@ -330,6 +336,11 @@ $dak_nav_strings = array(
 	'clinicOne'   => __( '%d clinic.', 'doctor-ak-portal' ),
 	/* translators: %d: number of clinics found. */
 	'clinicMany'  => __( '%d clinics.', 'doctor-ak-portal' ),
+	'noLabs'      => __( 'No labs found.', 'doctor-ak-portal' ),
+	/* translators: %d: number of labs found. */
+	'labOne'      => __( '%d lab.', 'doctor-ak-portal' ),
+	/* translators: %d: number of labs found. */
+	'labMany'     => __( '%d labs.', 'doctor-ak-portal' ),
 );
 ?>
 <header class="dak-portal dak-site-header" id="dak-site-header" data-dak-nav-strings="<?php echo esc_attr( wp_json_encode( $dak_nav_strings ) ); ?>">
@@ -632,7 +643,83 @@ $dak_nav_strings = array(
 						</li>
 					<?php endif; ?>
 
-					<?php // Lab tests are reached from "Book Now" → "Book a lab test", not the main menu. ?>
+					<?php if ( $dak_lab_list && '' !== $lab_tests_url ) : ?>
+						<li class="dak-nav-item has-panel" data-dak-nav-item="labs">
+							<?php $dak_nav_trigger( 'labs', __( 'Labs', 'doctor-ak-portal' ), ! empty( $labs_current ) ); ?>
+							<div class="dak-nav-panel" id="dak-nav-panel-labs" hidden>
+								<div class="dak-nav-panel-card">
+									<div class="dak-nav-panel-search" role="search" data-dak-search-kind="labs">
+										<?php
+										$dak_search_box(
+											array(
+												'id'          => 'dak-nav-search-labs',
+												'label'       => __( 'Search labs by name or area', 'doctor-ak-portal' ),
+												'placeholder' => __( 'Search by lab name, area or city', 'doctor-ak-portal' ),
+											)
+										);
+										?>
+										<a class="dak-nav-search-submit dak-nav-labs-book" href="<?php echo esc_url( $lab_tests_url ); ?>">
+											<?php echo $dak_header_icons['flask']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?>
+											<span><?php esc_html_e( 'Book a lab test', 'doctor-ak-portal' ); ?></span>
+										</a>
+									</div>
+									<p class="dak-sr-only" id="dak-nav-search-labs-status" aria-live="polite" data-dak-nav-search-status></p>
+
+									<?php if ( count( $dak_lab_cities ) > 1 ) : ?>
+										<div class="dak-nav-chips" role="group" aria-label="<?php esc_attr_e( 'Filter labs by city', 'doctor-ak-portal' ); ?>">
+											<button type="button" class="dak-nav-chip" data-dak-nav-city="" aria-pressed="true">
+												<?php esc_html_e( 'All cities', 'doctor-ak-portal' ); ?>
+												<span class="dak-nav-chip-count"><?php echo esc_html( number_format_i18n( count( $dak_lab_list ) ) ); ?></span>
+											</button>
+											<?php foreach ( $dak_lab_cities as $dak_city ) : ?>
+												<button type="button" class="dak-nav-chip" data-dak-nav-city="<?php echo esc_attr( $dak_city['slug'] ); ?>" data-dak-nav-city-label="<?php echo esc_attr( $dak_city['label'] ); ?>" aria-pressed="false">
+													<?php echo esc_html( $dak_city['label'] ); ?>
+													<span class="dak-nav-chip-count"><?php echo esc_html( number_format_i18n( $dak_city['count'] ) ); ?></span>
+												</button>
+											<?php endforeach; ?>
+										</div>
+									<?php endif; ?>
+
+									<div class="dak-nav-panel-body">
+										<ul class="dak-nav-clinics dak-nav-labs" data-dak-nav-group>
+											<?php foreach ( $dak_lab_list as $dak_lab ) : ?>
+												<li data-dak-nav-match="<?php echo esc_attr( mb_strtolower( $dak_lab['name'] . ',' . $dak_lab['place'] ) ); ?>" data-dak-nav-city="<?php echo esc_attr( $dak_lab['city'] ); ?>">
+													<a class="dak-nav-result" href="<?php echo esc_url( $dak_lab['url'] ? $dak_lab['url'] : $labs_url ); ?>">
+														<?php if ( '' !== $dak_lab['logo'] ) : ?>
+															<span class="dak-nav-result-icon dak-nav-lab-logo"><img src="<?php echo esc_url( $dak_lab['logo'] ); ?>" alt="" loading="lazy" decoding="async" width="36" height="36"></span>
+														<?php else : ?>
+															<span class="dak-nav-result-icon dak-nav-lab-initials" aria-hidden="true"><?php echo esc_html( $dak_lab['initials'] ); ?></span>
+														<?php endif; ?>
+														<span class="dak-nav-result-text">
+															<span class="dak-nav-result-title"><?php echo esc_html( $dak_lab['name'] ); ?></span>
+															<span class="dak-nav-result-meta">
+																<?php echo esc_html( $dak_lab['place'] ); ?>
+																<?php if ( $dak_lab['home'] ) : ?>
+																	<span class="dak-nav-lab-home"><?php esc_html_e( 'Home collection', 'doctor-ak-portal' ); ?></span>
+																<?php endif; ?>
+															</span>
+														</span>
+													</a>
+												</li>
+											<?php endforeach; ?>
+										</ul>
+
+										<div class="dak-nav-empty" data-dak-nav-empty hidden>
+											<p class="dak-nav-empty-title" data-dak-nav-empty-title></p>
+											<p class="dak-nav-empty-text"><?php esc_html_e( 'Try another name or area, or choose “All cities”.', 'doctor-ak-portal' ); ?></p>
+										</div>
+									</div>
+
+									<div class="dak-nav-panel-foot dak-nav-labs-foot">
+										<span class="dak-nav-labs-note"><?php esc_html_e( 'Compare prices, book a lab visit or home sample collection.', 'doctor-ak-portal' ); ?></span>
+										<?php if ( '' !== $labs_url ) : ?>
+											<?php $dak_view_all( $labs_url, __( 'View all labs', 'doctor-ak-portal' ) ); ?>
+										<?php endif; ?>
+									</div>
+								</div>
+							</div>
+						</li>
+					<?php endif; ?>
 
 					<?php if ( ! empty( $symptom_checker_nav_url ) ) : ?>
 						<?php $dak_symptom_current = $dak_path_of( $symptom_checker_nav_url ) === $current_path; ?>

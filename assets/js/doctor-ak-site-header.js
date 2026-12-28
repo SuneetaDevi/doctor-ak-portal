@@ -16,7 +16,7 @@
  *
  * Panel searches filter what's already in the panel (no requests):
  * doctors by name or specialty (the same match the doctors directory uses),
- * services by name across every category, clinics by name, area or city
+ * services by name across every category, clinics and labs by name, area or city
  * (plus the city chips).
  *
  * Also: keeps --dak-site-header-offset (sticky bar + WP toolbar height) on
@@ -444,7 +444,7 @@
 					searchDoctors( card, input.value );
 				} else if ( 'services' === kind ) {
 					searchServices( card, input.value );
-				} else if ( 'clinics' === kind ) {
+				} else if ( 'clinics' === kind || 'labs' === kind ) {
 					filterClinics( card );
 				}
 			};
@@ -717,7 +717,7 @@
 		setStatus( card, 0 === total ? t( 'noMatches' ) : count( 'serviceOne', 'serviceMany', total ) );
 	}
 
-	/* ------------------------------------------------------------ Clinics */
+	/* ------------------------------------------------------------ Clinics (and Labs) */
 
 	function initClinicCities() {
 		header.querySelectorAll( '[data-dak-nav-city]' ).forEach( function ( chip ) {
@@ -757,7 +757,10 @@
 		var label = cityLabel ? ( typed ? t( 'inCity', [ typed, cityLabel ] ) : cityLabel ) : typed;
 
 		showEmpty( card, label, 0 === total );
-		setStatus( card, '' === query && '' === city ? '' : ( 0 === total ? t( 'noClinics' ) : count( 'clinicOne', 'clinicMany', total ) ) );
+		// The Labs menu shares this list behaviour; only its wording differs.
+		var labs = !! card.querySelector( '[data-dak-search-kind="labs"]' );
+
+		setStatus( card, '' === query && '' === city ? '' : ( 0 === total ? t( labs ? 'noLabs' : 'noClinics' ) : ( labs ? count( 'labOne', 'labMany', total ) : count( 'clinicOne', 'clinicMany', total ) ) ) );
 
 		// "Search all clinics" keeps the chosen city too.
 		var cityField = card.querySelector( '[data-dak-nav-city-field]' );

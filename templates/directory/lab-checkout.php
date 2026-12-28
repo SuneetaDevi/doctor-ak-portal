@@ -77,10 +77,9 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 			<p><?php echo esc_html( ! empty( $online_payment ) ? __( 'Choose how to give your sample and when, then pay now online, later, or at collection.', 'doctor-ak-portal' ) : __( 'Choose how to give your sample and when, and confirm. You pay at collection.', 'doctor-ak-portal' ) ); ?></p>
 		</div>
 		<ol class="dak-labs-progress" aria-label="<?php esc_attr_e( 'Booking steps', 'doctor-ak-portal' ); ?>">
-			<li class="is-done"><span><?php echo $icons['check']; ?></span><?php esc_html_e( 'Location', 'doctor-ak-portal' ); ?></li>
 			<li class="is-done"><span><?php echo $icons['check']; ?></span><?php esc_html_e( 'Tests', 'doctor-ak-portal' ); ?></li>
 			<li class="is-done"><span><?php echo $icons['check']; ?></span><?php esc_html_e( 'Choose a lab', 'doctor-ak-portal' ); ?></li>
-			<li class="is-current" aria-current="step"><span>4</span><?php esc_html_e( 'Time & confirm', 'doctor-ak-portal' ); ?></li>
+			<li class="is-current" aria-current="step"><span>3</span><?php esc_html_e( 'Time & confirm', 'doctor-ak-portal' ); ?></li>
 		</ol>
 	</header>
 

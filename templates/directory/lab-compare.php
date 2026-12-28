@@ -6,8 +6,9 @@
  * that can take the whole cart, side by side (a horizontal row of columns
  * on wide screens, stacked cards on phones): total price, distance, rating,
  * home collection and lab-visit times. "Choose this lab" goes to checkout
- * with that lab. Labs missing some tests are listed underneath. Without a
- * location yet, the page asks for it first.
+ * with that lab. Labs missing some tests are listed underneath. There is
+ * no location form: without a location yet, every lab shows and the page
+ * script detects the patient's city and reloads with the labs there.
  *
  * doctor-ak-lab-tests-page.js re-sorts (price / distance / rating) and,
  * when the patient shares their device location, replaces the distances
@@ -107,16 +108,15 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 					$location
 						/* translators: %s: e.g. "Clifton, Karachi". */
 						? sprintf( __( 'Labs near %s that offer everything in your cart — compare price, distance and patient ratings, then choose one.', 'doctor-ak-portal' ), $dak_place )
-						: __( 'Tell us where you are to see the labs near you for the tests in your cart.', 'doctor-ak-portal' )
+						: __( 'Labs that offer everything in your cart — compare price, distance and patient ratings, then choose one.', 'doctor-ak-portal' )
 				);
 				?>
 			</p>
 		</div>
 		<ol class="dak-labs-progress" aria-label="<?php esc_attr_e( 'Booking steps', 'doctor-ak-portal' ); ?>">
-			<li class="is-done"><span><?php echo $icons['check']; ?></span><?php esc_html_e( 'Location', 'doctor-ak-portal' ); ?></li>
 			<li class="is-done"><span><?php echo $icons['check']; ?></span><?php esc_html_e( 'Tests', 'doctor-ak-portal' ); ?></li>
-			<li class="is-current" aria-current="step"><span>3</span><?php esc_html_e( 'Choose a lab', 'doctor-ak-portal' ); ?></li>
-			<li><span>4</span><?php esc_html_e( 'Time & confirm', 'doctor-ak-portal' ); ?></li>
+			<li class="is-current" aria-current="step"><span>2</span><?php esc_html_e( 'Choose a lab', 'doctor-ak-portal' ); ?></li>
+			<li><span>3</span><?php esc_html_e( 'Time & confirm', 'doctor-ak-portal' ); ?></li>
 		</ol>
 	</header>
 
@@ -124,20 +124,12 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 		<div class="dak-alert dak-alert-info dak-labs-co-alert" role="status"><?php esc_html_e( 'Something in your cart can no longer be booked online, so we took it out.', 'doctor-ak-portal' ); ?></div>
 	<?php endif; ?>
 
-	<?php if ( ! $location && ( ! $quote['package'] || $quote['package_labs'] > 1 ) ) : ?>
-		<section class="dak-labs-card dak-labs-loc dak-labs-loc-compare" aria-labelledby="dak-cmp-loc-title">
-			<h2 id="dak-cmp-loc-title"><span class="dak-labs-num"><?php echo $icons['pin']; ?></span><?php esc_html_e( 'Where are you?', 'doctor-ak-portal' ); ?></h2>
-			<p class="dak-labs-co-hint"><?php esc_html_e( 'We’ll show the labs in your city, and how far each one is.', 'doctor-ak-portal' ); ?></p>
-			<?php
-			$dak_cities   = $cities;
-			$dak_location = null;
-			$dak_action   = $compare_url;
-			$dak_submit   = __( 'Show labs', 'doctor-ak-portal' );
-			$dak_id       = 'dak-cmp-loc';
-			include __DIR__ . '/lab-location-form.php';
-			?>
-		</section>
-	<?php elseif ( ! $quote['count'] ) : ?>
+	<?php if ( ! $location ) : ?>
+		<?php // For the page script: detect the patient's city (no form). ?>
+		<script type="application/json" data-dak-loc-cities><?php echo wp_json_encode( Lab_Geo::script_data(), JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
+	<?php endif; ?>
+
+	<?php if ( ! $quote['count'] ) : ?>
 		<section class="dak-labs-card dak-labs-co-empty">
 			<span class="dak-labs-co-empty-icon"><?php echo $icons['cart']; ?></span>
 			<h2><?php esc_html_e( 'Your cart is empty', 'doctor-ak-portal' ); ?></h2>
@@ -176,8 +168,7 @@ $dak_tel   = '' !== $phone ? preg_replace( '/[^0-9+]/', '', $phone ) : '';
 			<div class="dak-labs-cmp-bar-item">
 				<?php echo $icons['pin']; ?>
 				<span>
-					<strong><?php echo esc_html( '' !== $dak_place ? $dak_place : __( 'Location not set', 'doctor-ak-portal' ) ); ?></strong>
-					<a href="<?php echo esc_url( $landing_url ); ?>#dak-labs-location"><?php esc_html_e( 'Change', 'doctor-ak-portal' ); ?></a>
+					<strong><?php echo esc_html( '' !== $dak_place ? $dak_place : __( 'All cities', 'doctor-ak-portal' ) ); ?></strong>
 				</span>
 			</div>
 			<div class="dak-labs-cmp-bar-item">

@@ -1005,6 +1005,70 @@ body.admin-bar .dak-site-header {
 	gap: 4px 12px !important;
 }
 
+/* Labs: the Clinics layout, with each lab's logo (or initials), a "Home
+   collection" tag, and "Book a lab test" as the panel's main action. */
+.dak-site-header .dak-nav-search-submit.dak-nav-labs-book {
+	gap: 8px !important;
+	background: var( --hdr-primary ) !important;
+	color: #fff !important;
+	text-decoration: none !important;
+}
+
+.dak-site-header .dak-nav-search-submit.dak-nav-labs-book:hover {
+	background: var( --hdr-primary-dark, var( --hdr-primary ) ) !important;
+	filter: brightness( 0.95 ) !important;
+}
+
+.dak-nav-labs-book svg {
+	width: 18px !important;
+	height: 18px !important;
+}
+
+.dak-nav-result-icon.dak-nav-lab-logo {
+	overflow: hidden !important;
+	border: 1px solid var( --hdr-border ) !important;
+	background: #fff !important;
+}
+
+.dak-nav-lab-logo img {
+	display: block !important;
+	width: 100% !important;
+	height: 100% !important;
+	object-fit: contain !important;
+	padding: 3px !important;
+}
+
+.dak-nav-result-icon.dak-nav-lab-initials {
+	font-size: 0.8125rem !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.02em !important;
+}
+
+.dak-nav-lab-home {
+	display: inline-flex !important;
+	align-items: center !important;
+	margin-left: 6px !important;
+	padding: 1px 7px !important;
+	border-radius: 999px !important;
+	background: var( --hdr-tint ) !important;
+	color: var( --hdr-primary ) !important;
+	font-size: 0.6875rem !important;
+	font-weight: 700 !important;
+	white-space: nowrap !important;
+}
+
+.dak-nav-panel-foot.dak-nav-labs-foot {
+	justify-content: space-between !important;
+	align-items: center !important;
+	flex-wrap: wrap !important;
+	gap: 8px 16px !important;
+}
+
+.dak-nav-labs-note {
+	font-size: 0.875rem !important;
+	color: var( --hdr-muted ) !important;
+}
+
 /* ---------------------------------------------------------------- Book Now */
 
 .dak-site-header-actions {
@@ -1223,9 +1287,12 @@ html[data-theme='dark'] .dak-site-header .dak-site-header-cta[aria-expanded='tru
 /* Narrowest desktop widths, just above the drawer: a little less room per
    menu link so the full menu and both buttons still fit on one row. */
 @media ( max-width: 1079px ) and ( min-width: 1024px ) {
+	/* Slightly smaller text too, since the Labs item joined the menu (and
+	   the lab-test cart button sits beside Book Now on lab pages). */
 	.dak-nav-link,
 	.dak-site-header .dak-nav-trigger {
 		padding: 0 7px !important;
+		font-size: 0.875rem !important;
 	}
 
 	.dak-nav-link.is-current::after,
@@ -1487,6 +1554,14 @@ html[data-theme='dark'] .dak-site-header .dak-site-header-cta[aria-expanded='tru
 	.dak-nav-clinics,
 	.dak-nav-link-list {
 		grid-template-columns: minmax( 0, 1fr ) !important;
+	}
+
+	.dak-nav-labs-note {
+		display: none !important;
+	}
+
+	.dak-site-header .dak-nav-search-submit.dak-nav-labs-book {
+		order: -1 !important;
 	}
 
 	.dak-nav-results {

@@ -7581,3 +7581,309 @@ html[data-theme='dark'] .dak-home .dak-home-clinic-avatar.has-logo {
 	border-color: var( --dak-primary ) !important;
 	background: #fff !important;
 }
+
+/* ==========================================================================
+   Lab tests section: "Our partner labs" running line. Every partner lab as a
+   card (logo or initials, name, area, tags) moving slowly to the left in a
+   seamless loop — two identical tracks, the inner strip slides by exactly
+   one track's width. Pauses while pointed at or when a card has keyboard
+   focus; with reduced motion it's a plain row that scrolls sideways.
+   ========================================================================== */
+
+.dak-home-labs-partners {
+	margin: 20px 0 0 !important;
+	padding: 22px 0 18px !important;
+	background: var( --dak-bg-card ) !important;
+	border: 1px solid var( --dak-labs-border ) !important;
+	border-radius: 22px !important;
+	overflow: hidden !important;
+}
+
+.dak-home-labs-partners-head {
+	display: flex !important;
+	align-items: center !important;
+	justify-content: space-between !important;
+	flex-wrap: wrap !important;
+	gap: 10px 16px !important;
+	margin: 0 0 16px !important;
+	padding: 0 24px !important;
+}
+
+.dak-home .dak-home-labs-partners-title {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 10px !important;
+	margin: 0 !important;
+	font-family: var( --dak-font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif ) !important;
+	font-size: 20px !important;
+	font-weight: 700 !important;
+	line-height: 1.25 !important;
+	text-transform: none !important;
+	color: var( --dak-labs-ink ) !important;
+}
+
+.dak-home-labs-partners-count {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	min-width: 28px !important;
+	height: 24px !important;
+	padding: 0 8px !important;
+	border-radius: 999px !important;
+	background: var( --dak-labs-mint ) !important;
+	border: 1px solid var( --dak-labs-mint-border ) !important;
+	color: var( --dak-labs-green ) !important;
+	font-size: 13px !important;
+	font-weight: 700 !important;
+}
+
+.dak-home-labs-partners-actions {
+	display: flex !important;
+	align-items: center !important;
+	gap: 16px !important;
+}
+
+.dak-home .dak-home-labs-partners-book {
+	min-height: 40px !important;
+	padding: 0 18px !important;
+	font-size: 14px !important;
+	text-decoration: none !important;
+}
+
+/* The viewport: soft fade at both edges. */
+.dak-home-labs-marquee {
+	position: relative !important;
+	overflow: hidden !important;
+	-webkit-mask-image: linear-gradient( 90deg, transparent 0, #000 48px, #000 calc( 100% - 48px ), transparent 100% ) !important;
+	mask-image: linear-gradient( 90deg, transparent 0, #000 48px, #000 calc( 100% - 48px ), transparent 100% ) !important;
+}
+
+.dak-home-labs-marquee-inner {
+	display: flex !important;
+	width: max-content !important;
+	animation: dak-home-labs-run var( --dak-marquee-duration, 40s ) linear infinite !important;
+}
+
+.dak-home-labs-marquee:hover .dak-home-labs-marquee-inner,
+.dak-home-labs-marquee:focus-within .dak-home-labs-marquee-inner {
+	animation-play-state: paused !important;
+}
+
+@keyframes dak-home-labs-run {
+	from {
+		transform: translateX( 0 );
+	}
+	to {
+		transform: translateX( -50% );
+	}
+}
+
+.dak-home ul.dak-home-labs-track {
+	display: flex !important;
+	flex: 0 0 auto !important;
+	gap: 14px !important;
+	margin: 0 !important;
+	padding: 4px 7px 6px !important;
+	list-style: none !important;
+}
+
+.dak-home .dak-home-labs-chip {
+	display: flex !important;
+	flex: 0 0 auto !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+.dak-home .dak-home-labs-chip-link {
+	display: flex !important;
+	align-items: center !important;
+	gap: 14px !important;
+	width: 320px !important;
+	min-height: 92px !important;
+	padding: 14px 16px !important;
+	border: 1px solid var( --dak-labs-border ) !important;
+	border-radius: 18px !important;
+	background: var( --dak-bg-card ) !important;
+	color: var( --dak-labs-ink ) !important;
+	text-decoration: none !important;
+	transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease !important;
+}
+
+.dak-home .dak-home-labs-chip-link:hover,
+.dak-home .dak-home-labs-chip-link:focus-visible {
+	border-color: var( --dak-labs-mint-border ) !important;
+	box-shadow: var( --dak-labs-shadow ) !important;
+	transform: translateY( -2px ) !important;
+	color: var( --dak-labs-ink ) !important;
+}
+
+.dak-home .dak-home-labs-chip-link:focus-visible {
+	outline: 2px solid var( --dak-labs-green ) !important;
+	outline-offset: 2px !important;
+}
+
+.dak-home-labs-chip-logo {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	flex: 0 0 auto !important;
+	width: 56px !important;
+	height: 56px !important;
+	overflow: hidden !important;
+	border: 1px solid var( --dak-labs-border ) !important;
+	border-radius: 14px !important;
+	background: #fff !important;
+}
+
+.dak-home-labs-chip-logo img {
+	display: block !important;
+	width: 100% !important;
+	height: 100% !important;
+	padding: 6px !important;
+	object-fit: contain !important;
+}
+
+.dak-home-labs-chip-logo.is-initials {
+	border-color: var( --dak-labs-mint-border ) !important;
+	background: var( --dak-labs-mint ) !important;
+	color: var( --dak-labs-green ) !important;
+	font-size: 18px !important;
+	font-weight: 800 !important;
+	letter-spacing: 0.02em !important;
+}
+
+.dak-home-labs-chip-body {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 3px !important;
+	min-width: 0 !important;
+}
+
+.dak-home-labs-chip-name {
+	overflow: hidden !important;
+	font-size: 15px !important;
+	font-weight: 700 !important;
+	line-height: 1.3 !important;
+	white-space: nowrap !important;
+	text-overflow: ellipsis !important;
+	color: var( --dak-labs-ink ) !important;
+}
+
+.dak-home-labs-chip-place {
+	display: flex !important;
+	align-items: center !important;
+	gap: 4px !important;
+	overflow: hidden !important;
+	font-size: 13px !important;
+	line-height: 1.35 !important;
+	white-space: nowrap !important;
+	text-overflow: ellipsis !important;
+	color: var( --dak-labs-body ) !important;
+}
+
+.dak-home-labs-chip-place svg {
+	flex: 0 0 auto !important;
+	width: 14px !important;
+	height: 14px !important;
+	color: var( --dak-labs-green ) !important;
+}
+
+.dak-home-labs-chip-tags {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 4px 6px !important;
+	margin-top: 3px !important;
+}
+
+.dak-home-labs-chip-tag {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 3px !important;
+	flex: 0 0 auto !important;
+	padding: 2px 8px !important;
+	border-radius: 999px !important;
+	background: var( --dak-bg-subtle, #f3f6f5 ) !important;
+	color: var( --dak-labs-body ) !important;
+	font-size: 11.5px !important;
+	font-weight: 700 !important;
+	line-height: 1.4 !important;
+	white-space: nowrap !important;
+}
+
+.dak-home-labs-chip-tag.is-home {
+	background: var( --dak-labs-mint ) !important;
+	color: var( --dak-labs-green ) !important;
+}
+
+.dak-home-labs-chip-tag.is-rating svg {
+	width: 12px !important;
+	height: 12px !important;
+	color: #f5a524 !important;
+}
+
+html[data-theme='dark'] .dak-home-labs-chip-tag {
+	background: #18201c !important;
+}
+
+html[data-theme='dark'] .dak-home-labs-chip-tag.is-home {
+	background: var( --dak-labs-mint ) !important;
+}
+
+@media ( max-width: 767px ) {
+	.dak-home-labs-partners {
+		margin-top: 12px !important;
+		padding: 18px 0 14px !important;
+		border-radius: 18px !important;
+	}
+
+	.dak-home-labs-partners-head {
+		padding: 0 16px !important;
+	}
+
+	.dak-home .dak-home-labs-partners-title {
+		font-size: 18px !important;
+	}
+
+	.dak-home-labs-partners-actions {
+		width: 100% !important;
+		justify-content: space-between !important;
+	}
+
+	.dak-home .dak-home-labs-chip-link {
+		width: 270px !important;
+		min-height: 84px !important;
+		padding: 12px 14px !important;
+	}
+
+	.dak-home-labs-chip-logo {
+		width: 48px !important;
+		height: 48px !important;
+	}
+
+	.dak-home-labs-marquee {
+		-webkit-mask-image: linear-gradient( 90deg, transparent 0, #000 20px, #000 calc( 100% - 20px ), transparent 100% ) !important;
+		mask-image: linear-gradient( 90deg, transparent 0, #000 20px, #000 calc( 100% - 20px ), transparent 100% ) !important;
+	}
+}
+
+/* Motion off: no running line — the real cards in one row that scrolls
+   sideways (the copies stay out). */
+@media ( prefers-reduced-motion: reduce ) {
+	.dak-home-labs-marquee {
+		overflow-x: auto !important;
+		-webkit-mask-image: none !important;
+		mask-image: none !important;
+		scrollbar-width: thin !important;
+	}
+
+	.dak-home-labs-marquee-inner {
+		animation: none !important;
+		padding: 0 17px !important;
+	}
+
+	.dak-home-labs-track.is-copy,
+	.dak-home-labs-track .dak-home-labs-chip[aria-hidden='true'] {
+		display: none !important;
+	}
+}

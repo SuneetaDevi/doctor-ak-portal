@@ -3753,3 +3753,97 @@
 .dak-labs-cmp-pack s {
 	margin-left: 4px !important;
 }
+
+/* ==========================================================================
+   Hero banner: full width, like the home page's banner.
+   It reaches both edges of the window (whatever container the theme wraps
+   the page in — `calc(50% - 50vw)`, as on the home page; the header's
+   stylesheet hides the scrollbar-width overshoot), its copy sits in the
+   same centred 1180px column as the home banner's, and its height follows
+   the window (never above 540px).
+   ========================================================================== */
+
+.dak-labs-page {
+	padding-top: 0 !important;
+}
+
+.dak-labs-page .dak-labs-hero {
+	--dak-labs-hero-gutter: 2rem;
+	--dak-labs-hero-inline: max( var( --dak-labs-hero-gutter ), calc( ( 100vw - 1180px ) / 2 + 24px ) );
+	width: 100vw !important;
+	max-width: none !important;
+	box-sizing: border-box !important;
+	min-height: clamp( 380px, calc( 100vh - 260px ), 540px ) !important;
+	margin: 0 calc( 50% - 50vw ) 28px !important;
+	padding: clamp( 1.75rem, 5vh, 3rem ) var( --dak-labs-hero-inline ) !important;
+	border-radius: 0 !important;
+	column-gap: clamp( 1.5rem, 4vw, 4rem ) !important;
+	grid-template-columns: minmax( 0, 1.15fr ) minmax( 280px, 0.85fr ) !important;
+}
+
+.dak-labs-page .dak-labs-hero .dak-labs-steps {
+	justify-self: end !important;
+	width: 100% !important;
+	max-width: 420px !important;
+}
+
+@media ( max-width: 1024px ) {
+	.dak-labs-page .dak-labs-hero {
+		--dak-labs-hero-gutter: 1.5rem;
+	}
+}
+
+@media ( max-width: 960px ) {
+	.dak-labs-page .dak-labs-hero {
+		grid-template-columns: minmax( 0, 1fr ) !important;
+		min-height: 0 !important;
+	}
+
+	.dak-labs-page .dak-labs-hero .dak-labs-steps {
+		justify-self: stretch !important;
+		max-width: none !important;
+	}
+}
+
+@media ( max-width: 600px ) {
+	.dak-labs-page .dak-labs-hero {
+		--dak-labs-hero-gutter: 1.25rem;
+		margin-bottom: 20px !important;
+		padding-top: 28px !important;
+		padding-bottom: 28px !important;
+		border-radius: 0 !important;
+	}
+}
+
+/* Where the patient is — detected automatically, shown once known. */
+.dak-labs-locbar {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 6px 10px !important;
+	width: fit-content !important;
+	max-width: 100% !important;
+	margin: 20px 0 0 !important;
+	padding: 9px 16px !important;
+	border: 1px solid var( --dak-labs-line ) !important;
+	border-radius: 999px !important;
+	background: var( --dak-labs-soft ) !important;
+	font-size: 14px !important;
+	color: var( --dak-text ) !important;
+}
+
+.dak-labs-locbar[hidden] {
+	display: none !important;
+}
+
+.dak-labs-locbar svg {
+	flex: none !important;
+	width: 18px !important;
+	height: 18px !important;
+	color: var( --dak-primary ) !important;
+}
+
+.dak-labs-locbar .dak-labs-linkbtn {
+	font-size: 13px !important;
+	cursor: pointer !important;
+}

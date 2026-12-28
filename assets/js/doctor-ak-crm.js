@@ -8,7 +8,8 @@
  * or a timeline per person, a side panel per person
  * (summary, details, possible duplicates, email, tasks, notes, timeline), a
  * Tasks list and — for clinic staff — an Emails tab (group emails and
- * templates) with the email composer shown in the side panel.
+ * templates) with the email composer shown in the side panel, and a
+ * "Doctors" chip: the clinic's active doctors, to email one or many.
  *
  * Everything shown comes from Crm_Handler, which re-checks every action:
  * doctors only ever receive their own patients, and the buttons they
@@ -131,6 +132,8 @@
 		timeline: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 5h8M6 10h10M4 15h6"/></svg>',
 		prev: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12.5 4.5L7 10l5.5 5.5"/></svg>',
 		next: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7.5 4.5L13 10l-5.5 5.5"/></svg>',
+		mail: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M3 5.5l7 5.5 7-5.5"/></svg>',
+		doctor: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10" cy="6" r="3"/><path d="M4 17c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><path d="M13.5 13.5v2.5M12.25 14.75h2.5"/></svg>',
 	};
 
 	/** A decorative icon (the text beside it carries the meaning). */
@@ -429,6 +432,30 @@
 				},
 			}, [ config.views[ key ], undefined === n ? null : h( 'span', { class: 'dak-crm-count', text: String( n ) } ) ] ) );
 		} );
+
+		// Staff: the clinic's doctors — a different list, set apart.
+		if ( staff ) {
+			var docsOn = 'doctors' === state.view;
+
+			box.appendChild( h( 'span', { class: 'dak-crm-view-sep', 'aria-hidden': 'true' } ) );
+			box.appendChild( h( 'button', {
+				type: 'button',
+				role: 'tab',
+				class: 'dak-crm-view is-doctors' + ( docsOn ? ' is-active' : '' ),
+				'aria-selected': docsOn ? 'true' : 'false',
+				title: 'Your panel doctors — to email them',
+				onclick: function () {
+					if ( 'doctors' === state.view ) {
+						return;
+					}
+
+					state.view = 'doctors';
+					state.selected = {};
+					renderBulk();
+					loadDoctors();
+				},
+			}, [ icon( 'doctor' ), 'Doctors', docs.list ? h( 'span', { class: 'dak-crm-count', text: String( docs.list.length ) } ) : null ] ) );
+		}
 	}
 
 	/** List / Calendar / Timeline switch, next to the saved views. */
@@ -890,6 +917,15 @@
 	function load() {
 		var seq = ++loadSeq;
 		var layout = state.layout;
+
+		if ( 'doctors' === state.view ) {
+			return loadDoctors();
+		}
+
+		if ( staff ) {
+			setDoctorsMode( false );
+		}
+
 		var boxes = {
 			list: root.querySelector( '[data-crm-table]' ),
 			calendar: root.querySelector( '[data-crm-calendar]' ),
@@ -2374,6 +2410,467 @@
 	}
 
 	/* ------------------------------------------------------------------
+	 * Doctors view (staff): the clinic's active doctors, to email one or
+	 * many. Not CRM contacts — read live from their accounts (Crm_Doctors).
+	 * ---------------------------------------------------------------- */
+
+	var docs = { list: null, q: '', specialty: '', clinic: '', emailed: '', selected: {}, loading: false };
+
+	/** The box the Doctors view draws into (made on first use). */
+	function doctorsBox() {
+		var people = root.querySelector( '[data-crm-people]' );
+		var box = people.querySelector( '[data-crm-doctors]' );
+
+		if ( ! box ) {
+			box = h( 'div', { class: 'dak-crm-doctors', 'data-crm-doctors': '' } );
+			people.querySelector( '.dak-crm-viewbar' ).insertAdjacentElement( 'afterend', box );
+		}
+
+		return box;
+	}
+
+	/** Switches the People card between patients and doctors. */
+	function setDoctorsMode( on ) {
+		root.querySelector( '[data-crm-people]' ).setAttribute( 'data-mode', on ? 'doctors' : 'people' );
+		doctorsBox().hidden = ! on;
+	}
+
+	function loadDoctors( force ) {
+		setDoctorsMode( true );
+		renderViews();
+
+		if ( docs.list && ! force ) {
+			renderDoctors();
+			return Promise.resolve();
+		}
+
+		var box = doctorsBox();
+
+		docs.loading = true;
+		box.setAttribute( 'aria-busy', 'true' );
+
+		if ( ! docs.list ) {
+			box.textContent = '';
+			box.appendChild( h( 'p', { class: 'dak-crm-loading', role: 'status', text: 'Loading doctors…' } ) );
+		}
+
+		return post( 'doctors', {} ).then( function ( res ) {
+			docs.loading = false;
+			box.removeAttribute( 'aria-busy' );
+
+			if ( res.success ) {
+				docs.list = res.data.doctors || [];
+
+				// Drop selections of doctors no longer listed.
+				Object.keys( docs.selected ).forEach( function ( id ) {
+					if ( ! docById( id ) ) {
+						delete docs.selected[ id ];
+					}
+				} );
+			}
+
+			renderViews();
+
+			if ( 'doctors' === state.view ) {
+				renderDoctors();
+			}
+		} );
+	}
+
+	function docById( id ) {
+		return ( docs.list || [] ).filter( function ( d ) {
+			return String( d.id ) === String( id );
+		} )[ 0 ] || null;
+	}
+
+	/** Doctors matching the search and filters. */
+	function filteredDoctors() {
+		var words = docs.q.toLowerCase().split( /\s+/ ).filter( Boolean );
+		var cutoff = addDays( config.today, -90 );
+
+		return ( docs.list || [] ).filter( function ( d ) {
+			var text = [ d.name, d.email, d.phone ].concat( d.specialties, d.clinics ).join( ' ' ).toLowerCase();
+
+			if ( words.some( function ( w ) {
+				return -1 === text.indexOf( w );
+			} ) ) {
+				return false;
+			}
+
+			if ( docs.specialty && -1 === d.specialties.indexOf( docs.specialty ) ) {
+				return false;
+			}
+
+			if ( docs.clinic && ( '__video' === docs.clinic ? ! d.video : -1 === d.clinics.indexOf( docs.clinic ) ) ) {
+				return false;
+			}
+
+			if ( 'never' === docs.emailed && d.lastEmailed ) {
+				return false;
+			}
+
+			if ( 'stale' === docs.emailed && d.lastEmailed && d.lastEmailed.slice( 0, 10 ) >= cutoff ) {
+				return false;
+			}
+
+			return true;
+		} );
+	}
+
+	function uniqueSorted( lists ) {
+		var seen = {};
+
+		lists.forEach( function ( list ) {
+			list.forEach( function ( v ) {
+				seen[ v ] = true;
+			} );
+		} );
+
+		return Object.keys( seen ).sort( function ( a, b ) {
+			return a.localeCompare( b );
+		} );
+	}
+
+	function doctorAvatar( d, size ) {
+		var initials = d.name.replace( /^Dr\.?\s+/i, '' ).split( /\s+/ ).map( function ( w ) {
+			return w.charAt( 0 );
+		} ).join( '' ).slice( 0, 2 ).toUpperCase();
+		var wrap = h( 'span', { class: 'dak-crm-doc-avatar' + ( 'lg' === size ? ' is-lg' : '' ), 'aria-hidden': 'true' }, [ h( 'span', { text: initials } ) ] );
+
+		if ( d.photo ) {
+			var img = h( 'img', { src: d.photo, alt: '', loading: 'lazy' } );
+
+			img.addEventListener( 'error', function () {
+				img.remove();
+			} );
+			wrap.appendChild( img );
+		}
+
+		return wrap;
+	}
+
+	/** Opens the composer for some doctors (ids) or all of them. */
+	function emailDoctors( ids, trigger ) {
+		var all = ! ids;
+		var count = all ? ( docs.list || [] ).length : ids.length;
+
+		openComposer( {
+			mode: 'group',
+			audience: {
+				type: 'doctors',
+				all: all,
+				ids: ids || [],
+				count: count,
+				label: all ? 'All active doctors (' + count + ')' : ( 1 === count ? '1 selected doctor' : count + ' selected doctors' ),
+			},
+		}, trigger );
+	}
+
+	function renderDoctors() {
+		var box = doctorsBox();
+		var list = docs.list || [];
+
+		box.textContent = '';
+
+		// Toolbar: search and filters, then the email actions.
+		var search = h( 'input', { type: 'search', class: 'dak-crm-input dak-crm-search-input', placeholder: 'Search name, email, specialty, clinic', value: docs.q, 'aria-label': 'Search doctors' } );
+		var specialties = uniqueSorted( list.map( function ( d ) {
+			return d.specialties;
+		} ) );
+		var clinics = uniqueSorted( list.map( function ( d ) {
+			return d.clinics;
+		} ) );
+		var hasVideo = list.some( function ( d ) {
+			return d.video;
+		} );
+
+		var spec = select( [ { id: '', label: 'All specialties' } ].concat( specialties.map( function ( s ) {
+			return { id: s, label: s };
+		} ) ), docs.specialty, { class: 'dak-crm-input dak-crm-quick' + ( docs.specialty ? ' is-set' : '' ), 'aria-label': 'Specialty' } );
+		var clin = select( [ { id: '', label: 'All clinics' } ].concat( hasVideo ? [ { id: '__video', label: 'Video consultation' } ] : [] ).concat( clinics.map( function ( s ) {
+			return { id: s, label: s };
+		} ) ), docs.clinic, { class: 'dak-crm-input dak-crm-quick' + ( docs.clinic ? ' is-set' : '' ), 'aria-label': 'Clinic' } );
+		var emailed = select( [
+			{ id: '', label: 'Any email history' },
+			{ id: 'never', label: 'Never emailed' },
+			{ id: 'stale', label: 'Not emailed in 90 days' },
+		], docs.emailed, { class: 'dak-crm-input dak-crm-quick' + ( docs.emailed ? ' is-set' : '' ), 'aria-label': 'Email history' } );
+
+		search.addEventListener( 'input', function () {
+			docs.q = search.value;
+			renderDoctorRows();
+		} );
+		[ [ spec, 'specialty' ], [ clin, 'clinic' ], [ emailed, 'emailed' ] ].forEach( function ( pair ) {
+			pair[ 0 ].addEventListener( 'change', function () {
+				docs[ pair[ 1 ] ] = pair[ 0 ].value;
+				pair[ 0 ].classList.toggle( 'is-set', !! pair[ 0 ].value );
+				renderDoctorRows();
+			} );
+		} );
+
+		box.appendChild( h( 'div', { class: 'dak-crm-doc-intro' }, [
+			h( 'p', { class: 'dak-crm-help', text: 'Active doctors on your panel. Tick doctors to email them together, or open one for their details and the emails they’ve had from the CRM.' } ),
+		] ) );
+
+		box.appendChild( h( 'div', { class: 'dak-crm-toolbar dak-crm-doc-toolbar' }, [
+			h( 'label', { class: 'dak-crm-search' }, [ icon( 'search' ), search ] ),
+			spec,
+			clin,
+			emailed,
+			h( 'span', { class: 'dak-crm-toolbar-gap' } ),
+			list.length ? btn( 'Email all doctors (' + list.length + ')', 'dak-button-secondary', function ( e ) {
+				emailDoctors( null, e.currentTarget );
+			} ) : null,
+		] ) );
+
+		box.appendChild( h( 'div', { class: 'dak-crm-bulk dak-crm-doc-bulk', 'data-crm-doc-bulk': '', hidden: true } ) );
+		box.appendChild( h( 'p', { class: 'dak-crm-summary', 'aria-live': 'polite', 'data-crm-doc-summary': '' } ) );
+		box.appendChild( h( 'div', { class: 'dak-crm-table-wrap', 'data-crm-doc-table': '' } ) );
+
+		renderDoctorRows();
+	}
+
+	function renderDoctorBulk() {
+		var bar = root.querySelector( '[data-crm-doc-bulk]' );
+		var ids = Object.keys( docs.selected ).map( Number );
+
+		if ( ! bar ) {
+			return;
+		}
+
+		bar.textContent = '';
+		bar.hidden = ! ids.length;
+
+		if ( ! ids.length ) {
+			return;
+		}
+
+		bar.appendChild( h( 'strong', { text: ids.length + ( 1 === ids.length ? ' doctor selected' : ' doctors selected' ) } ) );
+		bar.appendChild( btn( 1 === ids.length ? 'Email this doctor' : 'Email these ' + ids.length + ' doctors', 'dak-button-primary', function ( e ) {
+			emailDoctors( ids, e.currentTarget );
+		} ) );
+		bar.appendChild( btn( 'Clear selection', 'dak-button-secondary', function () {
+			docs.selected = {};
+			renderDoctorRows();
+		} ) );
+	}
+
+	function renderDoctorRows() {
+		var wrap = root.querySelector( '[data-crm-doc-table]' );
+		var summary = root.querySelector( '[data-crm-doc-summary]' );
+		var rows = filteredDoctors();
+		var total = ( docs.list || [] ).length;
+
+		if ( ! wrap ) {
+			return;
+		}
+
+		wrap.textContent = '';
+		summary.textContent = rows.length === total
+			? total + ( 1 === total ? ' active doctor.' : ' active doctors.' )
+			: rows.length + ' of ' + total + ' doctors match.';
+
+		renderDoctorBulk();
+
+		if ( ! total ) {
+			wrap.appendChild( h( 'div', { class: 'dak-crm-empty', text: 'No active doctors yet. Doctors appear here once their registration is approved.' } ) );
+			return;
+		}
+
+		if ( ! rows.length ) {
+			wrap.appendChild( h( 'div', { class: 'dak-crm-empty', text: 'No doctors match. Try another search or clear the filters.' } ) );
+			return;
+		}
+
+		var allOn = rows.every( function ( d ) {
+			return docs.selected[ d.id ] || ! d.hasEmail;
+		} );
+		var all = h( 'input', { type: 'checkbox', checked: allOn, 'aria-label': 'Select all doctors shown' } );
+
+		all.addEventListener( 'change', function () {
+			rows.forEach( function ( d ) {
+				if ( all.checked && d.hasEmail ) {
+					docs.selected[ d.id ] = true;
+				} else {
+					delete docs.selected[ d.id ];
+				}
+			} );
+			renderDoctorRows();
+		} );
+
+		var head = [ h( 'th', { scope: 'col', class: 'dak-crm-col-check' }, [ all ] ) ];
+
+		[ 'Doctor', 'Contact', 'Clinics', 'Last emailed', 'Actions' ].forEach( function ( t ) {
+			head.push( h( 'th', { scope: 'col', class: 'Actions' === t ? 'dak-crm-col-actions' : null, text: t } ) );
+		} );
+
+		var tbody = h( 'tbody' );
+
+		rows.forEach( function ( d ) {
+			var check = h( 'input', { type: 'checkbox', checked: !! docs.selected[ d.id ], disabled: ! d.hasEmail, 'aria-label': 'Select ' + d.name, title: d.hasEmail ? null : 'No valid email address' } );
+
+			check.addEventListener( 'change', function () {
+				if ( check.checked ) {
+					docs.selected[ d.id ] = true;
+				} else {
+					delete docs.selected[ d.id ];
+				}
+
+				check.closest( 'tr' ).classList.toggle( 'is-selected', check.checked );
+				renderDoctorBulk();
+			} );
+
+			var clinicChips = d.clinics.slice( 0, 2 ).map( function ( c ) {
+				return h( 'span', { class: 'dak-crm-doc-chip', title: c, text: c } );
+			} );
+
+			if ( d.clinics.length > 2 ) {
+				clinicChips.push( h( 'span', { class: 'dak-crm-doc-chip is-more', title: d.clinics.slice( 2 ).join( ', ' ), text: '+' + ( d.clinics.length - 2 ) } ) );
+			}
+
+			if ( d.video ) {
+				clinicChips.push( h( 'span', { class: 'dak-crm-doc-chip is-video', text: 'Video' } ) );
+			}
+
+			var mailBtn = iconBtn( 'mail', 'Email ' + d.name, d.hasEmail ? 'Write an email' : 'No valid email address', function ( e ) {
+				if ( d.hasEmail ) {
+					openComposer( { mode: 'single', doctor: d }, e.currentTarget );
+				}
+			}, ! d.hasEmail );
+
+			tbody.appendChild( h( 'tr', { 'data-row': '', class: docs.selected[ d.id ] ? 'is-selected' : null }, [
+				h( 'td', { class: 'dak-crm-col-check dak-col-select', 'data-label': 'Select' }, [ check ] ),
+				h( 'td', { 'data-label': 'Doctor', class: 'dak-crm-col-name dak-col-primary' }, [
+					h( 'span', { class: 'dak-crm-doc-cell' }, [
+						doctorAvatar( d ),
+						h( 'span', { class: 'dak-crm-doc-id' }, [
+							h( 'button', { type: 'button', class: 'dak-crm-name', text: d.name, 'aria-label': 'Open ' + d.name, onclick: function ( e ) {
+								openDoctorPanel( d.id, e.currentTarget );
+							} } ),
+							h( 'span', { class: 'dak-cell-sub', text: d.specialties.length ? d.specialties.join( ', ' ) : 'No specialty set' } ),
+						] ),
+					] ),
+				] ),
+				h( 'td', { 'data-label': 'Contact' }, [
+					d.email ? h( 'span', { class: 'dak-crm-clip' + ( d.hasEmail ? '' : ' dak-crm-doc-bad' ), title: d.email, text: d.email } ) : h( 'span', { class: 'dak-cell-sub', text: 'No email' } ),
+					d.phone ? h( 'span', { class: 'dak-cell-sub', text: d.phone } ) : null,
+				] ),
+				h( 'td', { 'data-label': 'Clinics' }, [ clinicChips.length ? h( 'span', { class: 'dak-crm-doc-chips' }, clinicChips ) : h( 'span', { class: 'dak-cell-sub', text: '—' } ) ] ),
+				h( 'td', { 'data-label': 'Last emailed', class: 'dak-crm-nowrap' }, [
+					d.lastEmailed ? h( 'span', { text: relative( d.lastEmailed ) } ) : h( 'span', { class: 'dak-cell-sub', text: 'Never' } ),
+					d.emailCount ? h( 'span', { class: 'dak-cell-sub', text: d.emailCount + ( 1 === d.emailCount ? ' email' : ' emails' ) } ) : null,
+				] ),
+				h( 'td', { 'data-label': 'Actions', class: 'dak-crm-col-actions' }, [ h( 'span', { class: 'dak-crm-row-actions' }, [ mailBtn ] ) ] ),
+			] ) );
+		} );
+
+		wrap.appendChild( h( 'table', { class: 'dak-data-table dak-crm-table dak-crm-doc-table' }, [ h( 'thead', {}, [ h( 'tr', {}, head ) ] ), tbody ] ) );
+	}
+
+	function openDoctorPanel( id, trigger ) {
+		showDrawer( trigger );
+		panelBody.appendChild( h( 'p', { class: 'dak-crm-loading', role: 'status', text: 'Loading…' } ) );
+		drawer.querySelector( '.dak-crm-panel' ).focus();
+
+		post( 'doctor', { doctor_id: id } ).then( function ( res ) {
+			if ( res.success ) {
+				renderDoctorPanel( res.data );
+			} else {
+				closePanel();
+			}
+		} );
+	}
+
+	function renderDoctorPanel( d ) {
+		panelBody.textContent = '';
+
+		var contactLine = [];
+
+		if ( d.phone ) {
+			contactLine.push( h( 'a', { href: 'tel:' + d.phone.replace( /[^0-9+]/g, '' ), text: d.phone } ) );
+		}
+
+		if ( d.email ) {
+			contactLine.push( h( 'a', { href: 'mailto:' + d.email, text: d.email } ) );
+		}
+
+		panelBody.appendChild( h( 'header', { class: 'dak-crm-panel-head dak-crm-doc-head' }, [
+			doctorAvatar( d, 'lg' ),
+			h( 'div', {}, [
+				h( 'h2', { id: 'dak-crm-panel-title', text: d.name } ),
+				h( 'p', { class: 'dak-crm-panel-meta' }, [
+					h( 'span', { class: 'dak-crm-badge', text: 'Doctor' } ),
+					h( 'span', { class: 'dak-cell-sub', text: d.specialties.length ? d.specialties.join( ', ' ) : 'No specialty set' } ),
+				] ),
+				contactLine.length ? h( 'p', { class: 'dak-crm-panel-contact' }, contactLine ) : null,
+			] ),
+		] ) );
+
+		panelBody.appendChild( h( 'dl', { class: 'dak-crm-stats' }, [
+			[ 'Clinics', String( d.clinics.length ) + ( d.video ? ' + video' : '' ) ],
+			[ 'Emails from the CRM', String( d.emailCount || 0 ) ],
+			[ 'Last emailed', d.lastEmailed ? fmtDate( d.lastEmailed ) : 'Never' ],
+		].map( function ( pair ) {
+			return h( 'div', {}, [ h( 'dt', { text: pair[ 0 ] } ), h( 'dd', { text: pair[ 1 ] } ) ] );
+		} ) ) );
+
+		panelBody.appendChild( section( 'Email', [
+			d.hasEmail
+				? h( 'p', { class: 'dak-crm-help', text: 'Emails to doctors go out as clinic messages (no unsubscribe link) and are kept in the history below.' } )
+				: h( 'p', { class: 'dak-crm-help', text: 'This doctor has no valid email address on their account, so they can’t be emailed.' } ),
+			h( 'div', { class: 'dak-crm-actions' }, [
+				d.hasEmail ? btn( 'Write an email', 'dak-button-primary', function () {
+					openComposer( { mode: 'single', doctor: d } );
+				} ) : null,
+				d.profileUrl ? h( 'a', { class: 'dak-button dak-button-secondary dak-button-sm', href: d.profileUrl, target: '_blank', rel: 'noopener', text: 'View public profile' } ) : null,
+			] ),
+		] ) );
+
+		panelBody.appendChild( section( 'Clinics', [
+			d.clinics.length || d.video ? h( 'ul', { class: 'dak-crm-doc-clinics' }, d.clinics.map( function ( c ) {
+				return h( 'li', { text: c } );
+			} ).concat( d.video ? [ h( 'li', { class: 'is-video', text: 'Video consultation' } ) ] : [] ) ) : h( 'p', { class: 'dak-crm-help', text: 'No clinics set up.' } ),
+		] ) );
+
+		var list = h( 'ol', { class: 'dak-crm-timeline' } );
+
+		( d.history || [] ).forEach( function ( m ) {
+			var detail = [];
+
+			if ( m.campaign ) {
+				detail.push( 'Group email “' + m.campaign + '”' );
+			}
+
+			if ( 'sent' !== m.status ) {
+				detail.push( m.statusLabel + ( m.error ? ': ' + m.error : '' ) );
+			}
+
+			if ( m.by ) {
+				detail.push( 'by ' + m.by );
+			}
+
+			list.appendChild( h( 'li', { class: 'is-email' }, [
+				h( 'span', { class: 'dak-crm-tl-type', text: 'Email' } ),
+				h( 'span', { class: 'dak-crm-tl-body' }, [
+					h( 'strong', { text: m.subject } ),
+					detail.length ? h( 'span', { class: 'dak-crm-tl-detail', text: detail.join( ' · ' ) } ) : null,
+					m.body ? h( 'details', { class: 'dak-crm-tl-message' }, [
+						h( 'summary', { text: 'Show message' } ),
+						h( 'div', { class: 'dak-crm-prewrap', text: m.body } ),
+					] ) : null,
+					m.campaignId ? h( 'button', { type: 'button', class: 'dak-crm-linkish', text: 'Open group email', onclick: function () {
+						openCampaign( m.campaignId );
+					} } ) : null,
+				] ),
+				m.at ? h( 'time', { datetime: m.at, text: fmtDateTime( m.at ) } ) : null,
+			] ) );
+		} );
+
+		panelBody.appendChild( section( 'Email history', [ ( d.history || [] ).length ? list : h( 'p', { class: 'dak-crm-help', text: 'No emails from the CRM yet.' } ) ] ) );
+		focusTitle();
+	}
+
+	/* ------------------------------------------------------------------
 	 * Tasks tab
 	 * ---------------------------------------------------------------- */
 
@@ -3057,14 +3554,19 @@
 	/**
 	 * The email composer, in the side panel.
 	 *
-	 * @param {Object} opts { mode: 'group'|'single'|'template', audience: { type: 'filter'|'ids', ids, label, count }, contact, template }
+	 * @param {Object} opts { mode: 'group'|'single'|'template', audience: { type: 'filter'|'ids'|'doctors', ids, all, label, count }, contact, doctor, template }
+	 *                      Doctors: `doctor` (single) or audience type 'doctors'
+	 *                      (group) — always a care message, "Dear Dr." greeting.
 	 */
 	function openComposer( opts, trigger ) {
 		var mode = opts.mode;
-		var c = opts.contact;
+		var doc = opts.doctor || null;
+		var forDoctors = !! doc || !! ( opts.audience && 'doctors' === opts.audience.type );
+		var c = doc ? { id: 0, name: doc.name, email: doc.email, marketing: null } : opts.contact;
 		var tpl = opts.template || null;
 		var list = 'group' === mode && 'filter' === opts.audience.type ? listFields() : null;
-		var sampleId = 'single' === mode ? c.id : 0;
+		var sampleId = 'single' === mode ? ( doc ? doc.id : c.id ) : 0;
+		var sampleKey = forDoctors ? 'doctor_id' : 'contact_id';
 		var lastField = null;
 
 		showDrawer( trigger );
@@ -3072,7 +3574,9 @@
 
 		var title;
 
-		if ( 'group' === mode ) {
+		if ( 'group' === mode && forDoctors ) {
+			title = 'Email ' + ( opts.audience.all ? 'all doctors' : ( 1 === opts.audience.count ? '1 doctor' : opts.audience.count + ' doctors' ) );
+		} else if ( 'group' === mode ) {
 			title = 'Email ' + ( 1 === opts.audience.count ? '1 person' : opts.audience.count + ' people' );
 		} else if ( 'single' === mode ) {
 			title = 'Email ' + c.name;
@@ -3082,7 +3586,11 @@
 
 		panelBody.appendChild( h( 'header', { class: 'dak-crm-panel-head' }, [
 			'single' === mode ? h( 'button', { type: 'button', class: 'dak-crm-linkish dak-crm-back', text: '← Back to ' + c.name, onclick: function () {
-				openPanel( c.id );
+				if ( doc ) {
+					openDoctorPanel( doc.id );
+				} else {
+					openPanel( c.id );
+				}
 			} } ) : null,
 			h( 'h2', { id: 'dak-crm-panel-title', text: title } ),
 			'group' === mode ? h( 'p', { class: 'dak-crm-panel-meta', text: 'To: ' + opts.audience.label } ) : null,
@@ -3103,7 +3611,7 @@
 		// Fields.
 		var f = {};
 		var radios = {};
-		var purposeBox = h( 'fieldset', { class: 'dak-crm-purposes' }, [ h( 'legend', { text: 'Type of email' } ) ] );
+		var purposeBox = h( 'fieldset', { class: 'dak-crm-purposes', hidden: forDoctors }, [ h( 'legend', { text: 'Type of email' } ) ] );
 
 		Object.keys( config.email.purposes ).forEach( function ( key ) {
 			var p = config.email.purposes[ key ];
@@ -3199,6 +3707,11 @@
 		var chips = h( 'div', { class: 'dak-crm-chips' }, [ h( 'span', { class: 'dak-crm-help', text: 'Insert:' } ) ] );
 
 		Object.keys( config.email.mergeFields ).forEach( function ( token ) {
+			// Doctors have no visits or appointments with the clinic.
+			if ( forDoctors && ( 'last_visit' === token || 'next_appointment' === token ) ) {
+				return;
+			}
+
 			chips.appendChild( h( 'button', { type: 'button', class: 'dak-crm-chip', text: config.email.mergeFields[ token ], 'aria-label': 'Insert ' + config.email.mergeFields[ token ], onclick: function () {
 				var el = lastField || f.body;
 				var start = 'number' === typeof el.selectionStart ? el.selectionStart : el.value.length;
@@ -3219,6 +3732,13 @@
 
 		form.appendChild( purposeBox );
 
+		if ( forDoctors ) {
+			form.appendChild( h( 'p', { class: 'dak-crm-doc-note' }, [
+				icon( 'doctor' ),
+				h( 'span', { text: 'Sent as a message from the clinic to doctors on your panel — no unsubscribe link, and not counted in patient reports.' } ),
+			] ) );
+		}
+
 		if ( templateSelect ) {
 			form.appendChild( labelled( 'dak-crm-e-template', 'Start from a template', templateSelect ) );
 		}
@@ -3229,7 +3749,7 @@
 
 		form.appendChild( labelled( 'dak-crm-e-subject', 'Subject', f.subject ) );
 		form.appendChild( labelled( 'dak-crm-e-heading', 'Heading (optional)', f.heading, 'Large text at the top of the email. Leave empty to use the subject.' ) );
-		form.appendChild( labelled( 'dak-crm-e-body', 'Message', f.body, 'A greeting (“Hi Sara,”) is added for you. Leave a blank line between paragraphs. Merge fields are filled in for each person; an empty one (e.g. no next appointment) is left out.' ) );
+		form.appendChild( labelled( 'dak-crm-e-body', 'Message', f.body, forDoctors ? 'A greeting (“Dear Dr. Ahmed,”) is added for you. Leave a blank line between paragraphs.' : 'A greeting (“Hi Sara,”) is added for you. Leave a blank line between paragraphs. Merge fields are filled in for each person; an empty one (e.g. no next appointment) is left out.' ) );
 		form.appendChild( chips );
 		form.appendChild( h( 'div', { class: 'dak-crm-form-grid' }, [
 			labelled( 'dak-crm-e-blabel', 'Button text (optional)', f.button_label ),
@@ -3245,7 +3765,7 @@
 		} );
 		var testBtn = btn( 'Send a test to me', 'dak-button-secondary', function ( e ) {
 			var data = content();
-			data.contact_id = sampleId || '';
+			data[ sampleKey ] = sampleId || '';
 			say( '' );
 			post( 'email_test', data, e.currentTarget ).then( function ( res ) {
 				if ( res.success ) {
@@ -3279,6 +3799,12 @@
 		}
 
 		function audienceFields( data ) {
+			if ( forDoctors ) {
+				data.audience = opts.audience.all ? 'all' : 'ids';
+				data.ids = opts.audience.all ? [] : opts.audience.ids;
+				return data;
+			}
+
 			if ( 'ids' === opts.audience.type ) {
 				data.audience = 'ids';
 				data.ids = opts.audience.ids;
@@ -3307,7 +3833,7 @@
 		var willSend = 0;
 
 		function recheck() {
-			post( 'email_check', audienceFields( { purpose: purpose() } ) ).then( function ( res ) {
+			post( forDoctors ? 'doctor_email_check' : 'email_check', audienceFields( { purpose: purpose() } ) ).then( function ( res ) {
 				if ( ! res.success ) {
 					check.textContent = res.data.message;
 					primary.disabled = true;
@@ -3318,7 +3844,7 @@
 				var skipped = [];
 
 				if ( d.counts.no_email ) {
-					skipped.push( d.counts.no_email + ' without an email address' );
+					skipped.push( d.counts.no_email + ' without a valid email address' );
 				}
 
 				if ( d.counts.unsubscribed ) {
@@ -3331,8 +3857,11 @@
 
 				willSend = d.send;
 				sampleId = d.sample ? d.sample.id : 0;
-				check.textContent = ( 1 === d.send ? '1 person will get it.' : d.send + ' people will get it.' ) + ( skipped.length ? ' Skipped: ' + skipped.join( '; ' ) + '.' : '' );
-				primary.textContent = d.send ? 'Send to ' + ( 1 === d.send ? '1 person' : d.send + ' people' ) : 'No one to send to';
+				var one = forDoctors ? '1 doctor' : '1 person';
+				var many = d.send + ( forDoctors ? ' doctors' : ' people' );
+
+				check.textContent = ( 1 === d.send ? one : many ) + ' will get it.' + ( skipped.length ? ' Skipped: ' + skipped.join( '; ' ) + '.' : '' );
+				primary.textContent = d.send ? 'Send to ' + ( 1 === d.send ? one : many ) : 'No one to send to';
 				primary.disabled = ! d.send;
 			} );
 		}
@@ -3344,7 +3873,7 @@
 
 		function showPreview( button ) {
 			var data = content();
-			data.contact_id = sampleId || '';
+			data[ sampleKey ] = sampleId || '';
 			say( '' );
 
 			post( 'email_preview', data, button ).then( function ( res ) {
@@ -3392,6 +3921,30 @@
 				return;
 			}
 
+			if ( 'single' === mode && doc ) {
+				data.doctor_id = doc.id;
+				data.purpose = 'care';
+				post( 'doctor_email_send', data, primary ).then( function ( res ) {
+					if ( ! res.success ) {
+						fieldError( res );
+						return;
+					}
+
+					flash( res.data.message );
+
+					if ( res.data.doctor ) {
+						renderDoctorPanel( res.data.doctor );
+					} else {
+						closePanel();
+					}
+
+					if ( 'doctors' === state.view ) {
+						loadDoctors( true );
+					}
+				} );
+				return;
+			}
+
 			if ( 'single' === mode ) {
 				data.id = c.id;
 				post( 'email_send', data, primary ).then( function ( res ) {
@@ -3407,14 +3960,18 @@
 				return;
 			}
 
-			if ( ! window.confirm( 'Send “' + f.subject.value.trim() + '” to ' + ( 1 === willSend ? '1 person' : willSend + ' people' ) + ' now? Emails can’t be called back once sent.' ) ) { // eslint-disable-line no-alert
+			if ( ! window.confirm( 'Send “' + f.subject.value.trim() + '” to ' + ( 1 === willSend ? ( forDoctors ? '1 doctor' : '1 person' ) : willSend + ( forDoctors ? ' doctors' : ' people' ) ) + ' now? Emails can’t be called back once sent.' ) ) { // eslint-disable-line no-alert
 				return;
 			}
 
 			data = audienceFields( data );
-			data.audience_label = opts.audience.label;
+			data.audience_label = forDoctors ? 'Doctors: ' + opts.audience.label : opts.audience.label;
 
-			post( 'campaign_create', data, primary ).then( function ( res ) {
+			if ( forDoctors ) {
+				data.purpose = 'care';
+			}
+
+			post( forDoctors ? 'doctor_campaign_create' : 'campaign_create', data, primary ).then( function ( res ) {
 				if ( ! res.success ) {
 					fieldError( res );
 					return;
@@ -3515,6 +4072,12 @@
 
 			if ( finished ) {
 				flash( 'Group email sent: ' + resultText( c ) + '.' );
+
+				// "Last emailed" on the Doctors list.
+				if ( 'doctors' === state.view ) {
+					docs.selected = {};
+					loadDoctors( true );
+				}
 			}
 		} );
 	}

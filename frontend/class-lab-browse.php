@@ -778,6 +778,59 @@ class Lab_Browse {
 	}
 
 	/**
+	 * Every partner lab that takes bookings (Lab_Catalog::labs(): active,
+	 * with priced tests), shaped for the site header's Labs menu and the
+	 * home page's labs strip — most tests first, then by name. Cached for
+	 * the request (both can render on one page).
+	 *
+	 * @return array[] { id, name, initials, logo, place, city, city_key, tests, home, rating: { average, count }|null, url }
+	 */
+	public static function partner_labs() {
+		static $cache = null;
+
+		if ( null !== $cache ) {
+			return $cache;
+		}
+
+		$labs = Lab_Catalog::labs();
+
+		if ( ! $labs ) {
+			$cache = array();
+
+			return $cache;
+		}
+
+		$ratings = \DoctorAKPortal\Includes\Lab_Reviews::summaries( array_keys( $labs ) );
+		$cache   = array();
+
+		foreach ( $labs as $lab ) {
+			$id      = (int) $lab['id'];
+			$cache[] = array(
+				'id'       => $id,
+				'name'     => (string) $lab['name'],
+				'initials' => self::initials( $lab['name'] ),
+				'logo'     => (string) $lab['logo_url'],
+				'place'    => (string) $lab['place'],
+				'city'     => (string) $lab['city'],
+				'city_key' => \DoctorAKPortal\Includes\Lab_Geo::key( $lab['city'] ),
+				'tests'    => (int) $lab['tests'],
+				'home'     => ! empty( $lab['home'] ),
+				'rating'   => isset( $ratings[ $id ] ) ? $ratings[ $id ] : null,
+				'url'      => Lab_Pages::url( $id ),
+			);
+		}
+
+		usort(
+			$cache,
+			function ( $a, $b ) {
+				return $a['tests'] === $b['tests'] ? strcasecmp( $a['name'], $b['name'] ) : $b['tests'] - $a['tests'];
+			}
+		);
+
+		return $cache;
+	}
+
+	/**
 	 * A lab's published rating, or null without reviews.
 	 *
 	 * @param int $lab_id Lab ID.

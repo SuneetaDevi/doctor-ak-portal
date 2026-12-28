@@ -2587,3 +2587,213 @@ body.dak-app-page .dak-portal .dak-crm-gantt-keys .dak-crm-cal-hint {
 		grid-template-columns: minmax( 0, 1fr ) !important;
 	}
 }
+
+/* ==========================================================================
+   Doctors chip (staff): the clinic's active doctors, to email.
+   ========================================================================== */
+
+/* The People card shows either patients or doctors. */
+body.dak-app-page .dak-portal [data-crm-people][data-mode='doctors'] > :not( .dak-crm-viewbar ):not( [data-crm-doctors] ),
+body.dak-app-page .dak-portal [data-crm-people][data-mode='doctors'] .dak-crm-layouts {
+	display: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-doctors[hidden] {
+	display: none !important;
+}
+
+/* A thin divider sets the Doctors chip apart from the patient views. */
+body.dak-app-page .dak-portal .dak-crm-view-sep {
+	align-self: center !important;
+	width: 1px !important;
+	height: 22px !important;
+	margin: 0 6px !important;
+	background: var( --dak-border ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-view.is-doctors {
+	padding-left: 10px !important;
+	border-style: dashed !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-view.is-doctors.is-active {
+	border-style: solid !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-view.is-doctors .dak-crm-ico svg {
+	width: 15px !important;
+	height: 15px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-doc-intro .dak-crm-help {
+	margin: 0 0 12px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-doc-toolbar {
+	margin: 0 0 12px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-doc-bulk strong {
+	margin-right: 4px !important;
+}
+
+/* Rows. */
+body.dak-app-page .dak-portal .dak-crm-doc-table tr.is-selected td {
+	background: var( --dak-primary-tint ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-table td > .dak-crm-doc-cell {
+	display: flex !important;
+	align-items: center !important;
+	gap: 12px !important;
+	min-width: 220px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-table .dak-crm-doc-id {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 2px !important;
+	min-width: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-doc-avatar,
+body.dak-app-page .dak-crm-drawer .dak-crm-doc-avatar {
+	position: relative !important;
+	display: inline-flex !important;
+	flex: none !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 40px !important;
+	height: 40px !important;
+	overflow: hidden !important;
+	border-radius: 50% !important;
+	background: var( --dak-primary-tint ) !important;
+	color: var( --dak-primary ) !important;
+	font-size: 14px !important;
+	font-weight: 700 !important;
+}
+
+body.dak-app-page .dak-crm-drawer .dak-crm-doc-avatar.is-lg {
+	width: 64px !important;
+	height: 64px !important;
+	font-size: 20px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-doc-avatar img,
+body.dak-app-page .dak-crm-drawer .dak-crm-doc-avatar img {
+	position: absolute !important;
+	inset: 0 !important;
+	width: 100% !important;
+	height: 100% !important;
+	object-fit: cover !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-table td > .dak-crm-doc-chips {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 4px !important;
+	max-width: 280px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-doc-chip {
+	display: inline-block !important;
+	max-width: 180px !important;
+	overflow: hidden !important;
+	padding: 2px 9px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: 999px !important;
+	background: var( --dak-bg-subtle ) !important;
+	color: var( --dak-text ) !important;
+	font-size: 12px !important;
+	font-weight: 600 !important;
+	white-space: nowrap !important;
+	text-overflow: ellipsis !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-doc-chip.is-more {
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-doc-chip.is-video {
+	border-color: transparent !important;
+	background: var( --dak-tint-info ) !important;
+	color: var( --dak-tint-info-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-doc-bad {
+	color: var( --dak-danger, #b42318 ) !important;
+	text-decoration: line-through !important;
+}
+
+/* Side panel. */
+body.dak-app-page .dak-crm-doc-head {
+	display: flex !important;
+	align-items: center !important;
+	gap: 16px !important;
+}
+
+body.dak-app-page .dak-crm-doc-head > div {
+	min-width: 0 !important;
+}
+
+body.dak-app-page .dak-crm-doc-clinics {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 6px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-crm-doc-clinics li {
+	margin: 0 !important;
+	padding: 4px 12px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: 999px !important;
+	font-size: 13px !important;
+	font-weight: 600 !important;
+}
+
+body.dak-app-page .dak-crm-doc-clinics li.is-video {
+	border-color: transparent !important;
+	background: var( --dak-tint-info ) !important;
+	color: var( --dak-tint-info-text ) !important;
+}
+
+/* Composer: what a doctors' email is. */
+body.dak-app-page .dak-crm-doc-note {
+	display: flex !important;
+	align-items: flex-start !important;
+	gap: 10px !important;
+	margin: 0 0 14px !important;
+	padding: 10px 12px !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	background: var( --dak-primary-tint ) !important;
+	color: var( --dak-text ) !important;
+	font-size: 13px !important;
+	line-height: 1.45 !important;
+}
+
+body.dak-app-page .dak-crm-doc-note .dak-crm-ico {
+	margin-top: 1px !important;
+	color: var( --dak-primary ) !important;
+}
+
+body.dak-app-page .dak-crm-doc-note .dak-crm-ico svg {
+	width: 18px !important;
+	height: 18px !important;
+}
+
+@media ( max-width: 782px ) {
+	body.dak-app-page .dak-portal .dak-crm-view-sep {
+		display: none !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-table td > .dak-crm-doc-cell {
+		min-width: 0 !important;
+	}
+
+	body.dak-app-page .dak-portal .dak-crm-table td > .dak-crm-doc-chips {
+		max-width: none !important;
+	}
+}

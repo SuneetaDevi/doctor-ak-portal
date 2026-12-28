@@ -68,6 +68,46 @@ $dak_editing_video_clinic_for_js = $editing_video_clinic ? array(
 	'id'       => $editing_video_clinic['id'],
 	'sessions' => $editing_video_clinic['sessions'],
 ) : null;
+
+/*
+ * Doctor form only: each step is a collapsible section. The heading holds
+ * one button (badge, title, description, a live summary filled in by
+ * doctor-ak-doctor-form-sections.js, and a chevron) that shows or hides
+ * the step's body. Without JS every body stays open.
+ */
+$dak_step_open = function ( $key, $number, $title, $desc ) {
+	$body_id = 'dak-doctor-step-' . $key;
+	?>
+	<div class="dak-onboarding-step" data-dak-step="<?php echo esc_attr( $key ); ?>">
+		<h2 class="dak-onboarding-step-heading">
+			<button type="button" class="dak-onboarding-step-header dak-onboarding-step-toggle" aria-expanded="true" aria-controls="<?php echo esc_attr( $body_id ); ?>" data-dak-step-toggle>
+				<span class="dak-onboarding-step-badge" aria-hidden="true"><?php echo esc_html( $number ); ?></span>
+				<span class="dak-onboarding-step-text">
+					<span class="dak-onboarding-step-title"><?php echo esc_html( $title ); ?></span>
+					<span class="dak-onboarding-step-desc"><?php echo esc_html( $desc ); ?></span>
+				</span>
+				<span class="dak-onboarding-step-summary" data-dak-step-summary aria-live="polite"></span>
+				<span class="dak-onboarding-step-chevron" aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7.5l5 5 5-5"/></svg></span>
+			</button>
+		</h2>
+		<div class="dak-onboarding-step-body" id="<?php echo esc_attr( $body_id ); ?>">
+	<?php
+};
+
+$dak_step_close = function () {
+	echo "\t\t</div>\n\t</div>\n";
+};
+
+$dak_password_field = function () use ( $dak_is_editing ) {
+	?>
+	<div class="dak-field" id="dak-admin-user-password-field">
+		<label for="dak-admin-user-password"><?php echo esc_html( $dak_is_editing ? __( 'New Password', 'doctor-ak-portal' ) : __( 'Password', 'doctor-ak-portal' ) ); ?></label>
+		<input type="password" id="dak-admin-user-password" name="password" autocomplete="new-password">
+		<span class="dak-field-hint"><?php echo $dak_is_editing ? esc_html__( 'Leave blank to keep the current password.', 'doctor-ak-portal' ) : esc_html__( 'Leave blank to auto-generate a password.', 'doctor-ak-portal' ); ?></span>
+		<span class="dak-field-error" data-field="password"></span>
+	</div>
+	<?php
+};
 ?>
 <div class="dak-dashboard-greeting dak-admin-users-header">
 	<div>
@@ -104,6 +144,17 @@ $dak_editing_video_clinic_for_js = $editing_video_clinic ? array(
 		<input type="hidden" name="user_id" id="dak-admin-user-id" value="<?php echo esc_attr( $dak_is_editing ? $editing_user['id'] : 0 ); ?>">
 		<input type="hidden" name="role" id="dak-admin-user-role" value="<?php echo esc_attr( $role ); ?>">
 		<input type="hidden" name="profile_picture_id" id="dak-admin-user-picture-id" value="0">
+
+		<?php if ( $dak_is_doctor_form ) : ?>
+			<div class="dak-form-sections-bar" data-dak-sections-bar hidden>
+				<span class="dak-form-sections-bar-hint"><?php esc_html_e( 'Open a section to edit it. Changes in closed sections are kept and saved too.', 'doctor-ak-portal' ); ?></span>
+				<span class="dak-form-sections-bar-actions">
+					<button type="button" class="dak-button dak-button-secondary dak-button-sm" data-dak-sections-all="open"><?php esc_html_e( 'Expand all', 'doctor-ak-portal' ); ?></button>
+					<button type="button" class="dak-button dak-button-secondary dak-button-sm" data-dak-sections-all="close"><?php esc_html_e( 'Collapse all', 'doctor-ak-portal' ); ?></button>
+				</span>
+			</div>
+			<?php $dak_step_open( 'account', '1', __( 'Account & Photo', 'doctor-ak-portal' ), __( 'Name, login email, password and profile photo.', 'doctor-ak-portal' ) ); ?>
+		<?php endif; ?>
 
 		<div class="dak-field">
 			<span class="dak-field-label"><?php esc_html_e( 'Profile Picture', 'doctor-ak-portal' ); ?></span>
@@ -142,14 +193,11 @@ $dak_editing_video_clinic_for_js = $editing_video_clinic ? array(
 
 		<?php if ( $dak_is_doctor_form ) : ?>
 
-			<div class="dak-onboarding-step">
-				<div class="dak-onboarding-step-header">
-					<span class="dak-onboarding-step-badge">1</span>
-					<div>
-						<h2 class="dak-onboarding-step-title"><?php esc_html_e( 'Doctor Details', 'doctor-ak-portal' ); ?></h2>
-						<p class="dak-onboarding-step-desc"><?php esc_html_e( 'Qualifications, location, and specialization shown on their public profile.', 'doctor-ak-portal' ); ?></p>
-					</div>
-				</div>
+			<?php
+			$dak_password_field();
+			$dak_step_close();
+			$dak_step_open( 'details', '2', __( 'Doctor Details', 'doctor-ak-portal' ), __( 'Qualifications, location, and specialization shown on their public profile.', 'doctor-ak-portal' ) );
+			?>
 
 			<div class="dak-field-row">
 				<div class="dak-field">
@@ -298,16 +346,10 @@ $dak_editing_video_clinic_for_js = $editing_video_clinic ? array(
 				<p class="dak-field-hint"><?php esc_html_e( "When off, this doctor can't be booked for a video consultation, even if they've set up a video clinic schedule.", 'doctor-ak-portal' ); ?></p>
 			</div>
 
-			</div>
-
-			<div class="dak-onboarding-step">
-				<div class="dak-onboarding-step-header">
-					<span class="dak-onboarding-step-badge">2</span>
-					<div>
-						<h2 class="dak-onboarding-step-title"><?php esc_html_e( 'Clinics & Weekly Hours', 'doctor-ak-portal' ); ?></h2>
-						<p class="dak-onboarding-step-desc"><?php esc_html_e( 'Pick which clinics this doctor practices at, then set the hours patients can book at each.', 'doctor-ak-portal' ); ?></p>
-					</div>
-				</div>
+			<?php
+			$dak_step_close();
+			$dak_step_open( 'hours', '3', __( 'Clinics & Weekly Hours', 'doctor-ak-portal' ), __( 'Pick which clinics this doctor practices at, then set the hours patients can book at each.', 'doctor-ak-portal' ) );
+			?>
 
 			<div class="dak-field">
 				<label for="dak-admin-user-clinic-locations"><?php esc_html_e( 'Clinics', 'doctor-ak-portal' ); ?></label>
@@ -336,16 +378,10 @@ $dak_editing_video_clinic_for_js = $editing_video_clinic ? array(
 				<span class="dak-field-error" data-field="video_sessions"></span>
 			</div>
 
-			</div>
-
-			<div class="dak-onboarding-step">
-				<div class="dak-onboarding-step-header">
-					<span class="dak-onboarding-step-badge">3</span>
-					<div>
-						<h2 class="dak-onboarding-step-title"><?php esc_html_e( 'Services', 'doctor-ak-portal' ); ?></h2>
-						<p class="dak-onboarding-step-desc"><?php esc_html_e( 'What patients can book and pay for — add as many as this doctor offers.', 'doctor-ak-portal' ); ?></p>
-					</div>
-				</div>
+			<?php
+			$dak_step_close();
+			$dak_step_open( 'services', '4', __( 'Services', 'doctor-ak-portal' ), __( 'What patients can book and pay for — add as many as this doctor offers.', 'doctor-ak-portal' ) );
+			?>
 
 			<?php
 			// Every doctor has an "OPD Consultation" service by default: the
@@ -385,6 +421,7 @@ $dak_editing_video_clinic_for_js = $editing_video_clinic ? array(
 						<span><?php esc_html_e( 'Charge (PKR)', 'doctor-ak-portal' ); ?></span>
 						<span><?php esc_html_e( 'Duration (min)', 'doctor-ak-portal' ); ?></span>
 						<span><?php esc_html_e( 'Doctor Share (%)', 'doctor-ak-portal' ); ?></span>
+						<span><?php esc_html_e( 'Clinics & shares', 'doctor-ak-portal' ); ?></span>
 						<span></span>
 					</div>
 					<div class="dak-services-rows" data-services-rows>
@@ -402,6 +439,7 @@ $dak_editing_video_clinic_for_js = $editing_video_clinic ? array(
 								<input type="number" name="service_charge[]" value="<?php echo esc_attr( $dak_opd_service ? $dak_opd_service['base_charge'] : '' ); ?>" min="0" step="0.01" placeholder="0" aria-label="<?php esc_attr_e( 'OPD Consultation charge (PKR)', 'doctor-ak-portal' ); ?>">
 								<input type="number" name="service_duration_minutes[]" value="<?php echo esc_attr( $dak_opd_service ? $dak_opd_service['duration_minutes'] : '' ); ?>" min="0" max="480" placeholder="0" aria-label="<?php esc_attr_e( 'OPD Consultation duration (minutes)', 'doctor-ak-portal' ); ?>">
 								<input type="number" name="service_share_percent[]" value="<?php echo esc_attr( $dak_share_value( $dak_opd_service ) ); ?>" min="0" max="100" step="0.01" placeholder="%" aria-label="<?php esc_attr_e( "OPD Consultation doctor's share (%)", 'doctor-ak-portal' ); ?>">
+								<span class="dak-services-clinics-cell" data-services-clinics-cell></span>
 								<span class="dak-services-default-badge"><?php esc_html_e( 'Default', 'doctor-ak-portal' ); ?></span>
 							</div>
 							<div class="dak-services-row-clinics dak-hidden" data-services-row-clinics></div>
@@ -413,8 +451,9 @@ $dak_editing_video_clinic_for_js = $editing_video_clinic ? array(
 								<input type="text" value="<?php esc_attr_e( 'Video Consultation', 'doctor-ak-portal' ); ?>" readonly tabindex="-1" aria-hidden="true">
 								<span class="dak-services-video-note"><?php esc_html_e( 'Online', 'doctor-ak-portal' ); ?></span>
 								<input type="number" name="video_price" value="<?php echo esc_attr( '' !== $editing_video_price && (float) $editing_video_price > 0 ? $editing_video_price : '' ); ?>" min="0" step="0.01" placeholder="0" aria-label="<?php esc_attr_e( 'Video consultation fee (PKR)', 'doctor-ak-portal' ); ?>">
-								<span class="dak-services-video-note"><?php esc_html_e( 'Hours: see Step 2', 'doctor-ak-portal' ); ?></span>
+								<span class="dak-services-video-note"><?php esc_html_e( 'Hours: see step 3', 'doctor-ak-portal' ); ?></span>
 								<input type="number" name="video_share_percent" value="<?php echo esc_attr( $dak_video_share ); ?>" min="0" max="100" step="0.01" placeholder="%" aria-label="<?php esc_attr_e( "Video consultation doctor's share (%)", 'doctor-ak-portal' ); ?>">
+								<span class="dak-services-video-note"><?php esc_html_e( 'Online only', 'doctor-ak-portal' ); ?></span>
 								<span class="dak-services-default-badge"><?php esc_html_e( 'Default', 'doctor-ak-portal' ); ?></span>
 							</div>
 							<p class="dak-field-hint"><?php esc_html_e( "Video consultation fee and the doctor's share of it. Discounts and booking rules are set in the Video Consultation section.", 'doctor-ak-portal' ); ?></p>
@@ -436,6 +475,7 @@ $dak_editing_video_clinic_for_js = $editing_video_clinic ? array(
 									<input type="number" name="service_charge[]" value="<?php echo esc_attr( $dak_editing_service['base_charge'] ); ?>" min="0" step="0.01">
 									<input type="number" name="service_duration_minutes[]" value="<?php echo esc_attr( $dak_editing_service['duration_minutes'] ); ?>" min="0" max="480">
 									<input type="number" name="service_share_percent[]" value="<?php echo esc_attr( $dak_share_value( $dak_editing_service ) ); ?>" min="0" max="100" step="0.01" placeholder="%" aria-label="<?php esc_attr_e( "Doctor's share (%)", 'doctor-ak-portal' ); ?>">
+									<span class="dak-services-clinics-cell" data-services-clinics-cell></span>
 									<button type="button" class="dak-services-remove" data-services-remove-row aria-label="<?php esc_attr_e( 'Remove service', 'doctor-ak-portal' ); ?>" title="<?php esc_attr_e( 'Removes it from this form only — this existing service stays as-is unless you delete it from the Services section.', 'doctor-ak-portal' ); ?>">&times;</button>
 								</div>
 								<div class="dak-services-row-clinics dak-hidden" data-services-row-clinics></div>
@@ -446,13 +486,19 @@ $dak_editing_video_clinic_for_js = $editing_video_clinic ? array(
 						<?php esc_html_e( '+ Add Service', 'doctor-ak-portal' ); ?>
 					</button>
 				</div>
-				<p class="dak-field-hint"><?php esc_html_e( 'OPD Consultation is added for every doctor, and Video Consultation too when video consultations are allowed. Add any other services with “+ Add Service” — more can also be added later from the admin "Services" section.', 'doctor-ak-portal' ); ?></p>
-			<p class="dak-field-hint"><?php esc_html_e( 'Removing a row here only skips it on Save; delete a service permanently from the Services section. Pick clinics per service below to offer it only at specific clinics — leave all unchecked to offer it at every clinic this doctor practices at.', 'doctor-ak-portal' ); ?></p>
-			<p class="dak-field-hint"><?php esc_html_e( "Doctor Share (%) is the percentage of each payment for that service the doctor keeps; the clinic keeps the rest. To use a different share at a specific clinic (e.g. OPD 60% at one clinic, 50% at another), fill in that clinic's \"Share %\" under the service — leave it blank to use the service's Doctor Share.", 'doctor-ak-portal' ); ?></p>
+				<details class="dak-services-help">
+					<summary><?php esc_html_e( 'How services, clinics and shares work', 'doctor-ak-portal' ); ?></summary>
+					<ul>
+						<li><?php esc_html_e( 'OPD Consultation is added for every doctor, and Video Consultation too when video consultations are allowed. Add any other services with “+ Add Service” — more can also be added later from the admin "Services" section.', 'doctor-ak-portal' ); ?></li>
+						<li><?php esc_html_e( 'Removing a row here only skips it on Save; delete a service permanently from the Services section.', 'doctor-ak-portal' ); ?></li>
+						<li><?php esc_html_e( 'Clinics: open a service’s clinic list to offer it only at specific clinics — leave all unchecked to offer it at every clinic this doctor practices at.', 'doctor-ak-portal' ); ?></li>
+						<li><?php esc_html_e( 'Doctor Share (%) is the part of each payment for that service the doctor keeps; the clinic keeps the rest. To use a different share at one clinic (e.g. OPD 60% at one clinic, 50% at another), fill in that clinic’s share — leave it blank to use the service’s Doctor Share.', 'doctor-ak-portal' ); ?></li>
+					</ul>
+				</details>
 				<span class="dak-field-error" data-field="services"></span>
 			</div>
 
-			</div>
+			<?php $dak_step_close(); ?>
 
 		<?php else : ?>
 
@@ -526,14 +572,9 @@ $dak_editing_video_clinic_for_js = $editing_video_clinic ? array(
 				</div>
 			<?php endif; ?>
 
-		<?php endif; ?>
+			<?php $dak_password_field(); ?>
 
-		<div class="dak-field" id="dak-admin-user-password-field">
-			<label for="dak-admin-user-password"><?php echo esc_html( $dak_is_editing ? __( 'New Password', 'doctor-ak-portal' ) : __( 'Password', 'doctor-ak-portal' ) ); ?></label>
-			<input type="password" id="dak-admin-user-password" name="password" autocomplete="new-password">
-			<span class="dak-field-hint"><?php echo $dak_is_editing ? esc_html__( 'Leave blank to keep the current password.', 'doctor-ak-portal' ) : esc_html__( 'Leave blank to auto-generate a password.', 'doctor-ak-portal' ); ?></span>
-			<span class="dak-field-error" data-field="password"></span>
-		</div>
+		<?php endif; ?>
 
 		<div class="dak-admin-user-form-actions">
 			<a class="dak-button dak-button-secondary" href="<?php echo esc_url( $list_url ); ?>"><?php esc_html_e( 'Cancel', 'doctor-ak-portal' ); ?></a>

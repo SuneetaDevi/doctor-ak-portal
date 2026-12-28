@@ -1,44 +1,54 @@
 /**
  * Doctor AK Portal — Add/Edit Doctor form's "Weekly Hours" onboarding step.
  *
- * Builds one clinic-sessions card per clinic picked in "Align to Clinics"
- * (#dak-admin-user-clinic-locations), reusing the same day/period grid
- * markup/classes the standalone Doctor Sessions form uses (see
- * admin-session-form-screen.php / doctor-ak-clinics.css) so it looks and
- * behaves identically. Every input carries a real `name` attribute
- * (`clinic_sessions[<clinic_location_id>][day][period][field]`), so the
- * form's own `new FormData(form)` submit (see doctor-ak-admin-dashboard.js)
- * picks these up automatically — no extra serialization step needed.
+ * Builds one hours card per clinic picked in the Clinics multi-select
+ * (#dak-admin-user-clinic-locations), plus one "Video consultation" card.
+ * Each card is a compact week table: one row per day, one cell per session
+ * (Morning / Afternoon / Evening). An empty cell is a single "+ Add" button;
+ * a filled one shows its start – end time, slot length and a remove (×)
+ * button. Helpers keep the common cases to one or two clicks:
+ * - Quick fill: one session's hours applied to Mon–Fri or every day.
+ * - "Copy to all days" on a day row.
+ * - "Copy hours from…" another clinic's card.
+ * - "Clear all".
+ * Cards collapse to a one-line summary ("Mon–Fri · 7 sessions").
+ *
+ * Saving is unchanged: every cell still holds the same real inputs with
+ * the same names the form always posted —
+ * `clinic_sessions[<clinic_location_id>][day][period][enabled|start|end|slot_duration_minutes]`
+ * (or `video_sessions[day][period][…]`), a hidden `[enabled]` ('') before
+ * the `[enabled]` checkbox ('1'), and the time/slot inputs disabled while
+ * the session is off, so they aren't posted. Each card also carries its
+ * hidden `clinic_row_id[<clinic_location_id>]` / `video_clinic_row_id`
+ * ('0' for a not-yet-created row). The form's own `new FormData(form)`
+ * submit (see doctor-ak-admin-dashboard.js) picks them up as before, and
+ * Admin_User_Handler::handle_save_user() reads them as before.
  *
  * The clinic multi-select is itself progressively enhanced by
  * initMultiSelect() (see doctor-ak-registration.js), which dispatches a
  * plain 'change' event on the underlying <select> whenever a chip is
- * added/removed — that's what triggers rebuilding the groups below.
- *
- * When editing an existing doctor, their already-aligned clinics come
- * pre-selected in that <select> (see admin-user-form-screen.php), and each
- * group is pre-filled from #dak-admin-user-sessions-groups's `data-existing`
- * JSON (clinic_location_id => { id, sessions }) the
- * moment it's first built, so editing shows what's already set instead of a
- * blank grid. Each group also carries a hidden clinic_row_id[...] field
- * ('0' for a not-yet-created clinic) so the save handler knows whether to
- * update that existing row or create a new one.
- *
- * Alongside the per-clinic cards, a single "Video Consultation Hours" card
- * (#dak-admin-user-video-sessions-group) is always built the same way —
- * there's only ever one video "clinic" per doctor, so it isn't tied to the
- * clinic multi-select at all. Its inputs are named `video_sessions[day]
- * [period][field]`, plus a hidden `video_clinic_row_id` ('0' when this
- * doctor has no video clinic row yet), read the same way on save (see
- * Admin_User_Handler::handle_save_user()).
+ * added/removed — that's what adds/removes cards below. When editing, each
+ * card is pre-filled from #dak-admin-user-sessions-groups's `data-existing`
+ * JSON (clinic_location_id => { id, sessions }) and the video card from
+ * #dak-admin-user-video-sessions-group's.
  */
 ( function () {
 	'use strict';
+
+	var DEFAULT_TIMES = {
+		morning: [ '09:00', '13:00' ],
+		afternoon: [ '14:00', '17:00' ],
+		evening: [ '18:00', '21:00' ],
+	};
+	var DEFAULT_SLOT = '20';
+	var WEEKDAYS = [ 'monday', 'tuesday', 'wednesday', 'thursday', 'friday' ];
+	var uid = 0;
 
 	document.addEventListener( 'DOMContentLoaded', function () {
 		var select = document.getElementById( 'dak-admin-user-clinic-locations' );
 		var groupsContainer = document.getElementById( 'dak-admin-user-sessions-groups' );
 		var emptyHint = document.getElementById( 'dak-admin-user-sessions-empty' );
+		var videoGroupContainer = document.getElementById( 'dak-admin-user-video-sessions-group' );
 
 		if ( ! select || ! groupsContainer || ! window.dakAdminUsers ) {
 			return;
@@ -46,23 +56,18 @@
 
 		var sessionDays = window.dakAdminUsers.sessionDays || {};
 		var sessionPeriods = window.dakAdminUsers.sessionPeriods || {};
+		var dayKeys = Object.keys( sessionDays );
+		var periodKeys = Object.keys( sessionPeriods );
 
-		if ( ! Object.keys( sessionDays ).length || ! Object.keys( sessionPeriods ).length ) {
+		if ( ! dayKeys.length || ! periodKeys.length ) {
 			return;
 		}
 
-		// Editing an existing doctor: clinic_location_id => { id,
-		// sessions } for their already-aligned
-		// clinics (see admin-user-form-screen.php) — used to pre-fill each
-		// group the moment it's first built, so editing shows what's
-		// already set instead of a blank grid.
-		var existingByClinicId = {};
+		var existingByClinicId = parseJson( groupsContainer.getAttribute( 'data-existing' ), {} ) || {};
 
-		try {
-			existingByClinicId = JSON.parse( groupsContainer.getAttribute( 'data-existing' ) || '{}' );
-		} catch ( e ) {
-			existingByClinicId = {};
-		}
+		/* ------------------------------------------------------------------
+		 * Cards
+		 * ---------------------------------------------------------------- */
 
 		function refresh() {
 			var selectedOptions = Array.prototype.filter.call( select.options, function ( option ) {
@@ -72,235 +77,378 @@
 				return option.value;
 			} );
 
-			// Drop groups for clinics no longer selected.
-			Array.prototype.slice.call( groupsContainer.children ).forEach( function ( group ) {
-				if ( -1 === selectedIds.indexOf( group.getAttribute( 'data-clinic-location-id' ) ) ) {
-					group.remove();
+			// Drop cards for clinics no longer selected.
+			Array.prototype.slice.call( groupsContainer.children ).forEach( function ( card ) {
+				if ( -1 === selectedIds.indexOf( card.getAttribute( 'data-clinic-location-id' ) ) ) {
+					card.remove();
 				}
 			} );
 
-			// Add a group for any newly-selected clinic that doesn't have
-			// one yet — existing groups (and whatever hours are already
-			// filled in) are left untouched.
+			// Add a card for any newly selected clinic — existing cards
+			// (and whatever hours are already filled in) are left untouched.
 			selectedOptions.forEach( function ( option ) {
 				if ( ! groupsContainer.querySelector( '[data-clinic-location-id="' + cssEscape( option.value ) + '"]' ) ) {
-					groupsContainer.appendChild( buildGroup( option.value, option.textContent ) );
+					var existing = existingByClinicId[ option.value ] || null;
+					var card = buildCard( {
+						title: option.textContent,
+						namePrefix: 'clinic_sessions[' + option.value + ']',
+						rowIdName: 'clinic_row_id[' + option.value + ']',
+						rowId: existing ? existing.id : 0,
+						sessions: existing ? existing.sessions : null,
+					} );
+
+					card.setAttribute( 'data-clinic-location-id', option.value );
+					groupsContainer.appendChild( card );
 				}
 			} );
 
 			if ( emptyHint ) {
 				emptyHint.classList.toggle( 'dak-hidden', selectedOptions.length > 0 );
 			}
+
+			syncCopySources();
 		}
 
-		function cssEscape( value ) {
-			return window.CSS && window.CSS.escape ? window.CSS.escape( value ) : value;
-		}
-
-		function buildGroup( clinicLocationId, clinicLabel ) {
-			var existing = existingByClinicId[ clinicLocationId ] || null;
-
-			var group = document.createElement( 'div' );
-			group.className = 'dak-onboarding-clinic-sessions';
-			group.setAttribute( 'data-clinic-location-id', clinicLocationId );
-
-			var title = document.createElement( 'h3' );
-			title.className = 'dak-onboarding-clinic-sessions-title';
-			title.textContent = clinicLabel;
-
-			var rowIdInput = document.createElement( 'input' );
-			rowIdInput.type = 'hidden';
-			rowIdInput.name = 'clinic_row_id[' + clinicLocationId + ']';
-			rowIdInput.value = existing ? existing.id : 0;
-
-			group.appendChild( title );
-			group.appendChild( rowIdInput );
-			group.appendChild( buildQuickFill( group ) );
-			group.appendChild( buildGrid( 'clinic_sessions[' + clinicLocationId + ']', existing ? existing.sessions : null ) );
-
-			return group;
+		function allCards() {
+			return Array.prototype.slice.call( document.querySelectorAll( '[data-hours-card]' ) );
 		}
 
 		/**
-		 * Builds the always-present "Video Consultation Hours" card — same
-		 * grid/quick-fill markup as a per-clinic card, just not tied to the
-		 * clinic multi-select (a doctor has at most one video clinic row).
+		 * One card: header (toggle + summary), tools, and the week table.
+		 *
+		 * @param {Object} opts { title, namePrefix, rowIdName, rowId, sessions }
+		 * @return {HTMLElement}
 		 */
-		function buildVideoGroup( existingVideoClinic ) {
-			var group = document.createElement( 'div' );
-			group.className = 'dak-onboarding-clinic-sessions';
+		function buildCard( opts ) {
+			var bodyId = 'dak-hours-card-' + ( ++uid );
+			var card = el( 'div', 'dak-onboarding-clinic-sessions dak-hours-card' );
+			card.setAttribute( 'data-hours-card', '' );
+			card.setAttribute( 'data-title', opts.title );
 
 			var rowIdInput = document.createElement( 'input' );
 			rowIdInput.type = 'hidden';
-			rowIdInput.name = 'video_clinic_row_id';
-			rowIdInput.value = existingVideoClinic ? existingVideoClinic.id : 0;
+			rowIdInput.name = opts.rowIdName;
+			rowIdInput.value = opts.rowId || 0;
+			card.appendChild( rowIdInput );
 
-			group.appendChild( rowIdInput );
-			group.appendChild( buildQuickFill( group ) );
-			group.appendChild( buildGrid( 'video_sessions', existingVideoClinic ? existingVideoClinic.sessions : null ) );
+			var toggle = el( 'button', 'dak-hours-card-toggle' );
+			toggle.type = 'button';
+			toggle.setAttribute( 'aria-expanded', 'true' );
+			toggle.setAttribute( 'aria-controls', bodyId );
+			toggle.appendChild( el( 'span', 'dak-hours-card-title', opts.title ) );
 
-			return group;
-		}
+			var summary = el( 'span', 'dak-hours-card-summary' );
+			summary.setAttribute( 'data-hours-summary', '' );
+			toggle.appendChild( summary );
+			toggle.appendChild( chevron() );
+			card.appendChild( toggle );
 
-		/**
-		 * A small "fill several days at once" toolbar above each clinic's
-		 * grid — sets one Start/End/Slot-duration on the Morning period of
-		 * every day it's applied to, so the common "same hours all week"
-		 * case doesn't need 7 rows filled in by hand.
-		 */
-		function buildQuickFill( group ) {
-			var toolbar = document.createElement( 'div' );
-			toolbar.className = 'dak-onboarding-quick-fill';
+			var body = el( 'div', 'dak-hours-card-body' );
+			body.id = bodyId;
+			body.appendChild( buildTools( card ) );
+			body.appendChild( buildGrid( opts.namePrefix, opts.sessions ) );
+			card.appendChild( body );
 
-			var startField = quickFillField( window.dakAdminUsers.quickFillStartLabel || 'Start', 'time' );
-			var endField = quickFillField( window.dakAdminUsers.quickFillEndLabel || 'End', 'time' );
-			var durationField = quickFillField( window.dakAdminUsers.quickFillSlotLabel || 'Slot (min)', 'number' );
-			var durationInput = durationField.querySelector( 'input' );
-			durationInput.min = '5';
-			durationInput.max = '240';
-			durationInput.value = '20';
-
-			toolbar.appendChild( startField );
-			toolbar.appendChild( endField );
-			toolbar.appendChild( durationField );
-
-			var actions = document.createElement( 'div' );
-			actions.className = 'dak-onboarding-quick-fill-actions';
-
-			var weekdaySlugs = [ 'monday', 'tuesday', 'wednesday', 'thursday', 'friday' ].filter( function ( day ) {
-				return day in sessionDays;
+			toggle.addEventListener( 'click', function () {
+				setCardOpen( card, 'true' !== toggle.getAttribute( 'aria-expanded' ) );
 			} );
 
-			if ( weekdaySlugs.length ) {
-				actions.appendChild(
-					quickFillButton( window.dakAdminUsers.quickFillWeekdaysLabel || 'Apply Mon–Fri', function () {
-						applyQuickFill( group, weekdaySlugs, startField, endField, durationField );
-					} )
-				);
+			card.addEventListener( 'change', function () {
+				updateSummary( card );
+			} );
+			card.addEventListener( 'input', function () {
+				updateSummary( card );
+			} );
+
+			updateSummary( card );
+
+			// A clinic that already has hours starts folded when there are
+			// several cards, so the step opens as a short list of summaries.
+			if ( opts.sessions && countSessions( card ) > 0 && existingCount() > 2 ) {
+				setCardOpen( card, false );
 			}
 
-			actions.appendChild(
-				quickFillButton( window.dakAdminUsers.quickFillAllDaysLabel || 'Apply to all days', function () {
-					applyQuickFill( group, Object.keys( sessionDays ), startField, endField, durationField );
-				} )
-			);
-
-			toolbar.appendChild( actions );
-
-			return toolbar;
+			return card;
 		}
 
-		function quickFillField( labelText, type ) {
-			var wrap = document.createElement( 'div' );
-			wrap.className = 'dak-onboarding-quick-fill-field';
+		function existingCount() {
+			var n = Object.keys( existingByClinicId ).length;
 
-			var label = document.createElement( 'label' );
-			label.textContent = labelText;
-
-			var input = document.createElement( 'input' );
-			input.type = type;
-
-			wrap.appendChild( label );
-			wrap.appendChild( input );
-
-			return wrap;
+			return videoGroupContainer ? n + 1 : n;
 		}
 
-		function quickFillButton( labelText, onClick ) {
-			var button = document.createElement( 'button' );
-			button.type = 'button';
-			button.className = 'dak-button dak-button-secondary dak-button-sm';
-			button.textContent = labelText;
-			button.addEventListener( 'click', onClick );
+		function setCardOpen( card, open ) {
+			var toggle = card.querySelector( '.dak-hours-card-toggle' );
+			var body = card.querySelector( '.dak-hours-card-body' );
 
-			return button;
+			toggle.setAttribute( 'aria-expanded', open ? 'true' : 'false' );
+			body.hidden = ! open;
+			card.classList.toggle( 'is-collapsed', ! open );
 		}
 
-		function applyQuickFill( group, days, startField, endField, durationField ) {
-			var start = startField.querySelector( 'input' ).value;
-			var end = endField.querySelector( 'input' ).value;
-			var duration = durationField.querySelector( 'input' ).value;
+		/* ------------------------------------------------------------------
+		 * Tools: quick fill, copy from, clear
+		 * ---------------------------------------------------------------- */
 
-			if ( ! start || ! end || ! duration ) {
-				window.alert( window.dakAdminUsers.quickFillIncompleteMessage || 'Fill in start, end, and slot duration first.' );
-				return;
-			}
+		function buildTools( card ) {
+			var tools = el( 'div', 'dak-hours-tools' );
 
-			var firstPeriodSlug = Object.keys( sessionPeriods )[ 0 ];
+			var fill = el( 'div', 'dak-hours-fill' );
+			fill.appendChild( el( 'span', 'dak-hours-tools-label', 'Quick fill' ) );
 
-			days.forEach( function ( day ) {
-				var row = group.querySelector( '[data-day="' + day + '"] [data-period="' + firstPeriodSlug + '"]' );
+			var periodSelect = document.createElement( 'select' );
+			periodSelect.setAttribute( 'aria-label', 'Session to fill' );
+			periodKeys.forEach( function ( p ) {
+				var option = document.createElement( 'option' );
+				option.value = p;
+				option.textContent = sessionPeriods[ p ];
+				periodSelect.appendChild( option );
+			} );
 
-				if ( ! row ) {
+			var start = timeInput( 'Quick fill start time' );
+			var end = timeInput( 'Quick fill end time' );
+			var slot = document.createElement( 'input' );
+			slot.type = 'number';
+			slot.min = '5';
+			slot.max = '240';
+			slot.value = DEFAULT_SLOT;
+			slot.className = 'dak-hours-slot-input';
+			slot.setAttribute( 'aria-label', 'Quick fill slot length in minutes' );
+
+			var setDefaults = function () {
+				var times = DEFAULT_TIMES[ periodSelect.value ] || [ '', '' ];
+				start.value = times[ 0 ];
+				end.value = times[ 1 ];
+			};
+
+			setDefaults();
+			periodSelect.addEventListener( 'change', setDefaults );
+
+			fill.appendChild( periodSelect );
+			fill.appendChild( start );
+			fill.appendChild( el( 'span', 'dak-hours-sep', 'to' ) );
+			fill.appendChild( end );
+
+			var slotWrap = el( 'span', 'dak-hours-slot' );
+			slotWrap.appendChild( slot );
+			slotWrap.appendChild( el( 'span', 'dak-hours-slot-unit', 'min slots' ) );
+			fill.appendChild( slotWrap );
+
+			var weekdays = WEEKDAYS.filter( function ( d ) {
+				return -1 !== dayKeys.indexOf( d );
+			} );
+
+			var apply = function ( days ) {
+				if ( ! start.value || ! end.value || ! slot.value ) {
+					window.alert( 'Fill in the start time, end time and slot length first.' );
 					return;
 				}
 
-				var toggle = row.querySelector( '.dak-availability-toggle' );
-				var startInput = row.querySelector( '.dak-availability-start' );
-				var endInput = row.querySelector( '.dak-availability-end' );
-				var durationInput = row.querySelector( '.dak-clinic-slot-duration' );
+				if ( end.value <= start.value ) {
+					window.alert( 'The end time needs to be after the start time.' );
+					return;
+				}
 
-				toggle.checked = true;
-				startInput.value = start;
-				startInput.disabled = false;
-				endInput.value = end;
-				endInput.disabled = false;
-				durationInput.value = duration;
-				durationInput.disabled = false;
+				days.forEach( function ( day ) {
+					setCell( cellOf( card, day, periodSelect.value ), true, start.value, end.value, slot.value );
+				} );
+
+				updateSummary( card );
+				flash( card, days.length === dayKeys.length ? 'Applied to every day.' : 'Applied to Mon–Fri.' );
+			};
+
+			var fillButtons = el( 'span', 'dak-hours-fill-actions' );
+
+			if ( weekdays.length ) {
+				fillButtons.appendChild( smallButton( 'Mon–Fri', function () {
+					apply( weekdays );
+				} ) );
+			}
+
+			fillButtons.appendChild( smallButton( 'Every day', function () {
+				apply( dayKeys );
+			} ) );
+
+			fill.appendChild( fillButtons );
+			tools.appendChild( fill );
+
+			var more = el( 'div', 'dak-hours-more' );
+
+			var copySelect = document.createElement( 'select' );
+			copySelect.className = 'dak-hours-copy-from';
+			copySelect.setAttribute( 'data-hours-copy-from', '' );
+			copySelect.setAttribute( 'aria-label', 'Copy hours from another clinic' );
+			copySelect.addEventListener( 'change', function () {
+				var source = allCards()[ parseInt( copySelect.value, 10 ) ];
+				copySelect.value = '';
+
+				if ( ! source || source === card ) {
+					return;
+				}
+
+				if ( countSessions( card ) && ! window.confirm( 'Replace the hours on this card with the ones from “' + source.getAttribute( 'data-title' ) + '”?' ) ) {
+					return;
+				}
+
+				dayKeys.forEach( function ( day ) {
+					periodKeys.forEach( function ( period ) {
+						copyCell( cellOf( source, day, period ), cellOf( card, day, period ) );
+					} );
+				} );
+
+				updateSummary( card );
+				flash( card, 'Hours copied.' );
+			} );
+			more.appendChild( copySelect );
+
+			more.appendChild( smallButton( 'Clear all', function () {
+				if ( ! countSessions( card ) || ! window.confirm( 'Remove every session on this card?' ) ) {
+					return;
+				}
+
+				card.querySelectorAll( '.dak-hours-cell' ).forEach( function ( cell ) {
+					setCell( cell, false );
+				} );
+				updateSummary( card );
+			}, 'dak-hours-clear' ) );
+
+			var status = el( 'span', 'dak-hours-status' );
+			status.setAttribute( 'role', 'status' );
+			status.setAttribute( 'aria-live', 'polite' );
+			more.appendChild( status );
+
+			tools.appendChild( more );
+
+			return tools;
+		}
+
+		/** Refills every card's "Copy hours from…" list with the other cards. */
+		function syncCopySources() {
+			var cards = allCards();
+
+			cards.forEach( function ( card ) {
+				var copySelect = card.querySelector( '[data-hours-copy-from]' );
+
+				if ( ! copySelect ) {
+					return;
+				}
+
+				copySelect.innerHTML = '';
+
+				var first = document.createElement( 'option' );
+				first.value = '';
+				first.textContent = 'Copy hours from…';
+				copySelect.appendChild( first );
+
+				cards.forEach( function ( other, index ) {
+					if ( other === card ) {
+						return;
+					}
+
+					var option = document.createElement( 'option' );
+					option.value = String( index );
+					option.textContent = other.getAttribute( 'data-title' );
+					copySelect.appendChild( option );
+				} );
+
+				copySelect.hidden = cards.length < 2;
 			} );
 		}
 
+		/* ------------------------------------------------------------------
+		 * The week table
+		 * ---------------------------------------------------------------- */
+
 		function buildGrid( namePrefix, existingSessions ) {
-			var grid = document.createElement( 'div' );
-			grid.className = 'dak-clinic-sessions-days';
+			var grid = el( 'div', 'dak-hours-grid' );
+			grid.setAttribute( 'role', 'table' );
 
-			Object.keys( sessionDays ).forEach( function ( daySlug ) {
-				var dayEl = document.createElement( 'div' );
-				dayEl.className = 'dak-clinic-sessions-day';
-				dayEl.setAttribute( 'data-day', daySlug );
+			var head = el( 'div', 'dak-hours-row dak-hours-head' );
+			head.setAttribute( 'role', 'row' );
+			head.appendChild( headCell( 'Day' ) );
+			periodKeys.forEach( function ( p ) {
+				head.appendChild( headCell( sessionPeriods[ p ] ) );
+			} );
+			head.appendChild( headCell( '' ) );
+			grid.appendChild( head );
 
-				var dayLabel = document.createElement( 'span' );
-				dayLabel.className = 'dak-clinic-sessions-day-label';
-				dayLabel.textContent = sessionDays[ daySlug ];
-				dayEl.appendChild( dayLabel );
+			dayKeys.forEach( function ( day ) {
+				var row = el( 'div', 'dak-hours-row dak-hours-day' );
+				row.setAttribute( 'role', 'row' );
+				row.setAttribute( 'data-day', day );
 
-				var periodsEl = document.createElement( 'div' );
-				periodsEl.className = 'dak-clinic-sessions-periods';
+				var name = el( 'span', 'dak-hours-day-name', sessionDays[ day ] );
+				name.setAttribute( 'role', 'rowheader' );
+				row.appendChild( name );
 
-				var existingDay = existingSessions && existingSessions[ daySlug ] ? existingSessions[ daySlug ] : null;
+				var existingDay = existingSessions && existingSessions[ day ] ? existingSessions[ day ] : null;
 
-				Object.keys( sessionPeriods ).forEach( function ( periodSlug ) {
-					var existingPeriod = existingDay && existingDay[ periodSlug ] ? existingDay[ periodSlug ] : null;
-					periodsEl.appendChild( buildPeriodRow( namePrefix, daySlug, periodSlug, sessionPeriods[ periodSlug ], existingPeriod ) );
+				periodKeys.forEach( function ( period ) {
+					row.appendChild( buildCell( namePrefix, day, period, existingDay && existingDay[ period ] ? existingDay[ period ] : null ) );
 				} );
 
-				dayEl.appendChild( periodsEl );
-				grid.appendChild( dayEl );
+				var actions = el( 'span', 'dak-hours-day-actions' );
+				actions.setAttribute( 'role', 'cell' );
+
+				var copyButton = el( 'button', 'dak-hours-copy-day' );
+				copyButton.type = 'button';
+				copyButton.innerHTML = '<svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/></svg>';
+				copyButton.appendChild( el( 'span', '', 'Copy to all days' ) );
+				copyButton.setAttribute( 'aria-label', 'Copy ' + sessionDays[ day ] + '’s hours to every day' );
+				copyButton.title = 'Copy ' + sessionDays[ day ] + '’s hours to every day';
+				copyButton.addEventListener( 'click', function () {
+					var card = row.closest( '[data-hours-card]' );
+
+					dayKeys.forEach( function ( other ) {
+						if ( other === day ) {
+							return;
+						}
+
+						periodKeys.forEach( function ( period ) {
+							copyCell( cellOf( card, day, period ), cellOf( card, other, period ) );
+						} );
+					} );
+
+					updateSummary( card );
+					flash( card, sessionDays[ day ] + '’s hours copied to every day.' );
+				} );
+
+				actions.appendChild( copyButton );
+				row.appendChild( actions );
+
+				grid.appendChild( row );
 			} );
 
 			return grid;
 		}
 
-		function buildPeriodRow( fieldNamePrefix, daySlug, periodSlug, periodLabel, existingPeriod ) {
-			var row = document.createElement( 'div' );
-			row.className = 'dak-availability-row';
-			row.setAttribute( 'data-period', periodSlug );
+		function headCell( text ) {
+			var cell = el( 'span', 'dak-hours-head-cell', text );
+			cell.setAttribute( 'role', 'columnheader' );
 
-			var namePrefix = fieldNamePrefix + '[' + daySlug + '][' + periodSlug + ']';
+			return cell;
+		}
 
-			// A hidden field sharing the checkbox's exact name, placed
-			// before it in the DOM — an unchecked checkbox submits nothing
-			// at all, so this guarantees [enabled] is always present
-			// ('' when off, overridden by the checkbox's '1' when on, since
-			// a server reading raw POST data keeps the last value for a
-			// repeated key).
+		/**
+		 * One day × session cell. Same inputs, names and order as before.
+		 */
+		function buildCell( fieldNamePrefix, day, period, existingPeriod ) {
+			var namePrefix = fieldNamePrefix + '[' + day + '][' + period + ']';
+			var what = sessionDays[ day ] + ' ' + sessionPeriods[ period ];
+
+			var cell = el( 'div', 'dak-availability-row dak-hours-cell' );
+			cell.setAttribute( 'data-period', period );
+			cell.setAttribute( 'role', 'cell' );
+
+			// Shares the checkbox's name and comes first: an unchecked
+			// checkbox posts nothing, so [enabled] is always present
+			// ('' when off; the checkbox's '1' wins when on).
 			var enabledHidden = document.createElement( 'input' );
 			enabledHidden.type = 'hidden';
 			enabledHidden.name = namePrefix + '[enabled]';
 			enabledHidden.value = '';
 
-			var label = document.createElement( 'label' );
-			label.className = 'dak-checkbox';
+			var add = el( 'label', 'dak-hours-add' );
 
 			var toggle = document.createElement( 'input' );
 			toggle.type = 'checkbox';
@@ -308,28 +456,20 @@
 			toggle.name = namePrefix + '[enabled]';
 			toggle.value = '1';
 
-			var toggleText = document.createElement( 'span' );
-			toggleText.textContent = periodLabel;
+			add.appendChild( toggle );
+			add.appendChild( el( 'span', 'dak-hours-add-text', '+ Add' ) );
+			add.appendChild( el( 'span', 'dak-visually-hidden', what + ' session' ) );
 
-			label.appendChild( toggle );
-			label.appendChild( toggleText );
+			var times = el( 'div', 'dak-hours-times' );
 
-			var start = document.createElement( 'input' );
-			start.type = 'time';
+			var start = timeInput( what + ' start time' );
 			start.className = 'dak-availability-start';
 			start.name = namePrefix + '[start]';
-			start.setAttribute( 'aria-label', periodLabel + ' start time' );
 			start.disabled = true;
 
-			var sep = document.createElement( 'span' );
-			sep.className = 'dak-availability-sep';
-			sep.textContent = '–';
-
-			var end = document.createElement( 'input' );
-			end.type = 'time';
+			var end = timeInput( what + ' end time' );
 			end.className = 'dak-availability-end';
 			end.name = namePrefix + '[end]';
-			end.setAttribute( 'aria-label', periodLabel + ' end time' );
 			end.disabled = true;
 
 			var duration = document.createElement( 'input' );
@@ -338,52 +478,296 @@
 			duration.name = namePrefix + '[slot_duration_minutes]';
 			duration.min = '5';
 			duration.max = '240';
-			duration.placeholder = 'min';
-			duration.setAttribute( 'aria-label', periodLabel + ' slot duration in minutes' );
+			duration.placeholder = '20';
+			duration.setAttribute( 'aria-label', what + ' slot length in minutes' );
 			duration.disabled = true;
 
+			var range = el( 'span', 'dak-hours-range' );
+			range.appendChild( start );
+			range.appendChild( el( 'span', 'dak-availability-sep', '–' ) );
+			range.appendChild( end );
+
+			var slotWrap = el( 'span', 'dak-hours-slot' );
+			slotWrap.appendChild( duration );
+			slotWrap.appendChild( el( 'span', 'dak-hours-slot-unit', 'min' ) );
+
+			var remove = el( 'button', 'dak-hours-remove', '×' );
+			remove.type = 'button';
+			remove.setAttribute( 'aria-label', 'Remove ' + what + ' session' );
+			remove.title = 'Remove this session';
+
+			times.appendChild( range );
+			times.appendChild( slotWrap );
+			times.appendChild( remove );
+
+			cell.appendChild( enabledHidden );
+			cell.appendChild( el( 'span', 'dak-hours-cell-label', sessionPeriods[ period ] ) );
+			cell.appendChild( add );
+			cell.appendChild( times );
+
 			toggle.addEventListener( 'change', function () {
-				var disabled = ! toggle.checked;
-				start.disabled = disabled;
-				end.disabled = disabled;
-				duration.disabled = disabled;
+				if ( toggle.checked && ! start.value && ! end.value ) {
+					var guess = guessTimes( cell.closest( '[data-hours-card]' ), period );
+					start.value = guess[ 0 ];
+					end.value = guess[ 1 ];
+					duration.value = duration.value || guess[ 2 ];
+				}
+
+				paint( cell );
+
+				if ( toggle.checked ) {
+					start.focus();
+				}
+			} );
+
+			remove.addEventListener( 'click', function () {
+				var card = cell.closest( '[data-hours-card]' );
+				setCell( cell, false );
+				updateSummary( card );
+				add.focus();
 			} );
 
 			if ( existingPeriod && existingPeriod.enabled ) {
 				toggle.checked = true;
 				start.value = existingPeriod.start || '';
-				start.disabled = false;
 				end.value = existingPeriod.end || '';
-				end.disabled = false;
 				duration.value = existingPeriod.slot_duration_minutes || '';
-				duration.disabled = false;
 			}
 
-			row.appendChild( enabledHidden );
-			row.appendChild( label );
-			row.appendChild( start );
-			row.appendChild( sep );
-			row.appendChild( end );
-			row.appendChild( duration );
+			paint( cell );
 
-			return row;
+			return cell;
 		}
+
+		/** Shows the "+ Add" or the time inputs, and (dis)ables them to match. */
+		function paint( cell ) {
+			var on = cell.querySelector( '.dak-availability-toggle' ).checked;
+
+			cell.classList.toggle( 'is-on', on );
+			cell.querySelectorAll( '.dak-availability-start, .dak-availability-end, .dak-clinic-slot-duration' ).forEach( function ( input ) {
+				input.disabled = ! on;
+			} );
+		}
+
+		function setCell( cell, on, start, end, slot ) {
+			if ( ! cell ) {
+				return;
+			}
+
+			cell.querySelector( '.dak-availability-toggle' ).checked = !! on;
+
+			if ( on ) {
+				cell.querySelector( '.dak-availability-start' ).value = start || '';
+				cell.querySelector( '.dak-availability-end' ).value = end || '';
+				cell.querySelector( '.dak-clinic-slot-duration' ).value = slot || '';
+			}
+
+			paint( cell );
+		}
+
+		function copyCell( from, to ) {
+			if ( ! from || ! to ) {
+				return;
+			}
+
+			var on = from.querySelector( '.dak-availability-toggle' ).checked;
+
+			setCell(
+				to,
+				on,
+				from.querySelector( '.dak-availability-start' ).value,
+				from.querySelector( '.dak-availability-end' ).value,
+				from.querySelector( '.dak-clinic-slot-duration' ).value
+			);
+		}
+
+		function cellOf( card, day, period ) {
+			return card ? card.querySelector( '[data-day="' + day + '"] [data-period="' + period + '"]' ) : null;
+		}
+
+		/** Hours for a new session: the same session on another day of this card, else a sensible default. */
+		function guessTimes( card, period ) {
+			var found = null;
+
+			if ( card ) {
+				card.querySelectorAll( '.dak-hours-cell.is-on[data-period="' + period + '"]' ).forEach( function ( cell ) {
+					if ( ! found ) {
+						var s = cell.querySelector( '.dak-availability-start' ).value;
+						var e = cell.querySelector( '.dak-availability-end' ).value;
+
+						if ( s && e ) {
+							found = [ s, e, cell.querySelector( '.dak-clinic-slot-duration' ).value || DEFAULT_SLOT ];
+						}
+					}
+				} );
+			}
+
+			if ( found ) {
+				return found;
+			}
+
+			var times = DEFAULT_TIMES[ period ] || [ '', '' ];
+
+			return [ times[ 0 ], times[ 1 ], DEFAULT_SLOT ];
+		}
+
+		/* ------------------------------------------------------------------
+		 * Summary
+		 * ---------------------------------------------------------------- */
+
+		function countSessions( card ) {
+			return card.querySelectorAll( '.dak-hours-cell .dak-availability-toggle:checked' ).length;
+		}
+
+		function updateSummary( card ) {
+			var summary = card.querySelector( '[data-hours-summary]' );
+			var openDays = dayKeys.filter( function ( day ) {
+				return card.querySelector( '[data-day="' + day + '"] .dak-availability-toggle:checked' );
+			} );
+			var n = countSessions( card );
+
+			card.querySelectorAll( '.dak-hours-day' ).forEach( function ( row ) {
+				row.classList.toggle( 'is-open', !! row.querySelector( '.dak-availability-toggle:checked' ) );
+			} );
+
+			if ( summary ) {
+				summary.textContent = n ? dayRanges( openDays ) + ' · ' + n + ( 1 === n ? ' session' : ' sessions' ) + ' a week' : 'No hours yet';
+				summary.classList.toggle( 'is-empty', ! n );
+			}
+
+			card.dispatchEvent( new CustomEvent( 'dak-hours-changed', { bubbles: true } ) );
+		}
+
+		/** ['monday','tuesday','wednesday','friday'] → "Mon–Wed, Fri". */
+		function dayRanges( days ) {
+			var parts = [];
+			var runStart = null;
+			var prevIndex = -2;
+
+			var short = function ( day ) {
+				return ( sessionDays[ day ] || day ).slice( 0, 3 );
+			};
+
+			var close = function ( lastIndex ) {
+				if ( null === runStart ) {
+					return;
+				}
+
+				var first = dayKeys[ runStart ];
+				var last = dayKeys[ lastIndex ];
+
+				if ( runStart === lastIndex ) {
+					parts.push( short( first ) );
+				} else if ( lastIndex === runStart + 1 ) {
+					parts.push( short( first ) + ', ' + short( last ) );
+				} else {
+					parts.push( short( first ) + '–' + short( last ) );
+				}
+			};
+
+			days.forEach( function ( day ) {
+				var index = dayKeys.indexOf( day );
+
+				if ( index !== prevIndex + 1 ) {
+					close( prevIndex );
+					runStart = index;
+				}
+
+				prevIndex = index;
+			} );
+
+			close( prevIndex );
+
+			return days.length === dayKeys.length ? 'Every day' : parts.join( ', ' );
+		}
+
+		function flash( card, message ) {
+			var status = card.querySelector( '.dak-hours-status' );
+
+			if ( ! status ) {
+				return;
+			}
+
+			status.textContent = message;
+			clearTimeout( status._t );
+			status._t = setTimeout( function () {
+				status.textContent = '';
+			}, 2500 );
+		}
+
+		/* ------------------------------------------------------------------
+		 * Small helpers
+		 * ---------------------------------------------------------------- */
+
+		function el( tag, className, text ) {
+			var node = document.createElement( tag );
+
+			if ( className ) {
+				node.className = className;
+			}
+
+			if ( undefined !== text ) {
+				node.textContent = text;
+			}
+
+			return node;
+		}
+
+		function timeInput( label ) {
+			var input = document.createElement( 'input' );
+			input.type = 'time';
+			input.setAttribute( 'aria-label', label );
+
+			return input;
+		}
+
+		function smallButton( label, onClick, extraClass ) {
+			var button = el( 'button', 'dak-button dak-button-secondary dak-button-sm' + ( extraClass ? ' ' + extraClass : '' ), label );
+			button.type = 'button';
+			button.addEventListener( 'click', onClick );
+
+			return button;
+		}
+
+		function chevron() {
+			var span = el( 'span', 'dak-hours-card-chevron' );
+			span.setAttribute( 'aria-hidden', 'true' );
+			span.innerHTML = '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7.5l5 5 5-5"/></svg>';
+
+			return span;
+		}
+
+		function cssEscape( value ) {
+			return window.CSS && window.CSS.escape ? window.CSS.escape( value ) : value;
+		}
+
+		function parseJson( text, fallback ) {
+			try {
+				return JSON.parse( text || '' );
+			} catch ( e ) {
+				return fallback;
+			}
+		}
+
+		/* ------------------------------------------------------------------
+		 * Start
+		 * ---------------------------------------------------------------- */
 
 		select.addEventListener( 'change', refresh );
 		refresh();
 
-		var videoGroupContainer = document.getElementById( 'dak-admin-user-video-sessions-group' );
-
 		if ( videoGroupContainer ) {
-			var existingVideoClinic = null;
+			var existingVideoClinic = parseJson( videoGroupContainer.getAttribute( 'data-existing' ), null );
 
-			try {
-				existingVideoClinic = JSON.parse( videoGroupContainer.getAttribute( 'data-existing' ) || 'null' );
-			} catch ( e ) {
-				existingVideoClinic = null;
-			}
+			videoGroupContainer.appendChild( buildCard( {
+				title: 'Video consultation (online)',
+				namePrefix: 'video_sessions',
+				rowIdName: 'video_clinic_row_id',
+				rowId: existingVideoClinic ? existingVideoClinic.id : 0,
+				sessions: existingVideoClinic ? existingVideoClinic.sessions : null,
+			} ) );
 
-			videoGroupContainer.appendChild( buildVideoGroup( existingVideoClinic ) );
+			syncCopySources();
 		}
 	} );
 } )();

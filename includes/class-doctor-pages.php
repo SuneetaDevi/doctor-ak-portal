@@ -383,6 +383,8 @@ class Doctor_Pages extends Seo_Pages {
 			if ( 'created' === $result || 'unpublished' === $result ) {
 				Service_Pages::queue_all();
 				Clinic_Pages::queue_all();
+				// Cached doctor lists (directory, home, services) must follow.
+				Page_Cache::purge_all();
 			}
 		}
 	}
@@ -395,6 +397,12 @@ class Doctor_Pages extends Seo_Pages {
 	 */
 	public static function on_delete_user( $user_id ) {
 		static::delete_page( (string) (int) $user_id );
+
+		$deleted = get_userdata( (int) $user_id );
+
+		if ( $deleted && in_array( Roles::DOCTOR_ROLE, (array) $deleted->roles, true ) ) {
+			Page_Cache::purge_all();
+		}
 
 		$s = &static::state();
 		unset( $s['queue'][ (string) (int) $user_id ] );

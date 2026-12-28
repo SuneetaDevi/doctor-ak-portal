@@ -32,6 +32,8 @@
  * @var array    $clinic_locations Clinic_Locations::get_all() rows (capped), for the "Visit Us" section.
  * @var string[] $blogs_html       Pre-rendered directory/blog-card.php output for the three newest published posts.
  * @var string   $blogs_url        URL of the [blogs_directory] page, or '' if not found.
+ * @var array[]  $partner_labs     Lab_Browse::partner_labs() — every partner lab taking bookings, for the running strip in the lab tests section (empty when nothing is bookable).
+ * @var string   $labs_url         All partner labs (/lab-tests/labs/), or ''.
  *
  * The hero search modal's live results search across everything at once —
  * doctors, services, specialities, and clinics — via window.dakHomeSearch
@@ -933,6 +935,89 @@ if ( $dak_help_clinics_url && $stats['clinics_count'] > 0 ) {
 					</div>
 				<?php endif; ?>
 			</div>
+
+			<?php if ( ! empty( $partner_labs ) ) : ?>
+				<?php
+				// Our partner labs, as a running line: the list scrolls sideways on
+				// its own (pauses on hover / keyboard focus; a plain scrollable row
+				// for people who turn motion off). Each track is filled to at least
+				// ten cards so a short list still loops without a gap; the second
+				// track (and any repeats) are copies, hidden from screen readers
+				// and the keyboard.
+				$dak_lab_count  = count( $partner_labs );
+				$dak_lab_repeat = (int) max( 1, ceil( 10 / $dak_lab_count ) );
+				$dak_lab_card   = function ( $lab, $copy ) use ( $dak_home_icons ) {
+					?>
+					<li class="dak-home-labs-chip"<?php echo $copy ? ' aria-hidden="true"' : ''; ?>>
+						<a class="dak-home-labs-chip-link" href="<?php echo esc_url( $lab['url'] ); ?>"<?php echo $copy ? ' tabindex="-1"' : ''; ?>>
+							<?php if ( '' !== $lab['logo'] ) : ?>
+								<span class="dak-home-labs-chip-logo"><img src="<?php echo esc_url( $lab['logo'] ); ?>" alt="" loading="lazy" decoding="async" width="48" height="48"></span>
+							<?php else : ?>
+								<span class="dak-home-labs-chip-logo is-initials" aria-hidden="true"><?php echo esc_html( $lab['initials'] ); ?></span>
+							<?php endif; ?>
+							<span class="dak-home-labs-chip-body">
+								<span class="dak-home-labs-chip-name"><?php echo esc_html( $lab['name'] ); ?></span>
+								<?php if ( '' !== $lab['place'] ) : ?>
+									<span class="dak-home-labs-chip-place"><?php echo $dak_home_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?><?php echo esc_html( $lab['place'] ); ?></span>
+								<?php endif; ?>
+								<span class="dak-home-labs-chip-tags">
+									<?php if ( $lab['rating'] && $lab['rating']['count'] > 0 ) : ?>
+										<span class="dak-home-labs-chip-tag is-rating"><?php echo $dak_home_icons['star']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static SVG. ?><?php echo esc_html( number_format_i18n( $lab['rating']['average'], 1 ) ); ?></span>
+									<?php endif; ?>
+									<span class="dak-home-labs-chip-tag">
+										<?php
+										/* translators: %d: number of tests. */
+										echo esc_html( sprintf( _n( '%d test', '%d tests', $lab['tests'], 'doctor-ak-portal' ), $lab['tests'] ) );
+										?>
+									</span>
+									<?php if ( $lab['home'] ) : ?>
+										<span class="dak-home-labs-chip-tag is-home"><?php esc_html_e( 'Home collection', 'doctor-ak-portal' ); ?></span>
+									<?php endif; ?>
+								</span>
+							</span>
+						</a>
+					</li>
+					<?php
+				};
+				?>
+				<div class="dak-home-labs-partners">
+					<div class="dak-home-labs-partners-head">
+						<h3 class="dak-home-labs-partners-title" id="dak-home-labs-partners-title">
+							<?php esc_html_e( 'Our partner labs', 'doctor-ak-portal' ); ?>
+							<span class="dak-home-labs-partners-count"><?php echo esc_html( number_format_i18n( $dak_lab_count ) ); ?></span>
+						</h3>
+						<div class="dak-home-labs-partners-actions">
+							<?php if ( '' !== $labs_url ) : ?>
+								<a class="dak-home-labs-popular-all" href="<?php echo esc_url( $labs_url ); ?>"><?php esc_html_e( 'View all labs', 'doctor-ak-portal' ); ?> <span aria-hidden="true">→</span></a>
+							<?php endif; ?>
+							<a class="dak-button dak-button-primary dak-home-labs-partners-book" href="<?php echo esc_url( $lab_tests_url ); ?>"><?php esc_html_e( 'Book a test', 'doctor-ak-portal' ); ?></a>
+						</div>
+					</div>
+
+					<div class="dak-home-labs-marquee" style="--dak-marquee-duration: <?php echo esc_attr( max( 24, $dak_lab_count * $dak_lab_repeat * 4 ) ); ?>s">
+						<div class="dak-home-labs-marquee-inner">
+							<ul class="dak-home-labs-track" aria-labelledby="dak-home-labs-partners-title">
+								<?php
+								for ( $dak_r = 0; $dak_r < $dak_lab_repeat; $dak_r++ ) {
+									foreach ( $partner_labs as $dak_lab ) {
+										$dak_lab_card( $dak_lab, $dak_r > 0 );
+									}
+								}
+								?>
+							</ul>
+							<ul class="dak-home-labs-track is-copy" aria-hidden="true">
+								<?php
+								for ( $dak_r = 0; $dak_r < $dak_lab_repeat; $dak_r++ ) {
+									foreach ( $partner_labs as $dak_lab ) {
+										$dak_lab_card( $dak_lab, true );
+									}
+								}
+								?>
+							</ul>
+						</div>
+					</div>
+				</div>
+			<?php endif; ?>
 		</section>
 	<?php endif; ?>
 

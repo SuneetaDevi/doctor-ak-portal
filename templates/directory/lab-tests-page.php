@@ -5,15 +5,15 @@
  * A promotional header, then the health packages (first and featured: the
  * best value; before a city is chosen they show the lowest price at any
  * lab), then the first three booking steps on one page:
- * 1. where the patient is (city, optional area, or device location);
- * 2. every test available there, to add to the cart (search, popular
- *    chips, one-tap Add), with the labs there below;
- * 3. the cart, priced from the lowest price in the city, and on to
- *    /lab-tests/compare/ to choose a lab (then checkout: method and time).
- * doctor-ak-lab-tests-page.js does the location step and filters the page
- * to the city from the JSON below, keeping the cart (doctor-ak-lab-cart.js)
- * in step. Without the script everything shows and the location form goes
- * to the compare page.
+ * 1. every test, to add to the cart (search, popular chips, one-tap Add),
+ *    with the partner labs below;
+ * 2. the cart, priced from the lowest price, and on to /lab-tests/compare/
+ *    to choose a lab (then checkout: method and time).
+ * There is no "where are you?" step: doctor-ak-lab-tests-page.js detects
+ * the patient's location on arrival (device location → nearest city we
+ * cover) and filters the page to that city from the JSON below, keeping the
+ * cart (doctor-ak-lab-cart.js) in step. Until a city is known — or when it
+ * can't be detected — everything shows, priced across all partner labs.
  *
  * @package DoctorAKPortal\Templates
  *
@@ -79,9 +79,9 @@ $dak_money       = function ( $amount ) {
 				<div class="dak-labs-hero-actions">
 					<?php if ( $packages ) : ?>
 						<a class="dak-button dak-button-primary dak-labs-hero-cta" href="#dak-labs-packages"><?php esc_html_e( 'See health packages', 'doctor-ak-portal' ); ?></a>
-						<a class="dak-button dak-labs-hero-cta dak-labs-hero-cta-alt" href="#dak-labs-location"><?php esc_html_e( 'Book single tests', 'doctor-ak-portal' ); ?></a>
+						<a class="dak-button dak-labs-hero-cta dak-labs-hero-cta-alt" href="#dak-labs-picker"><?php esc_html_e( 'Book single tests', 'doctor-ak-portal' ); ?></a>
 					<?php else : ?>
-						<a class="dak-button dak-button-primary dak-labs-hero-cta" href="#dak-labs-location"><?php esc_html_e( 'Get started', 'doctor-ak-portal' ); ?></a>
+						<a class="dak-button dak-button-primary dak-labs-hero-cta" href="#dak-labs-picker"><?php esc_html_e( 'Get started', 'doctor-ak-portal' ); ?></a>
 					<?php endif; ?>
 					<span class="dak-labs-from">
 						<?php
@@ -94,10 +94,9 @@ $dak_money       = function ( $amount ) {
 		</div>
 
 		<ol class="dak-labs-steps" aria-label="<?php esc_attr_e( 'How it works', 'doctor-ak-portal' ); ?>">
-			<li><span>1</span><strong><?php esc_html_e( 'Tell us where you are', 'doctor-ak-portal' ); ?></strong><em><?php esc_html_e( 'Your city and area', 'doctor-ak-portal' ); ?></em></li>
-			<li><span>2</span><strong><?php echo esc_html( $packages ? __( 'Add a package or tests', 'doctor-ak-portal' ) : __( 'Add your tests', 'doctor-ak-portal' ) ); ?></strong><em><?php esc_html_e( 'Or the ones your doctor suggested', 'doctor-ak-portal' ); ?></em></li>
-			<li><span>3</span><strong><?php esc_html_e( 'Compare nearby labs', 'doctor-ak-portal' ); ?></strong><em><?php esc_html_e( 'Price, distance and ratings', 'doctor-ak-portal' ); ?></em></li>
-			<li><span>4</span><strong><?php esc_html_e( 'Pick a time', 'doctor-ak-portal' ); ?></strong><em><?php esc_html_e( 'Lab visit or home collection', 'doctor-ak-portal' ); ?></em></li>
+			<li><span>1</span><strong><?php echo esc_html( $packages ? __( 'Add a package or tests', 'doctor-ak-portal' ) : __( 'Add your tests', 'doctor-ak-portal' ) ); ?></strong><em><?php esc_html_e( 'Or the ones your doctor suggested', 'doctor-ak-portal' ); ?></em></li>
+			<li><span>2</span><strong><?php esc_html_e( 'Compare nearby labs', 'doctor-ak-portal' ); ?></strong><em><?php esc_html_e( 'We find the labs near you automatically', 'doctor-ak-portal' ); ?></em></li>
+			<li><span>3</span><strong><?php esc_html_e( 'Pick a time', 'doctor-ak-portal' ); ?></strong><em><?php esc_html_e( 'Lab visit or home collection', 'doctor-ak-portal' ); ?></em></li>
 		</ol>
 	</section>
 
@@ -108,9 +107,9 @@ $dak_money       = function ( $amount ) {
 					<span class="dak-labs-featured-eyebrow"><?php echo $dak_icons['tag']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'Save more with packages', 'doctor-ak-portal' ); ?></span>
 					<h2 id="dak-labs-packages-title" data-dak-labs-packages-title data-in="<?php echo esc_attr( __( 'Health packages in %s', 'doctor-ak-portal' ) ); ?>"><?php esc_html_e( 'Health packages', 'doctor-ak-portal' ); ?></h2>
 					<p><?php esc_html_e( 'Several tests bundled together cost less than booking each one. Add a package to your cart, then choose your lab.', 'doctor-ak-portal' ); ?></p>
-					<p class="dak-labs-featured-hint" data-dak-labs-packages-hint><?php echo $dak_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'Lowest prices across our partner labs. Choose your city below to see prices near you.', 'doctor-ak-portal' ); ?></p>
+					<p class="dak-labs-featured-hint" data-dak-labs-packages-hint><?php echo $dak_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php esc_html_e( 'Lowest prices across our partner labs. We’ll show the prices near you once we know your location.', 'doctor-ak-portal' ); ?></p>
 				</div>
-				<a class="dak-labs-featured-skip" href="#dak-labs-location"><?php esc_html_e( 'Need single tests instead?', 'doctor-ak-portal' ); ?><?php echo $icons['arrow']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></a>
+				<a class="dak-labs-featured-skip" href="#dak-labs-picker"><?php esc_html_e( 'Need single tests instead?', 'doctor-ak-portal' ); ?><?php echo $icons['arrow']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></a>
 			</div>
 			<?php
 			$dak_packages = $packages;
@@ -141,29 +140,16 @@ $dak_money       = function ( $amount ) {
 	<?php else : ?>
 		<script type="application/json" id="dak-labs-data"><?php echo wp_json_encode( array( 'tests' => $catalog['tests'], 'labs' => $catalog['labs'], 'picked' => $picked, 'lab' => $picked_lab, 'packages' => $package_data, 'cities' => \DoctorAKPortal\Includes\Lab_Geo::script_data() ), JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
 
-		<section class="dak-labs-card dak-labs-loc" id="dak-labs-location" aria-labelledby="dak-labs-loc-title" data-dak-loc>
-			<h2 id="dak-labs-loc-title"><span class="dak-labs-num">1</span><?php esc_html_e( 'Where are you?', 'doctor-ak-portal' ); ?></h2>
-			<div data-dak-loc-ask>
-				<p class="dak-labs-co-hint"><?php esc_html_e( 'Choose your city — and your area for distances — to see the tests and labs available near you.', 'doctor-ak-portal' ); ?></p>
-				<?php
-				$dak_cities   = $cities;
-				$dak_location = null;
-				$dak_action   = $compare_url;
-				$dak_submit   = __( 'Show tests near me', 'doctor-ak-portal' );
-				$dak_id       = 'dak-labs-loc';
-				include __DIR__ . '/lab-location-form.php';
-				?>
-			</div>
-			<p class="dak-labs-loc-summary" data-dak-loc-summary hidden>
-				<?php echo $dak_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-				<span><?php esc_html_e( 'Showing tests and labs in', 'doctor-ak-portal' ); ?> <strong data-dak-loc-label></strong><em class="dak-labs-loc-auto" data-dak-loc-auto hidden> · <?php esc_html_e( 'based on your current location', 'doctor-ak-portal' ); ?></em></span>
-				<button type="button" class="dak-labs-linkbtn" data-dak-loc-change><?php esc_html_e( 'Change', 'doctor-ak-portal' ); ?></button>
-			</p>
-		</section>
+		<?php // Where the patient is: detected automatically (no form). Shown once known. ?>
+		<p class="dak-labs-locbar" id="dak-labs-location" data-dak-loc-summary hidden>
+			<?php echo $dak_icons['pin']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+			<span><?php esc_html_e( 'Showing tests and labs near', 'doctor-ak-portal' ); ?> <strong data-dak-loc-label></strong><em class="dak-labs-loc-auto" data-dak-loc-auto hidden> · <?php esc_html_e( 'detected from your location', 'doctor-ak-portal' ); ?></em></span>
+			<button type="button" class="dak-labs-linkbtn" data-dak-loc-clear><?php esc_html_e( 'Show all cities', 'doctor-ak-portal' ); ?></button>
+		</p>
 
 		<div class="dak-labs-layout" data-dak-labs-after-loc>
 			<section class="dak-labs-card" id="dak-labs-picker" aria-labelledby="dak-labs-pick-title">
-				<h2 id="dak-labs-pick-title"><span class="dak-labs-num">2</span><span data-dak-labs-pick-heading><?php esc_html_e( 'Choose your tests', 'doctor-ak-portal' ); ?></span></h2>
+				<h2 id="dak-labs-pick-title"><span class="dak-labs-num">1</span><span data-dak-labs-pick-heading><?php esc_html_e( 'Choose your tests', 'doctor-ak-portal' ); ?></span></h2>
 
 				<label class="dak-labs-search">
 					<?php echo $dak_icons['search']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
@@ -215,7 +201,7 @@ $dak_money       = function ( $amount ) {
 			</section>
 
 			<section class="dak-labs-card dak-labs-book" id="dak-labs-book" aria-labelledby="dak-labs-book-title" data-dak-labs-book hidden>
-				<h2 id="dak-labs-book-title"><span class="dak-labs-num">3</span><?php esc_html_e( 'Your cart', 'doctor-ak-portal' ); ?></h2>
+				<h2 id="dak-labs-book-title"><span class="dak-labs-num">2</span><?php esc_html_e( 'Your cart', 'doctor-ak-portal' ); ?></h2>
 
 				<ul class="dak-labs-picked" data-dak-labs-picked aria-label="<?php esc_attr_e( 'In your cart', 'doctor-ak-portal' ); ?>"></ul>
 

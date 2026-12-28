@@ -372,6 +372,16 @@ class Admin_Dashboard {
 			true
 		);
 
+		// Collapsible steps (with live summaries) on the Add/Edit Doctor
+		// form. No-op on any page without them.
+		wp_enqueue_script(
+			'doctor-ak-portal-doctor-form-sections',
+			DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-doctor-form-sections.js',
+			array( 'doctor-ak-portal-onboarding-sessions', 'doctor-ak-portal-services-editor' ),
+			Assets::version( 'assets/js/doctor-ak-doctor-form-sections.js' ),
+			true
+		);
+
 		wp_enqueue_script(
 			'doctor-ak-portal-admin-appointments-chart',
 			DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-admin-appointments-chart.js',

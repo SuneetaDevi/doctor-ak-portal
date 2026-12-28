@@ -1159,3 +1159,876 @@
 .dak-rich-text-editor a {
 	color: var( --dak-primary-dark ) !important;
 }
+
+/* ==========================================================================
+   Add/Edit Doctor form — collapsible steps, weekly-hours table, aligned
+   services list (admin-user-form-screen.php with
+   doctor-ak-doctor-form-sections.js, doctor-ak-onboarding-sessions.js and
+   doctor-ak-services-editor.js). Scoped to #dak-admin-user-form so the
+   dashboard's own control rules don't win.
+   ========================================================================== */
+
+/* Anything folded or filtered away stays in the form but isn't shown. */
+#dak-admin-user-form [hidden],
+#dak-admin-user-form .is-filtered-out {
+	display: none !important;
+}
+
+/* ---- Steps -------------------------------------------------------------- */
+
+#dak-admin-user-form .dak-form-sections-bar {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	justify-content: space-between !important;
+	gap: 0.5rem 1rem !important;
+	margin: 0 0 0.85rem !important;
+}
+
+#dak-admin-user-form .dak-form-sections-bar-hint {
+	font-size: 0.82rem !important;
+	color: var( --dak-muted ) !important;
+}
+
+#dak-admin-user-form .dak-form-sections-bar-actions {
+	display: inline-flex !important;
+	gap: 0.5rem !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step,
+#dak-admin-user-form .dak-onboarding-step:first-of-type {
+	margin: 0 0 0.85rem !important;
+	padding: 0 !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: var( --dak-radius-md ) !important;
+	background: var( --dak-bg-card ) !important;
+	overflow: hidden !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step-heading {
+	margin: 0 !important;
+	padding: 0 !important;
+	font-size: inherit !important;
+	line-height: inherit !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step-toggle {
+	display: flex !important;
+	align-items: center !important;
+	gap: 0.85rem !important;
+	width: 100% !important;
+	margin: 0 !important;
+	padding: 0.9rem 1.1rem !important;
+	border: 0 !important;
+	border-radius: 0 !important;
+	background: transparent !important;
+	box-shadow: none !important;
+	color: var( --dak-text ) !important;
+	font: inherit !important;
+	text-align: left !important;
+	cursor: pointer !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step-toggle:hover {
+	background: var( --dak-bg-subtle ) !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step-toggle:focus-visible {
+	outline: 2px solid var( --dak-primary ) !important;
+	outline-offset: -2px !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step-badge {
+	margin-top: 0 !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step-text {
+	display: flex !important;
+	flex-direction: column !important;
+	min-width: 0 !important;
+	flex: 0 1 auto !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step-title {
+	display: block !important;
+	margin: 0 !important;
+	font-size: 1rem !important;
+	font-weight: 700 !important;
+	line-height: 1.3 !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step-desc {
+	display: block !important;
+	margin: 0.15rem 0 0 !important;
+	font-size: 0.82rem !important;
+	font-weight: 400 !important;
+	line-height: 1.4 !important;
+	color: var( --dak-muted ) !important;
+}
+
+/* Summary: only while folded, where it says what's inside. */
+#dak-admin-user-form .dak-onboarding-step-summary {
+	display: none !important;
+	margin-left: auto !important;
+	min-width: 0 !important;
+	max-width: 48% !important;
+	overflow: hidden !important;
+	white-space: nowrap !important;
+	text-overflow: ellipsis !important;
+	padding: 0.25rem 0.65rem !important;
+	border-radius: 999px !important;
+	background: var( --dak-bg-subtle ) !important;
+	font-size: 0.8rem !important;
+	font-weight: 500 !important;
+	color: var( --dak-muted ) !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step.is-collapsed .dak-onboarding-step-summary:not( :empty ) {
+	display: block !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step-chevron {
+	display: inline-flex !important;
+	flex: 0 0 auto !important;
+	margin-left: auto !important;
+	color: var( --dak-muted ) !important;
+	transition: transform 0.15s ease !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step.is-collapsed .dak-onboarding-step-summary:not( :empty ) + .dak-onboarding-step-chevron {
+	margin-left: 0 !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step.is-collapsed .dak-onboarding-step-chevron {
+	transform: rotate( -90deg ) !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step-body {
+	padding: 0.35rem 1.1rem 1.1rem !important;
+	border-top: 1px solid var( --dak-border ) !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step-body > .dak-field:first-child,
+#dak-admin-user-form .dak-onboarding-step-body > .dak-field-row:first-child {
+	margin-top: 0.9rem !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step-body > .dak-field:last-child {
+	margin-bottom: 0 !important;
+}
+
+/* A step holding an error from the last save. */
+#dak-admin-user-form .dak-onboarding-step.has-error {
+	border-color: var( --dak-danger ) !important;
+}
+
+#dak-admin-user-form .dak-onboarding-step.has-error .dak-onboarding-step-badge {
+	background: var( --dak-danger ) !important;
+}
+
+/* ---- Weekly hours ------------------------------------------------------- */
+
+#dak-admin-user-form .dak-hours-card {
+	padding: 0 !important;
+	margin: 0 0 0.75rem !important;
+	background: var( --dak-bg-card ) !important;
+	overflow: hidden !important;
+}
+
+#dak-admin-user-form .dak-hours-card:last-child {
+	margin-bottom: 0 !important;
+}
+
+#dak-admin-user-form .dak-hours-card-toggle {
+	display: flex !important;
+	align-items: center !important;
+	gap: 0.75rem !important;
+	width: 100% !important;
+	margin: 0 !important;
+	padding: 0.7rem 0.9rem !important;
+	border: 0 !important;
+	border-radius: 0 !important;
+	background: var( --dak-bg-subtle ) !important;
+	box-shadow: none !important;
+	color: var( --dak-text ) !important;
+	font: inherit !important;
+	text-align: left !important;
+	cursor: pointer !important;
+}
+
+#dak-admin-user-form .dak-hours-card-toggle:focus-visible {
+	outline: 2px solid var( --dak-primary ) !important;
+	outline-offset: -2px !important;
+}
+
+#dak-admin-user-form .dak-hours-card-title {
+	min-width: 0 !important;
+	font-size: 0.92rem !important;
+	font-weight: 700 !important;
+}
+
+#dak-admin-user-form .dak-hours-card-summary {
+	margin-left: auto !important;
+	font-size: 0.8rem !important;
+	font-weight: 600 !important;
+	white-space: nowrap !important;
+	color: var( --dak-primary ) !important;
+}
+
+#dak-admin-user-form .dak-hours-card-summary.is-empty {
+	color: var( --dak-muted ) !important;
+	font-weight: 500 !important;
+}
+
+#dak-admin-user-form .dak-hours-card-chevron {
+	display: inline-flex !important;
+	color: var( --dak-muted ) !important;
+	transition: transform 0.15s ease !important;
+}
+
+#dak-admin-user-form .dak-hours-card.is-collapsed .dak-hours-card-chevron {
+	transform: rotate( -90deg ) !important;
+}
+
+#dak-admin-user-form .dak-hours-card-body {
+	padding: 0.75rem 0.9rem 0.9rem !important;
+	border-top: 1px solid var( --dak-border ) !important;
+}
+
+/* Tools row: quick fill on the left; copy-from / clear on the right. */
+#dak-admin-user-form .dak-hours-tools {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	justify-content: space-between !important;
+	gap: 0.6rem 1rem !important;
+	margin: 0 0 0.75rem !important;
+	padding: 0.6rem 0.75rem !important;
+	border: 1px dashed var( --dak-border ) !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	background: var( --dak-bg-subtle ) !important;
+}
+
+#dak-admin-user-form .dak-hours-fill,
+#dak-admin-user-form .dak-hours-more,
+#dak-admin-user-form .dak-hours-fill-actions {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 0.45rem !important;
+}
+
+#dak-admin-user-form .dak-hours-tools-label {
+	font-size: 0.78rem !important;
+	font-weight: 700 !important;
+	text-transform: uppercase !important;
+	letter-spacing: 0.03em !important;
+	color: var( --dak-muted ) !important;
+}
+
+#dak-admin-user-form .dak-hours-sep,
+#dak-admin-user-form .dak-hours-slot-unit,
+#dak-admin-user-form .dak-hours-status {
+	font-size: 0.8rem !important;
+	color: var( --dak-muted ) !important;
+}
+
+#dak-admin-user-form .dak-hours-status {
+	color: var( --dak-primary ) !important;
+	font-weight: 600 !important;
+}
+
+#dak-admin-user-form .dak-hours-tools select,
+#dak-admin-user-form .dak-hours-tools input,
+#dak-admin-user-form .dak-hours-cell input {
+	width: auto !important;
+	min-width: 0 !important;
+	min-height: 34px !important;
+	height: 34px !important;
+	margin: 0 !important;
+	padding: 0 8px !important;
+	border: 1px solid #c9d2db !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	background: var( --dak-bg-card ) !important;
+	color: var( --dak-text ) !important;
+	font-size: 13px !important;
+	box-shadow: none !important;
+	box-sizing: border-box !important;
+}
+
+#dak-admin-user-form .dak-hours-tools select {
+	padding-right: 26px !important;
+}
+
+#dak-admin-user-form .dak-hours-tools .dak-hours-copy-from {
+	max-width: 230px !important;
+}
+
+#dak-admin-user-form .dak-hours-tools input[type='time'] {
+	width: 108px !important;
+}
+
+#dak-admin-user-form .dak-hours-tools .dak-hours-slot-input,
+#dak-admin-user-form .dak-hours-cell .dak-clinic-slot-duration {
+	width: 58px !important;
+}
+
+#dak-admin-user-form .dak-hours-slot {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 0.3rem !important;
+}
+
+#dak-admin-user-form .dak-hours-clear {
+	color: var( --dak-danger ) !important;
+}
+
+html[data-theme='dark'] #dak-admin-user-form .dak-hours-tools select,
+html[data-theme='dark'] #dak-admin-user-form .dak-hours-tools input,
+html[data-theme='dark'] #dak-admin-user-form .dak-hours-cell input {
+	border-color: #38414b !important;
+	color-scheme: dark !important;
+}
+
+/* The table: Day | Morning | Afternoon | Evening | copy. */
+#dak-admin-user-form .dak-hours-grid {
+	border: 1px solid var( --dak-border ) !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	overflow: hidden !important;
+}
+
+#dak-admin-user-form .dak-hours-row {
+	display: grid !important;
+	grid-template-columns: 96px repeat( 3, minmax( 0, 1fr ) ) 36px !important;
+	align-items: center !important;
+	gap: 0.6rem !important;
+	padding: 0.5rem 0.75rem !important;
+	border-bottom: 1px solid var( --dak-border ) !important;
+}
+
+#dak-admin-user-form .dak-hours-row:last-child {
+	border-bottom: 0 !important;
+}
+
+#dak-admin-user-form .dak-hours-head {
+	padding-top: 0.4rem !important;
+	padding-bottom: 0.4rem !important;
+	background: var( --dak-bg-subtle ) !important;
+}
+
+#dak-admin-user-form .dak-hours-head-cell {
+	font-size: 0.72rem !important;
+	font-weight: 700 !important;
+	text-transform: uppercase !important;
+	letter-spacing: 0.03em !important;
+	color: var( --dak-muted ) !important;
+}
+
+#dak-admin-user-form .dak-hours-day-name {
+	font-size: 0.88rem !important;
+	font-weight: 600 !important;
+	color: var( --dak-muted ) !important;
+}
+
+#dak-admin-user-form .dak-hours-day.is-open .dak-hours-day-name {
+	color: var( --dak-text ) !important;
+}
+
+#dak-admin-user-form .dak-hours-cell {
+	display: block !important;
+	min-width: 0 !important;
+	padding: 0 !important;
+}
+
+#dak-admin-user-form .dak-hours-cell-label {
+	display: none !important;
+}
+
+/* Empty cell: one "+ Add" button (the hidden checkbox inside is the real field). */
+#dak-admin-user-form .dak-hours-add {
+	position: relative !important;
+	display: flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	height: 34px !important;
+	margin: 0 !important;
+	border: 1px dashed #c9d2db !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	font-size: 0.82rem !important;
+	font-weight: 600 !important;
+	color: var( --dak-muted ) !important;
+	cursor: pointer !important;
+}
+
+#dak-admin-user-form .dak-hours-add:hover {
+	border-color: var( --dak-primary ) !important;
+	background: var( --dak-primary-tint ) !important;
+	color: var( --dak-primary ) !important;
+}
+
+#dak-admin-user-form .dak-hours-add input {
+	position: absolute !important;
+	opacity: 0 !important;
+	width: 1px !important;
+	height: 1px !important;
+	margin: 0 !important;
+	pointer-events: none !important;
+}
+
+#dak-admin-user-form .dak-hours-add:focus-within {
+	outline: 2px solid var( --dak-primary ) !important;
+	outline-offset: 1px !important;
+}
+
+#dak-admin-user-form .dak-hours-times {
+	display: none !important;
+}
+
+#dak-admin-user-form .dak-hours-cell.is-on .dak-hours-add {
+	display: none !important;
+}
+
+/* Filled cell: start – end, then slot length and remove. */
+#dak-admin-user-form .dak-hours-cell.is-on .dak-hours-times {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 0.3rem !important;
+	padding: 0.3rem !important;
+	border: 1px solid var( --dak-primary-tint ) !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	background: var( --dak-primary-tint ) !important;
+}
+
+#dak-admin-user-form .dak-hours-range {
+	display: grid !important;
+	grid-template-columns: minmax( 0, 1fr ) auto minmax( 0, 1fr ) !important;
+	align-items: center !important;
+	gap: 0.3rem !important;
+	flex: 1 1 200px !important;
+	min-width: 200px !important;
+}
+
+#dak-admin-user-form .dak-hours-cell .dak-availability-start,
+#dak-admin-user-form .dak-hours-cell .dak-availability-end {
+	width: 100% !important;
+	padding: 0 2px 0 6px !important;
+}
+
+#dak-admin-user-form .dak-hours-cell .dak-clinic-slot-duration {
+	width: 50px !important;
+}
+
+#dak-admin-user-form .dak-hours-cell .dak-availability-sep {
+	color: var( --dak-muted ) !important;
+}
+
+#dak-admin-user-form .dak-hours-remove {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 28px !important;
+	height: 28px !important;
+	margin: 0 0 0 auto !important;
+	padding: 0 !important;
+	border: 0 !important;
+	border-radius: 999px !important;
+	background: transparent !important;
+	box-shadow: none !important;
+	color: var( --dak-muted ) !important;
+	font-size: 1.1rem !important;
+	line-height: 1 !important;
+	cursor: pointer !important;
+}
+
+#dak-admin-user-form .dak-hours-remove:hover {
+	background: var( --dak-tint-danger ) !important;
+	color: var( --dak-danger ) !important;
+}
+
+#dak-admin-user-form .dak-hours-day-actions {
+	display: flex !important;
+	justify-content: flex-end !important;
+}
+
+#dak-admin-user-form .dak-hours-copy-day {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 0.3rem !important;
+	margin: 0 !important;
+	padding: 0.3rem 0.45rem !important;
+	border: 0 !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	background: transparent !important;
+	box-shadow: none !important;
+	color: var( --dak-primary ) !important;
+	font-size: 0.78rem !important;
+	font-weight: 600 !important;
+	white-space: nowrap !important;
+	cursor: pointer !important;
+	visibility: hidden !important;
+}
+
+#dak-admin-user-form .dak-hours-day.is-open .dak-hours-copy-day {
+	visibility: visible !important;
+}
+
+#dak-admin-user-form .dak-hours-copy-day:hover {
+	background: var( --dak-primary-tint ) !important;
+}
+
+/* Icon only by default (its label is the tooltip); words on wide screens. */
+#dak-admin-user-form .dak-hours-copy-day span {
+	display: none !important;
+}
+
+@media ( min-width: 1600px ) {
+	#dak-admin-user-form .dak-hours-row {
+		grid-template-columns: 104px repeat( 3, minmax( 0, 1fr ) ) 132px !important;
+	}
+
+	#dak-admin-user-form .dak-hours-copy-day span {
+		display: inline !important;
+	}
+}
+
+/* ---- Services ----------------------------------------------------------- */
+
+#dak-admin-user-form .dak-services-filter {
+	max-width: 320px !important;
+	min-height: 36px !important;
+	height: 36px !important;
+	padding: 0 12px !important;
+	border: 1px solid #c9d2db !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	background: var( --dak-bg-card ) !important;
+	color: var( --dak-text ) !important;
+	font-size: 13px !important;
+	box-sizing: border-box !important;
+}
+
+#dak-admin-user-form .dak-services-filter-empty {
+	margin: 0 !important;
+	font-size: 0.85rem !important;
+	color: var( --dak-muted ) !important;
+}
+
+/* One column template for the header and every row, so they line up. */
+#dak-admin-user-form .dak-services-row-header,
+#dak-admin-user-form .dak-services-row-fields {
+	display: grid !important;
+	grid-template-columns: minmax( 150px, 1.6fr ) minmax( 120px, 1.1fr ) minmax( 90px, 0.8fr ) minmax( 80px, 0.7fr ) minmax( 80px, 0.7fr ) minmax( 150px, 1.15fr ) 72px !important;
+	gap: 0.5rem !important;
+	align-items: center !important;
+}
+
+#dak-admin-user-form .dak-services-row-header {
+	padding: 0 0.6rem !important;
+}
+
+#dak-admin-user-form .dak-services-row-header span:last-child,
+#dak-admin-user-form .dak-services-row-fields > :last-child {
+	justify-self: end !important;
+}
+
+#dak-admin-user-form .dak-services-row,
+#dak-admin-user-form .dak-services-video-row {
+	padding: 0.55rem 0.6rem !important;
+	gap: 0 !important;
+}
+
+#dak-admin-user-form .dak-services-row input,
+#dak-admin-user-form .dak-services-row select,
+#dak-admin-user-form .dak-services-video-row input {
+	min-height: 36px !important;
+	height: 36px !important;
+	padding: 0 10px !important;
+	border-color: #c9d2db !important;
+	font-size: 13.5px !important;
+}
+
+#dak-admin-user-form .dak-services-row.is-default input[readonly],
+#dak-admin-user-form .dak-services-video-row input[readonly] {
+	border-color: transparent !important;
+	background: transparent !important;
+	padding-left: 0 !important;
+	font-weight: 700 !important;
+}
+
+#dak-admin-user-form .dak-services-video-row .dak-field-hint {
+	margin: 0.35rem 0 0 !important;
+}
+
+/* The row's "Clinics & shares" button. */
+#dak-admin-user-form .dak-services-clinics-cell {
+	display: block !important;
+	min-width: 0 !important;
+}
+
+#dak-admin-user-form .dak-services-clinics-toggle {
+	display: flex !important;
+	align-items: center !important;
+	justify-content: space-between !important;
+	gap: 0.35rem !important;
+	width: 100% !important;
+	min-height: 36px !important;
+	margin: 0 !important;
+	padding: 0 10px !important;
+	border: 1px solid #c9d2db !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	background: var( --dak-bg-card ) !important;
+	box-shadow: none !important;
+	color: var( --dak-text ) !important;
+	font: inherit !important;
+	font-size: 13px !important;
+	text-align: left !important;
+	cursor: pointer !important;
+}
+
+#dak-admin-user-form .dak-services-clinics-toggle-text {
+	min-width: 0 !important;
+	overflow: hidden !important;
+	white-space: nowrap !important;
+	text-overflow: ellipsis !important;
+}
+
+#dak-admin-user-form .dak-services-clinics-toggle.is-custom {
+	border-color: var( --dak-primary ) !important;
+	background: var( --dak-primary-tint ) !important;
+	color: var( --dak-primary-dark ) !important;
+	font-weight: 600 !important;
+}
+
+#dak-admin-user-form .dak-services-clinics-toggle:disabled {
+	cursor: default !important;
+	color: var( --dak-muted ) !important;
+	background: var( --dak-bg-subtle ) !important;
+}
+
+#dak-admin-user-form .dak-services-clinics-toggle-chevron {
+	display: inline-flex !important;
+	flex: 0 0 auto !important;
+	color: var( --dak-muted ) !important;
+	transition: transform 0.15s ease !important;
+}
+
+#dak-admin-user-form .dak-services-clinics-toggle[aria-expanded='true'] .dak-services-clinics-toggle-chevron {
+	transform: rotate( 180deg ) !important;
+}
+
+#dak-admin-user-form .dak-services-clinics-toggle:disabled .dak-services-clinics-toggle-chevron {
+	display: none !important;
+}
+
+/* The folded-out clinic list: an aligned grid of equal cells. */
+#dak-admin-user-form .dak-services-row-clinics {
+	margin-top: 0.55rem !important;
+	padding: 0.65rem 0 0 !important;
+	gap: 0.5rem !important;
+}
+
+#dak-admin-user-form .dak-services-clinics-head,
+#dak-admin-user-form .dak-services-clinics-note {
+	margin: 0 !important;
+	font-size: 0.78rem !important;
+	color: var( --dak-muted ) !important;
+}
+
+#dak-admin-user-form .dak-services-row-clinics-list {
+	display: grid !important;
+	grid-template-columns: repeat( auto-fit, minmax( 340px, 1fr ) ) !important;
+	gap: 0.45rem !important;
+}
+
+#dak-admin-user-form .dak-services-clinic-item {
+	display: grid !important;
+	grid-template-columns: minmax( 0, 1fr ) auto !important;
+	align-items: center !important;
+	gap: 0.6rem !important;
+	padding: 0.35rem 0.5rem 0.35rem 0.65rem !important;
+	min-width: 0 !important;
+}
+
+#dak-admin-user-form .dak-services-clinic-chip {
+	display: grid !important;
+	grid-template-columns: 16px minmax( 0, 1fr ) !important;
+	align-items: center !important;
+	gap: 0.5rem !important;
+	min-width: 0 !important;
+	margin: 0 !important;
+	font-size: 0.85rem !important;
+	font-weight: 500 !important;
+}
+
+#dak-admin-user-form .dak-services-clinic-chip input {
+	width: 16px !important;
+	height: 16px !important;
+	min-height: 0 !important;
+	margin: 0 !important;
+	padding: 0 !important;
+}
+
+#dak-admin-user-form .dak-services-clinic-name {
+	min-width: 0 !important;
+	overflow: hidden !important;
+	white-space: nowrap !important;
+	text-overflow: ellipsis !important;
+}
+
+#dak-admin-user-form .dak-services-clinic-share {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 0.3rem !important;
+	margin: 0 !important;
+	font-size: 0.78rem !important;
+	font-weight: 500 !important;
+	color: var( --dak-muted ) !important;
+}
+
+#dak-admin-user-form .dak-services-row .dak-services-clinic-share input {
+	width: 64px !important;
+	min-height: 30px !important;
+	height: 30px !important;
+	padding: 0 6px !important;
+}
+
+#dak-admin-user-form .dak-services-help {
+	margin: 0.75rem 0 0 !important;
+	font-size: 0.82rem !important;
+	color: var( --dak-muted ) !important;
+}
+
+#dak-admin-user-form .dak-services-help summary {
+	cursor: pointer !important;
+	font-weight: 600 !important;
+	color: var( --dak-primary ) !important;
+}
+
+#dak-admin-user-form .dak-services-help ul {
+	margin: 0.5rem 0 0 !important;
+	padding-left: 1.2rem !important;
+}
+
+#dak-admin-user-form .dak-services-help li {
+	margin: 0 0 0.3rem !important;
+}
+
+/* ---- Narrow screens ----------------------------------------------------- */
+
+@media ( max-width: 1100px ) {
+	#dak-admin-user-form .dak-hours-row {
+		grid-template-columns: 88px repeat( 3, minmax( 0, 1fr ) ) 36px !important;
+	}
+}
+
+@media ( max-width: 900px ) {
+	#dak-admin-user-form .dak-services-row-header {
+		display: none !important;
+	}
+
+	#dak-admin-user-form .dak-services-row-fields {
+		grid-template-columns: 1fr 1fr !important;
+	}
+
+	#dak-admin-user-form .dak-services-row-fields > input[name='service_name[]'],
+	#dak-admin-user-form .dak-services-row-fields > input[readonly],
+	#dak-admin-user-form .dak-services-clinics-cell {
+		grid-column: 1 / -1 !important;
+	}
+
+	#dak-admin-user-form .dak-services-row-fields > :last-child {
+		grid-column: 1 / -1 !important;
+		justify-self: start !important;
+	}
+}
+
+@media ( max-width: 760px ) {
+	#dak-admin-user-form .dak-onboarding-step-toggle {
+		flex-wrap: wrap !important;
+		padding: 0.8rem 0.9rem !important;
+	}
+
+	#dak-admin-user-form .dak-onboarding-step-text {
+		flex: 1 1 0 !important;
+	}
+
+	#dak-admin-user-form .dak-onboarding-step-desc {
+		display: none !important;
+	}
+
+	#dak-admin-user-form .dak-onboarding-step.is-collapsed .dak-onboarding-step-summary:not( :empty ) {
+		order: 5 !important;
+		flex: 1 0 100% !important;
+		max-width: none !important;
+		margin: 0 0 0 2.6rem !important;
+		padding: 0 !important;
+		background: none !important;
+	}
+
+	#dak-admin-user-form .dak-onboarding-step-body {
+		padding: 0.25rem 0.9rem 0.9rem !important;
+	}
+
+	#dak-admin-user-form .dak-hours-card-toggle {
+		flex-wrap: wrap !important;
+	}
+
+	#dak-admin-user-form .dak-hours-card-title {
+		flex: 1 1 0 !important;
+	}
+
+	#dak-admin-user-form .dak-hours-card-summary {
+		order: 5 !important;
+		flex: 1 0 100% !important;
+		margin: 0 !important;
+		white-space: normal !important;
+	}
+
+	#dak-admin-user-form .dak-hours-tools {
+		flex-direction: column !important;
+		align-items: stretch !important;
+	}
+
+	#dak-admin-user-form .dak-hours-head {
+		display: none !important;
+	}
+
+	/* A day becomes a small block: name + copy, then one line per session. */
+	#dak-admin-user-form .dak-hours-row {
+		grid-template-columns: 1fr auto !important;
+		gap: 0.4rem !important;
+	}
+
+	#dak-admin-user-form .dak-hours-day-name {
+		grid-column: 1 !important;
+		grid-row: 1 !important;
+	}
+
+	#dak-admin-user-form .dak-hours-day-actions {
+		grid-column: 2 !important;
+		grid-row: 1 !important;
+	}
+
+	#dak-admin-user-form .dak-hours-cell {
+		grid-column: 1 / -1 !important;
+		display: grid !important;
+		grid-template-columns: 70px minmax( 0, 1fr ) !important;
+		align-items: center !important;
+		gap: 0.5rem !important;
+	}
+
+	#dak-admin-user-form .dak-hours-cell-label {
+		display: block !important;
+		font-size: 0.8rem !important;
+		color: var( --dak-muted ) !important;
+	}
+
+	#dak-admin-user-form .dak-hours-range {
+		flex: 1 1 100% !important;
+		min-width: 0 !important;
+	}
+
+	#dak-admin-user-form .dak-hours-copy-day span {
+		display: inline !important;
+	}
+}

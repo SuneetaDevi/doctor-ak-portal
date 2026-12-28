@@ -8,11 +8,13 @@
  * page). If they share their device location, the coordinates stay in this
  * tab (sessionStorage) and are only used to work out distances here.
  *
- * Landing: step 1 asks where the patient is; step 2 shows the tests
- * available in that city (prices "from" the city's labs) to add to the
- * cart (doctor-ak-lab-cart.js, window.DakLabCart); step 3 is the cart, with
- * how many labs nearby can do all of it, and on to the comparison. Tests
- * arriving as ?tests=1,2 (a doctor's suggestion) go into the cart too.
+ * Landing: the location is detected, never asked (the city the home page
+ * found, else the device location → nearest city we cover). Step 1 shows
+ * the tests — in that city once known (prices "from" its labs), else at
+ * every partner lab — to add to the cart (doctor-ak-lab-cart.js,
+ * window.DakLabCart); step 2 is the cart, with how many labs can do all of
+ * it, and on to the comparison. Tests arriving as ?tests=1,2 (a doctor's
+ * suggestion) go into the cart too.
  *
  * Compare: sorts the labs by price, distance or rating, and replaces the
  * distances with ones from the device location when shared.
@@ -106,188 +108,97 @@
 			return best;
 		},
 
-		// The "Where are you?" form: areas follow the city; the device
-		// location picks the nearest area; submit saves (no page load).
-		bindForm: function ( form, cities, done ) {
-			var citySelect = form.querySelector( '[data-dak-loc-city]' );
-			var areaSelect = form.querySelector( '[data-dak-loc-area]' );
-			var gps = form.querySelector( '[data-dak-loc-gps]' );
-			var status = form.querySelector( '[data-dak-loc-status]' );
-			var byKey = {};
-
-			cities.forEach( function ( city ) {
-				byKey[ city.key ] = city;
-			} );
-
-			function filterAreas() {
-				var city = citySelect.value;
-
-				Array.prototype.forEach.call( areaSelect.querySelectorAll( 'option[data-city], optgroup[data-city]' ), function ( el ) {
-					var on = el.getAttribute( 'data-city' ) === city;
-
-					el.hidden = ! on;
-					el.disabled = ! on;
-				} );
-
-				var chosen = areaSelect.options[ areaSelect.selectedIndex ];
-
-				if ( chosen && chosen.disabled ) {
-					areaSelect.value = '';
-				}
+		/**
+		 * Finds the patient without asking them anything: the device
+		 * location (unless they've blocked it) → the nearest area we cover
+		 * (within ~60 km). Calls back with { city, area, km } or null.
+		 *
+		 * @param {Array}    cities Lab_Geo::script_data().
+		 * @param {Function} done   Callback.
+		 */
+		detect: function ( cities, done ) {
+			if ( ! navigator.geolocation || ( 'isSecureContext' in window && ! window.isSecureContext ) ) {
+				done( null );
+				return;
 			}
 
-			function say( text ) {
-				if ( status ) {
-					status.textContent = text || '';
-				}
-			}
-
-			// The patient picked something themselves: a late automatic
-			// location never overrides it.
-			var touched = false;
-
-			citySelect.addEventListener( 'change', function () {
-				touched = true;
-				filterAreas();
-			} );
-			areaSelect.addEventListener( 'change', function () {
-				touched = true;
-			} );
-			filterAreas();
-
-			/**
-			 * The device location → the nearest area we cover. Automatic (on
-			 * arrival): saves it straight away and shows the tests and labs
-			 * there. From the button: fills the form to confirm.
-			 *
-			 * @param {boolean} auto Started by the page, not the patient.
-			 */
-			function locate( auto ) {
-				if ( ! navigator.geolocation ) {
-					return;
-				}
-
-				say( auto ? labels.locatingAuto || labels.locating : labels.locating );
-				form.classList.add( 'is-locating' );
-
-				if ( gps ) {
-					gps.disabled = true;
-				}
-
+			function locate() {
 				navigator.geolocation.getCurrentPosition(
 					function ( position ) {
 						var lat = position.coords.latitude;
 						var lng = position.coords.longitude;
 						var near = Loc.nearestArea( cities, lat, lng );
 
-						form.classList.remove( 'is-locating' );
-
-						if ( gps ) {
-							gps.disabled = false;
-						}
-
 						Loc.setPos( lat, lng );
-
-						// More than ~60 km from any area we know: probably another city.
-						if ( ! near || near.km > 60 ) {
-							say( labels.locateFar );
-							return;
-						}
-
-						if ( auto && touched ) {
-							say( '' );
-							return;
-						}
-
-						citySelect.value = near.city.key;
-						filterAreas();
-						areaSelect.value = near.area.key;
-
-						if ( auto ) {
-							say( '' );
-							Loc.set( near.city.key, near.area.key );
-							done( Loc.get(), true );
-							return;
-						}
-
-						say( fill( labels.located, near.area.name + ', ' + near.city.name ) );
+						done( near && near.km <= 60 ? near : null );
 					},
 					function () {
-						form.classList.remove( 'is-locating' );
-
-						if ( gps ) {
-							gps.disabled = false;
-						}
-
-						say( auto ? labels.locateFailedAuto || labels.locateFailed : labels.locateFailed );
+						done( null );
 					},
-					{ enableHighAccuracy: false, timeout: auto ? 8000 : 10000, maximumAge: 300000 }
+					{ enableHighAccuracy: false, timeout: 10000, maximumAge: 1800000 }
 				);
 			}
 
-			if ( gps && navigator.geolocation ) {
-				gps.hidden = false;
-				gps.addEventListener( 'click', function () {
-					locate( false );
-				} );
+			if ( navigator.permissions && navigator.permissions.query ) {
+				navigator.permissions.query( { name: 'geolocation' } ).then(
+					function ( status ) {
+						if ( 'denied' === status.state ) {
+							done( null );
+						} else {
+							locate();
+						}
+					},
+					locate
+				);
+			} else {
+				locate();
 			}
-
-			form.addEventListener( 'submit', function ( event ) {
-				event.preventDefault();
-
-				if ( ! citySelect.value || ! byKey[ citySelect.value ] ) {
-					say( labels.cityPick );
-					citySelect.focus();
-					return;
-				}
-
-				say( '' );
-				Loc.set( citySelect.value, areaSelect.value );
-				done( Loc.get() );
-			} );
-
-			return {
-				show: function ( location ) {
-					if ( location && byKey[ location.city ] ) {
-						citySelect.value = location.city;
-						filterAreas();
-						areaSelect.value = location.area || '';
-					}
-				},
-				// On arrival without a saved location: use the device's,
-				// unless the patient has already said no to sharing it.
-				autoLocate: function () {
-					if ( ! navigator.geolocation || ( 'isSecureContext' in window && ! window.isSecureContext ) ) {
-						return;
-					}
-
-					if ( navigator.permissions && navigator.permissions.query ) {
-						navigator.permissions.query( { name: 'geolocation' } ).then(
-							function ( status ) {
-								if ( 'denied' !== status.state ) {
-									locate( true );
-								}
-							},
-							function () {
-								locate( true );
-							}
-						);
-					} else {
-						locate( true );
-					}
-				},
-			};
 		},
 
-		// The cities and areas the form carries (with area points).
-		formCities: function ( form ) {
-			var el = form.querySelector( '[data-dak-loc-cities]' );
+		/**
+		 * The city the home page already found for this visitor (its search
+		 * bar detects it too), when we have labs there: { city, area: '' }.
+		 *
+		 * @param {Array} cities Lab_Geo::script_data().
+		 * @return {Object|null}
+		 */
+		homeCity: function ( cities ) {
+			var slug = '';
 
 			try {
-				return el ? JSON.parse( el.textContent ) : [];
+				slug = String( window.localStorage.getItem( 'dakHomeCity' ) || '' ).toLowerCase();
 			} catch ( e ) {
-				return [];
+				return null;
 			}
+
+			var hit = null;
+
+			cities.forEach( function ( city ) {
+				if ( slug && ( city.key === slug || String( city.name || '' ).toLowerCase() === slug ) ) {
+					hit = { city: city.key, area: '' };
+				}
+			} );
+
+			return hit;
+		},
+
+		// The patient chose "Show all cities": don't detect again this visit.
+		allCities: function ( on ) {
+			try {
+				if ( undefined === on ) {
+					return '1' === window.sessionStorage.getItem( 'dakLabAllCities' );
+				}
+
+				window.sessionStorage.setItem( 'dakLabAllCities', on ? '1' : '' );
+			} catch ( e ) {
+				return false;
+			}
+
+			return on;
+		},
+
+		clear: function () {
+			document.cookie = this.cookie + '=; path=/; max-age=0; SameSite=Lax' + ( settings.secure ? '; Secure' : '' );
 		},
 
 		label: function ( cities, location ) {
@@ -429,13 +340,12 @@
 			}
 		}
 
-		var locBox = root.querySelector( '[data-dak-loc]' );
-		var locAsk = root.querySelector( '[data-dak-loc-ask]' );
+		// No "where are you?" step: the location is detected (see the end of
+		// this handler). Until it's known everything shows, priced across all
+		// partner labs; the summary line appears once a city is known.
 		var locSummary = root.querySelector( '[data-dak-loc-summary]' );
 		var locLabel = root.querySelector( '[data-dak-loc-label]' );
-		// Health packages are first on the page and show before a city is
-		// chosen too (priced across all labs) — see applyLocation().
-		var afterLoc = root.querySelectorAll( '[data-dak-labs-after-loc], [data-dak-labs-partners]' );
+		var autoNote = root.querySelector( '[data-dak-loc-auto]' );
 		var pickHeading = root.querySelector( '[data-dak-labs-pick-heading]' );
 		var noCity = root.querySelector( '[data-dak-labs-nocity]' );
 		var book = root.querySelector( '[data-dak-labs-book]' );
@@ -586,27 +496,7 @@
 			} );
 		}
 
-		/* Location step ------------------------------------------------ */
-
-		var form = locBox ? locBox.querySelector( '[data-dak-loc-form]' ) : null;
-		var autoNote = locBox ? locBox.querySelector( '[data-dak-loc-auto]' ) : null;
-		var formApi = form ? Loc.bindForm( form, cities, function ( loc, auto ) {
-			location = validLocation( loc );
-			applyLocation();
-			sync();
-
-			if ( autoNote ) {
-				autoNote.hidden = ! auto;
-			}
-
-			var picker = document.getElementById( 'dak-labs-picker' );
-
-			// Found automatically: only bring the tests into view if the
-			// patient hasn't started scrolling the page themselves.
-			if ( picker && ( ! auto || window.pageYOffset < 40 ) ) {
-				picker.scrollIntoView( { behavior: 'smooth', block: 'start' } );
-			}
-		} ) : null;
+		/* Location (detected, never asked) -------------------------------- */
 
 		function setVisible( el, on ) {
 			if ( el ) {
@@ -614,49 +504,40 @@
 			}
 		}
 
-		// Filters the page to the chosen city.
+		/*
+		 * Filters the page to the patient's city — or, while it isn't known
+		 * (not detected yet, location blocked, or outside the cities we
+		 * cover), shows every test and lab, priced across all partner labs.
+		 */
 		function applyLocation() {
-			var asking = ! location || '#dak-labs-location' === window.location.hash && ! locBox.getAttribute( 'data-shown' );
-
-			setVisible( locAsk, asking );
-			setVisible( locSummary, ! asking && !! location );
-			Array.prototype.forEach.call( afterLoc, function ( el ) {
-				setVisible( el, !! location );
-			} );
-
+			setVisible( locSummary, !! location );
 			setVisible( root.querySelector( '[data-dak-labs-packages-hint]' ), ! location );
 
+			cityLabs = Object.keys( labs ).map( Number ).filter( function ( id ) {
+				return ! location || labs[ id ].city === location.city;
+			} );
+
 			if ( ! location ) {
-				// No city yet: the first six packages, at their lowest price
-				// at any lab (as the server printed them).
-				var first = 0;
+				// The first six packages and partner labs, at the lowest
+				// price at any lab (as the server printed them).
+				[ [ '[data-dak-pack-labs]', '[data-dak-labs-packages]' ], [ '.dak-labs-labcard[data-city]', '[data-dak-labs-partners]' ] ].forEach( function ( spec ) {
+					var first = 0;
 
-				Array.prototype.forEach.call( root.querySelectorAll( '[data-dak-pack-labs]' ), function ( card ) {
-					card.hidden = first >= 6;
-					first++;
+					Array.prototype.forEach.call( root.querySelectorAll( spec[0] ), function ( item ) {
+						item.hidden = first >= 6;
+						first++;
+					} );
+
+					setVisible( root.querySelector( spec[1] ), first > 0 );
 				} );
-
-				setVisible( root.querySelector( '[data-dak-labs-packages]' ), first > 0 );
-
-				return;
 			}
 
-			locBox.setAttribute( 'data-shown', '1' );
-
-			if ( formApi ) {
-				formApi.show( location );
-			}
-
-			if ( locLabel ) {
+			if ( locLabel && location ) {
 				locLabel.textContent = Loc.label( cities, location );
 			}
 
-			cityLabs = Object.keys( labs ).map( Number ).filter( function ( id ) {
-				return labs[ id ].city === location.city;
-			} );
-
 			if ( pickHeading ) {
-				pickHeading.textContent = fill( labels.testsIn, cityName( location.city ) );
+				pickHeading.textContent = location ? fill( labels.testsIn, cityName( location.city ) ) : ( labels.chooseTests || pickHeading.textContent );
 			}
 
 			var shown = 0;
@@ -697,6 +578,10 @@
 
 			setVisible( noCity, 0 === shown );
 
+			if ( ! location ) {
+				return;
+			}
+
 			// Packages: "from" the lowest price at this city's labs.
 			Array.prototype.forEach.call( root.querySelectorAll( '[data-dak-pack-offers]' ), cityPackCard );
 
@@ -723,18 +608,14 @@
 			} );
 		}
 
-		var change = root.querySelector( '[data-dak-loc-change]' );
+		// "Show all cities": forget the detected city for this visit.
+		var clearLoc = root.querySelector( '[data-dak-loc-clear]' );
 
-		if ( change ) {
-			change.addEventListener( 'click', function () {
-				setVisible( locAsk, true );
-				setVisible( locSummary, false );
-
-				var first = locAsk.querySelector( 'select' );
-
-				if ( first ) {
-					first.focus();
-				}
+		if ( clearLoc ) {
+			clearLoc.addEventListener( 'click', function () {
+				Loc.allCities( true );
+				Loc.clear();
+				window.location.reload();
 			} );
 		}
 
@@ -924,7 +805,7 @@
 
 			var items = picked().length + ( currentPackage() ? 1 : 0 );
 
-			if ( ! items || ! location ) {
+			if ( ! items ) {
 				labPick.hidden = true;
 				return;
 			}
@@ -948,7 +829,7 @@
 
 			found.forEach( function ( quote ) {
 				var area = groupArea( quote.lab, words ) || labels.otherAreas || 'Other areas';
-				var key = area + ( quote.lab.city !== location.city && quote.lab.cityName ? ', ' + quote.lab.cityName : '' );
+				var key = area + ( ( ! location || quote.lab.city !== location.city ) && quote.lab.cityName ? ', ' + quote.lab.cityName : '' );
 
 				if ( ! groups[ key ] ) {
 					groups[ key ] = [];
@@ -1082,7 +963,7 @@
 		function autoPickLab() {
 			var cart = cartApi.get();
 			var auto = autoLab();
-			var empty = ( ! picked().length && ! currentPackage() ) || ! location;
+			var empty = ! picked().length && ! currentPackage();
 
 			if ( Object.keys( cart.pins || {} ).length ) {
 				return false; // Tests at several labs: the patient arranged that.
@@ -1133,11 +1014,11 @@
 				row.classList.toggle( 'is-picked', -1 !== list.indexOf( parseInt( row.getAttribute( 'data-dak-labs-test' ), 10 ) ) );
 			} );
 
-			book.hidden = ! items || ! location;
-			cartBar.hidden = ! items || ! location;
+			book.hidden = ! items;
+			cartBar.hidden = ! items;
 			pickedList.innerHTML = '';
 
-			if ( ! items || ! location ) {
+			if ( ! items ) {
 				return;
 			}
 
@@ -1350,10 +1231,31 @@
 		applyLocation();
 		sync();
 
-		// "Book lab test" with no location saved yet: find the patient
-		// automatically and show the tests and labs near them.
-		if ( ! location && formApi ) {
-			formApi.autoLocate();
+		// No location saved yet: the city the home page found, else the
+		// device location — never a form. Not found: everything stays shown.
+		if ( ! location && ! Loc.allCities() ) {
+			var fromHome = validLocation( Loc.homeCity( cities ) );
+
+			if ( fromHome ) {
+				Loc.set( fromHome.city, '' );
+				location = Loc.get();
+				setVisible( autoNote, true );
+				applyLocation();
+				sync();
+			}
+
+			Loc.detect( cities, function ( near ) {
+				// A more exact area in the same city — or the city itself.
+				if ( ! near || ( location && location.city !== near.city.key ) ) {
+					return;
+				}
+
+				Loc.set( near.city.key, near.area.key );
+				location = validLocation( Loc.get() );
+				setVisible( autoNote, true );
+				applyLocation();
+				sync();
+			} );
 		}
 
 		// Arrived from "Edit my cart" (the compare page): the cart step only
@@ -1377,14 +1279,25 @@
 			return;
 		}
 
-		// No location yet: the form saves it and the page reloads with labs.
-		var form = root.querySelector( '[data-dak-loc-form]' );
+		// No location yet: every lab shows; find the patient automatically
+		// and reload with the labs in their city (and distances).
+		var citiesEl = root.querySelector( '[data-dak-loc-cities]' );
 
-		if ( form ) {
-			// No location yet: find it automatically (then the page reloads with labs).
-			Loc.bindForm( form, Loc.formCities( form ), function () {
-				window.location.href = settings.compareUrl || window.location.pathname;
-			} ).autoLocate();
+		if ( citiesEl && ! Loc.get() && ! Loc.allCities() ) {
+			var cmpCities = [];
+
+			try {
+				cmpCities = JSON.parse( citiesEl.textContent ) || [];
+			} catch ( e ) {
+				cmpCities = [];
+			}
+
+			Loc.detect( cmpCities, function ( near ) {
+				if ( near ) {
+					Loc.set( near.city.key, near.area.key );
+					window.location.href = settings.compareUrl || window.location.pathname;
+				}
+			} );
 		}
 
 		var dataEl = document.getElementById( 'dak-compare-data' );

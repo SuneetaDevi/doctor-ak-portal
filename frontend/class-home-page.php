@@ -390,6 +390,10 @@ class Home_Page {
 				// No active lab with priced tests → no lab CTAs on the homepage
 				// (promo() is built from active labs only).
 				'lab_tests_url'    => Lab_Tests_Page::promo() ? Lab_Tests_Page::public_url() : '',
+				// Every partner lab taking bookings, for the running strip in
+				// the lab tests section (same list as the header's Labs menu).
+				'partner_labs'     => Lab_Tests_Page::promo() ? Lab_Browse::partner_labs() : array(),
+				'labs_url'         => Lab_Browse::labs_url(),
 				// The bundled clips are now part of the managed list (Home_Videos::maybe_seed()).
 				'marketing_videos' => array(),
 				'directory_url'    => $directory_url,
