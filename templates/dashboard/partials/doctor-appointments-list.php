@@ -205,6 +205,10 @@ $dak_dashboard_url  = \DoctorAKPortal\Includes\Page_Finder::url_for_shortcode( \
 									<?php if ( $row['is_overdue'] ) : ?>
 										<span class="dak-cell-note"><?php esc_html_e( 'Time passed', 'doctor-ak-portal' ); ?></span>
 									<?php endif; ?>
+									<?php $dak_no_show = \DoctorAKPortal\Includes\Appointment_Outcome::is_no_show( $row['id'] ) && ! \DoctorAKPortal\Includes\Appointment_Outcome::checked_in( $row ); ?>
+									<?php if ( $dak_no_show ) : ?>
+										<span class="dak-status-pill dak-status-pill-is-cancelled"><?php esc_html_e( 'No-show', 'doctor-ak-portal' ); ?></span>
+									<?php endif; ?>
 								</span>
 							</td>
 							<td data-label="<?php esc_attr_e( 'Payment', 'doctor-ak-portal' ); ?>">
@@ -267,6 +271,11 @@ $dak_dashboard_url  = \DoctorAKPortal\Includes\Page_Finder::url_for_shortcode( \
 											><?php esc_html_e( 'Reschedule', 'doctor-ak-portal' ); ?></button>
 											<?php if ( '' !== $dak_reschedule_reason ) : ?>
 												<span class="dak-row-menu-note" id="dak-reschedule-reason-<?php echo esc_attr( $row['id'] ); ?>"><?php echo esc_html( $dak_reschedule_reason ); ?></span>
+											<?php endif; ?>
+											<?php if ( \DoctorAKPortal\Includes\Appointment_Outcome::can_mark_no_show( $row ) ) : ?>
+												<button type="button" class="dak-row-menu-item" role="menuitem" data-mark-no-show data-appointment-id="<?php echo esc_attr( $row['id'] ); ?>" data-patient-name="<?php echo esc_attr( $row['patient_name'] ); ?>"><?php esc_html_e( 'Mark no-show', 'doctor-ak-portal' ); ?></button>
+											<?php elseif ( $dak_no_show ) : ?>
+												<button type="button" class="dak-row-menu-item" role="menuitem" data-undo-no-show data-appointment-id="<?php echo esc_attr( $row['id'] ); ?>"><?php esc_html_e( 'Undo no-show', 'doctor-ak-portal' ); ?></button>
 											<?php endif; ?>
 											<?php if ( ! in_array( $row['status'], array( 'cancelled', 'completed' ), true ) ) : ?>
 												<hr class="dak-row-menu-sep">

@@ -2797,3 +2797,254 @@ body.dak-app-page .dak-crm-doc-note .dak-crm-ico svg {
 		max-width: none !important;
 	}
 }
+
+/* Sending limits (Emails tab): used, waiting, paused; admins can change them. */
+body.dak-app-page .dak-portal .dak-crm-limits {
+	display: grid !important;
+	gap: 6px !important;
+	margin: 0 0 12px !important;
+	padding: 10px 14px !important;
+	border: 1px solid var( --dak-border, #e4e7ec ) !important;
+	border-radius: var( --dak-radius-sm, 10px ) !important;
+	background: var( --dak-bg-card, #fff ) !important;
+	font-size: 13.5px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-limits.is-waiting {
+	border-color: #fedf89 !important;
+	background: #fffaeb !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-limits.is-paused {
+	border-color: #fecdca !important;
+	background: #fef3f2 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-limits-line {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 4px 6px !important;
+	margin: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-limits-used {
+	color: var( --dak-muted, #667085 ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-limits-actions {
+	display: inline-flex !important;
+	flex-wrap: wrap !important;
+	gap: 6px !important;
+	margin-left: auto !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-limits-note {
+	margin: 0 !important;
+	color: var( --dak-muted, #667085 ) !important;
+	font-size: 13px !important;
+	line-height: 1.45 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-limits.is-waiting .dak-crm-limits-note {
+	color: #93370d !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-limits.is-paused .dak-crm-limits-note {
+	color: #b42318 !important;
+	font-weight: 600 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-limits-form {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: flex-end !important;
+	gap: 10px 14px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-limits-form label {
+	display: grid !important;
+	gap: 4px !important;
+	font-weight: 600 !important;
+	font-size: 13px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-limits-input {
+	width: 120px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-limits-error {
+	margin: 0 !important;
+	color: #b42318 !important;
+	font-weight: 600 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-limits-error[hidden] {
+	display: none !important;
+}
+
+/* Simpler pipeline --------------------------------------------------------
+   New lead → Booked / Not booked → Converted / Not converted / No-show.
+   Colours repeat what the text already says. */
+body.dak-app-page .dak-portal .dak-crm .dak-crm-stage.is-not_booked,
+body.dak-app-page .dak-crm-drawer .dak-crm-stage.is-not_booked {
+	background: var( --dak-bg-subtle ) !important;
+	color: var( --dak-muted ) !important;
+	box-shadow: inset 0 0 0 1px var( --dak-border ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm .dak-crm-stage.is-converted,
+body.dak-app-page .dak-crm-drawer .dak-crm-stage.is-converted {
+	box-shadow: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm .dak-crm-stage.is-not_converted,
+body.dak-app-page .dak-crm-drawer .dak-crm-stage.is-not_converted {
+	background: var( --dak-tint-amber ) !important;
+	color: var( --dak-tint-amber-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm .dak-crm-stage.is-no_show,
+body.dak-app-page .dak-crm-drawer .dak-crm-stage.is-no_show {
+	background: var( --dak-tint-danger ) !important;
+	color: var( --dak-tint-danger-text ) !important;
+}
+
+/* Stage tabs: a coloured dot before the name. */
+body.dak-app-page .dak-portal .dak-crm-view.is-stage::before {
+	content: '' !important;
+	width: 8px !important;
+	height: 8px !important;
+	border-radius: 50% !important;
+	background: var( --dak-muted ) !important;
+	flex: 0 0 auto !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-view.is-new::before { background: var( --dak-tint-info-text ) !important; }
+body.dak-app-page .dak-portal .dak-crm-view.is-booked::before { background: var( --dak-tint-purple-text ) !important; }
+body.dak-app-page .dak-portal .dak-crm-view.is-not_booked::before { background: var( --dak-border ) !important; box-shadow: inset 0 0 0 1px var( --dak-muted ) !important; }
+body.dak-app-page .dak-portal .dak-crm-view.is-converted::before { background: var( --dak-tint-success-text ) !important; }
+body.dak-app-page .dak-portal .dak-crm-view.is-not_converted::before { background: var( --dak-tint-amber-text ) !important; }
+body.dak-app-page .dak-portal .dak-crm-view.is-no_show::before { background: var( --dak-tint-danger-text ) !important; }
+
+/* "More tools" switch (alone in the simple screen). */
+body.dak-app-page .dak-portal .dak-crm-tools.is-active {
+	color: var( --dak-primary ) !important;
+}
+
+/* Stage column: the pill, then the booking / lead line under it. */
+body.dak-app-page .dak-portal .dak-crm-table .dak-crm-col-stage {
+	min-width: 170px !important;
+}
+
+/* A cell's lines kept in one block (phones lay cells out as label + value). */
+body.dak-app-page .dak-portal .dak-crm-table td > .dak-crm-cell {
+	display: flex !important;
+	flex-direction: column !important;
+	align-items: flex-start !important;
+	gap: 2px !important;
+	min-width: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-cell > .dak-crm-stage {
+	margin: 0 0 1px !important;
+}
+
+/* Next step: the one-click buttons. */
+body.dak-app-page .dak-portal .dak-crm-table td > .dak-crm-next {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	gap: 6px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-next .dak-button,
+body.dak-app-page .dak-crm-drawer .dak-crm-stagebox .dak-button {
+	white-space: nowrap !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-noshow:hover,
+body.dak-app-page .dak-crm-drawer .dak-crm-noshow:hover {
+	border-color: var( --dak-tint-danger-text ) !important;
+	color: var( --dak-tint-danger-text ) !important;
+}
+
+/* Side panel: where they stand. */
+body.dak-app-page .dak-crm-drawer .dak-crm-stagebox {
+	margin: 0 0 16px !important;
+	padding: 12px 14px !important;
+	border: 1px solid var( --dak-border ) !important;
+	border-left: 4px solid var( --dak-muted ) !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	background: var( --dak-bg-card ) !important;
+}
+
+body.dak-app-page .dak-crm-drawer .dak-crm-stagebox.is-new { border-left-color: var( --dak-tint-info-text ) !important; }
+body.dak-app-page .dak-crm-drawer .dak-crm-stagebox.is-booked { border-left-color: var( --dak-tint-purple-text ) !important; }
+body.dak-app-page .dak-crm-drawer .dak-crm-stagebox.is-converted { border-left-color: var( --dak-tint-success-text ) !important; }
+body.dak-app-page .dak-crm-drawer .dak-crm-stagebox.is-not_converted { border-left-color: var( --dak-tint-amber-text ) !important; }
+body.dak-app-page .dak-crm-drawer .dak-crm-stagebox.is-no_show { border-left-color: var( --dak-tint-danger-text ) !important; }
+
+body.dak-app-page .dak-crm-drawer .dak-crm-stagebox-text {
+	margin: 0 !important;
+	font-size: 14px !important;
+}
+
+body.dak-app-page .dak-crm-drawer .dak-crm-stagebox .dak-crm-help {
+	margin: 6px 0 0 !important;
+}
+
+body.dak-app-page .dak-crm-drawer .dak-crm-stagebox .dak-crm-actions {
+	margin: 10px 0 0 !important;
+}
+
+/* Timeline bars for the new stages. */
+body.dak-app-page .dak-portal .dak-crm-gantt-bar.is-not_booked {
+	background: var( --dak-bg-subtle ) !important;
+	color: var( --dak-muted ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-bar.is-not_converted {
+	background: var( --dak-tint-amber ) !important;
+	color: var( --dak-tint-amber-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-gantt-bar.is-no_show {
+	background: var( --dak-tint-danger ) !important;
+	color: var( --dak-tint-danger-text ) !important;
+}
+
+/* Admins, once: "Update everyone to the new stages". */
+body.dak-app-page .dak-portal .dak-crm-stages-banner {
+	margin: 0 0 16px !important;
+	padding: 16px 18px !important;
+	border: 1px solid var( --dak-primary ) !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	background: var( --dak-primary-tint ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-stages-banner h2 {
+	margin: 0 0 6px !important;
+	font-size: 16px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-stages-banner p {
+	margin: 0 0 8px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-stages-list {
+	display: grid !important;
+	gap: 6px !important;
+	margin: 0 0 10px !important;
+	padding: 0 !important;
+	list-style: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-stages-list li {
+	display: flex !important;
+	align-items: center !important;
+	gap: 6px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-stages-list strong {
+	margin-left: 6px !important;
+}

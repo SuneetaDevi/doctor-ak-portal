@@ -2,8 +2,12 @@
  * Doctor AK Portal — CRM screen (admin dashboard section and the doctor
  * dashboard's CRM tab).
  *
- * One list of leads and patients (saved views as tabs, a filter bar with
- * removable chips, saved segments, bulk actions, inline stage/owner) shown
+ * One list of leads and patients. The simple screen (the default) has the
+ * six stages as tabs, a search box and one-click buttons per person ("Not
+ * booked", "Came", "No-show", "Undo"). "More tools" adds the rest: extra
+ * views, a filter bar with removable chips, saved segments, bulk actions,
+ * inline owner, CSV import/export and the Calendar / Timeline layouts,
+ * shown
  * as a table, a month calendar (follow-ups can be dragged to another day)
  * or a timeline per person, a side panel per person
  * (summary, details, possible duplicates, email, tasks, notes, timeline), a
@@ -44,8 +48,18 @@
 		savedLayout = '';
 	}
 
+	// "More tools": off by default — the simple screen.
+	var advanced = false;
+
+	try {
+		advanced = '1' === window.localStorage.getItem( 'dakCrmAdvanced' );
+	} catch ( e ) {
+		advanced = false;
+	}
+
 	var state = {
-		layout: LAYOUTS.some( function ( l ) {
+		advanced: advanced,
+		layout: advanced && LAYOUTS.some( function ( l ) {
 			return l.id === savedLayout;
 		} ) ? savedLayout : 'list',
 		moreOpen: false,
@@ -342,6 +356,250 @@
 		return h( 'span', { class: 'dak-crm-stage is-' + stage, text: config.stages[ stage ] || stage } );
 	}
 
+	/** "Thu 1 Jan, 10:30 am" (the year only when it isn't this year). */
+	function fmtShort( value ) {
+		var d = parse( value );
+		var today = parse( config.today );
+
+		if ( ! d ) {
+			return '';
+		}
+
+		return WEEKDAYS[ d.getDay() ].slice( 0, 3 ) + ' ' + d.getDate() + ' ' + MONTHS[ d.getMonth() ] + ( today && d.getFullYear() !== today.getFullYear() ? ' ' + d.getFullYear() : '' ) + ', ' + fmtTime( ( '0' + d.getHours() ).slice( -2 ) + ':' + ( '0' + d.getMinutes() ).slice( -2 ) );
+	}
+
+	/** "Added today", "Added 3 days ago", "Added 1 Dec 2026". */
+	function since( prefix, value ) {
+		var r = relative( value );
+
+		if ( ! r ) {
+			return '';
+		}
+
+		return prefix + ' ' + ( /^\d/.test( r ) ? r : r.charAt( 0 ).toLowerCase() + r.slice( 1 ) );
+	}
+
+	/**
+	 * One line on where the person stands: the booking that decides their
+	 * stage, or how long they've been a lead.
+	 */
+	function stageNote( c ) {
+		var cur = c.current;
+
+		if ( cur && cur.walkIn ) {
+			return since( 'Walk-in visit', cur.at );
+		}
+
+		if ( cur ) {
+			var when = fmtShort( cur.at ) + ( cur.doctor ? ' · ' + cur.doctor : '' );
+
+			if ( 'no_show' === c.stage ) {
+				return 'Missed ' + when + ( cur.markedBy ? ' · marked by ' + cur.markedBy : '' );
+			}
+
+			if ( 'converted' === c.stage ) {
+				return 'Visited ' + when + ( 'attended' === cur.mark && cur.markedBy ? ' · “Came” marked by ' + cur.markedBy : '' );
+			}
+
+			if ( 'not_converted' === c.stage ) {
+				return 'Not checked in · ' + when;
+			}
+
+			return when;
+		}
+
+		if ( 'not_booked' === c.stage ) {
+			return c.lostReason ? 'Reason: ' + c.lostReason : since( 'Since', c.stageChangedAt );
+		}
+
+		if ( 'new' === c.stage ) {
+			return since( 'Added', c.createdAt );
+		}
+
+		return '';
+	}
+
+	/**
+	 * The one-click buttons for where a person is:
+	 * - New lead → "Not booked" (staff);
+	 * - a booking whose time has started → "Came" / "No-show";
+	 * - a mark someone made → "Undo";
+	 * - in the panel only, Not booked → "Back to New lead".
+	 *
+	 * @param {Object}   c     Contact.
+	 * @param {Function} done  Gets the server's answer.
+	 * @param {boolean}  panel In the side panel (shows the extra button).
+	 * @return {Element[]}
+	 */
+	function stageActions( c, done, panel ) {
+		var out = [];
+		var cur = c.current;
+
+		function mark( outcome, label, cls, tip ) {
+			return btn( label, cls, function ( e ) {
+				post( 'outcome', { id: c.id, appointment_id: cur.id, outcome: outcome }, e.currentTarget ).then( done );
+			}, { title: tip } );
+		}
+
+		if ( cur && cur.id && cur.canMark ) {
+			if ( 'no_show' === cur.mark ) {
+				out.push( mark( '', 'Undo no-show', 'dak-button-secondary', 'Remove the no-show mark' ) );
+			} else if ( 'attended' === cur.mark ) {
+				out.push( mark( '', 'Undo “Came”', 'dak-button-secondary', 'Remove the “Came” mark' ) );
+			} else if ( 'booked' === c.stage || 'not_converted' === c.stage ) {
+				out.push( mark( 'attended', 'Came', 'dak-button-primary dak-crm-came', 'They came (seen without a check-in) — Converted' ) );
+				out.push( mark( 'no_show', 'No-show', 'dak-button-secondary dak-crm-noshow', 'They didn’t come for ' + fmtShort( cur.at ) ) );
+			}
+		}
+
+		if ( staff && c.canStage && 'new' === c.stage ) {
+			out.push( btn( 'Not booked', 'dak-button-secondary', function ( e ) {
+				post( 'update', { id: c.id, stage: 'not_booked' }, e.currentTarget ).then( done );
+			}, { title: 'They didn’t book — move them to Not booked' } ) );
+		}
+
+		if ( panel && staff && c.canStage && 'not_booked' === c.stage ) {
+			out.push( btn( 'Back to New lead', 'dak-button-secondary', function ( e ) {
+				post( 'update', { id: c.id, stage: 'new' }, e.currentTarget ).then( done );
+			} ) );
+		}
+
+		return out;
+	}
+
+	/** After a one-click action in the table. */
+	function rowDone( res ) {
+		if ( res.success ) {
+			flash( 'Saved.' === res.data.message && res.data.contact ? 'Moved to ' + config.stages[ res.data.contact.stage ] + '.' : res.data.message );
+			load();
+		}
+	}
+
+	/**
+	 * Admins, once: move everyone to the simpler stages. A preview first
+	 * (nothing saved), then the update in batches.
+	 */
+	function stagesBanner() {
+		if ( ! config.canUpdateStages || config.stagesDone ) {
+			return;
+		}
+
+		var box = h( 'div', { class: 'dak-crm-stages-banner', role: 'region', 'aria-label': 'Update stages' } );
+		var body = h( 'div', { class: 'dak-crm-stages-body' } );
+		var actions = h( 'div', { class: 'dak-crm-actions' } );
+
+		box.appendChild( h( 'h2', { text: 'Update everyone to the new stages' } ) );
+		box.appendChild( body );
+		box.appendChild( actions );
+		root.insertBefore( box, root.querySelector( '.dak-crm-switch' ) );
+
+		function intro() {
+			body.textContent = '';
+			actions.textContent = '';
+			body.appendChild( h( 'p', { text: 'The CRM now has six stages: ' + Object.keys( config.stages ).map( function ( k ) {
+				return config.stages[ k ];
+			} ).join( ', ' ) + '. A no-show is only ever marked by a person. People added before this change keep their old stage until you update them, so some may show “Booked” after their appointment has passed.' } ) );
+			body.appendChild( h( 'p', { class: 'dak-crm-help', text: 'Preview first: it shows what would change and saves nothing.' } ) );
+			actions.appendChild( btn( 'Preview the update', 'dak-button-primary', preview ) );
+		}
+
+		function preview( e ) {
+			var counts = {};
+			var changes = {};
+			var checked = 0;
+			var button = e.currentTarget;
+
+			button.disabled = true;
+			body.appendChild( h( 'p', { class: 'dak-crm-help', 'aria-live': 'polite', text: 'Checking…' } ) );
+
+			( function step( after ) {
+				post( 'stages_preview', { after: after } ).then( function ( res ) {
+					if ( ! res.success ) {
+						button.disabled = false;
+						return;
+					}
+
+					checked += res.data.checked;
+					Object.keys( res.data.counts ).forEach( function ( k ) {
+						counts[ k ] = ( counts[ k ] || 0 ) + res.data.counts[ k ];
+					} );
+					Object.keys( res.data.changes ).forEach( function ( k ) {
+						changes[ k ] = ( changes[ k ] || 0 ) + res.data.changes[ k ];
+					} );
+
+					if ( res.data.done ) {
+						showPreview( checked, counts, changes );
+					} else {
+						body.lastChild.textContent = 'Checking… ' + checked + ' people so far.';
+						step( res.data.last_id );
+					}
+				} );
+			}( 0 ) );
+		}
+
+		function showPreview( checked, counts, changes ) {
+			var moving = 0;
+
+			body.textContent = '';
+			actions.textContent = '';
+
+			Object.keys( changes ).forEach( function ( k ) {
+				moving += changes[ k ];
+			} );
+
+			body.appendChild( h( 'p', { text: checked + ' people checked. ' + ( moving ? moving + ' would move to a different stage:' : 'Nobody would change stage.' ) } ) );
+
+			if ( moving ) {
+				body.appendChild( h( 'ul', { class: 'dak-crm-stages-list' }, Object.keys( changes ).sort( function ( a, b ) {
+					return changes[ b ] - changes[ a ];
+				} ).map( function ( k ) {
+					var p = k.split( '|' );
+
+					return h( 'li', {}, [ stagePill( p[ 0 ] ), ' → ', stagePill( p[ 1 ] ), h( 'strong', { text: String( changes[ k ] ) } ) ] );
+				} ) ) );
+			}
+
+			body.appendChild( h( 'p', { class: 'dak-crm-help', text: 'After the update: ' + Object.keys( config.stages ).map( function ( s ) {
+				return config.stages[ s ] + ' ' + ( counts[ s ] || 0 );
+			} ).join( ' · ' ) + '. Their notes, tasks and bookings aren’t touched; each move is noted in the person’s history. From then on stages are re-checked every hour.' } ) );
+
+			actions.appendChild( btn( moving ? 'Update ' + checked + ' people' : 'Finish the update', 'dak-button-primary', apply ) );
+			actions.appendChild( btn( 'Not now', 'dak-button-secondary', intro ) );
+		}
+
+		function apply( e ) {
+			var done = 0;
+
+			actions.textContent = '';
+			body.textContent = '';
+			body.appendChild( h( 'p', { 'aria-live': 'polite', text: 'Updating…' } ) );
+			e.currentTarget.disabled = true;
+
+			( function step( after ) {
+				post( 'stages_apply', { after: after } ).then( function ( res ) {
+					if ( ! res.success ) {
+						body.firstChild.textContent = 'The update stopped. Reload the page to try again.';
+						return;
+					}
+
+					done += res.data.updated;
+
+					if ( res.data.done ) {
+						config.stagesDone = true;
+						box.remove();
+						flash( 'Stages updated for ' + done + ' people.' );
+						load();
+					} else {
+						body.firstChild.textContent = 'Updating… ' + done + ' people so far.';
+						step( res.data.last_id );
+					}
+				} );
+			}( 0 ) );
+		}
+
+		intro();
+	}
+
 	function tagChips( tags ) {
 		return h( 'span', { class: 'dak-crm-tags' }, ( tags || [] ).map( function ( t ) {
 			return h( 'span', { class: 'dak-crm-tag', text: t } );
@@ -392,11 +650,14 @@
 			return;
 		}
 
-		box.appendChild( btn( 'Import CSV', 'dak-button-secondary', function ( e ) {
-			openImport( e.currentTarget );
-		} ) );
-		box.appendChild( btn( 'Export CSV', 'dak-button-secondary', exportCsv ) );
-		box.appendChild( btn( '+ Add contact', 'dak-button-primary', openAddDialog ) );
+		if ( state.advanced ) {
+			box.appendChild( btn( 'Import CSV', 'dak-button-secondary', function ( e ) {
+				openImport( e.currentTarget );
+			} ) );
+			box.appendChild( btn( 'Export CSV', 'dak-button-secondary', exportCsv ) );
+		}
+
+		box.appendChild( btn( '+ Add lead', 'dak-button-primary', openAddDialog ) );
 	}
 
 	function renderViews() {
@@ -408,15 +669,10 @@
 			var on = key === state.view;
 			var n = state.counts[ key ];
 
-			// Payment / no-show views use booking money, which doctors don't see.
-			if ( ! staff && ( 'pending_payment' === key || 'no_show' === key ) ) {
-				return;
-			}
-
 			box.appendChild( h( 'button', {
 				type: 'button',
 				role: 'tab',
-				class: 'dak-crm-view' + ( on ? ' is-active' : '' ),
+				class: 'dak-crm-view' + ( config.stages[ key ] ? ' is-stage is-' + key : '' ) + ( on ? ' is-active' : '' ),
 				'aria-selected': on ? 'true' : 'false',
 				onclick: function () {
 					state.view = key;
@@ -434,7 +690,7 @@
 		} );
 
 		// Staff: the clinic's doctors — a different list, set apart.
-		if ( staff ) {
+		if ( staff && state.advanced ) {
 			var docsOn = 'doctors' === state.view;
 
 			box.appendChild( h( 'span', { class: 'dak-crm-view-sep', 'aria-hidden': 'true' } ) );
@@ -464,7 +720,7 @@
 
 		box.textContent = '';
 
-		LAYOUTS.forEach( function ( l ) {
+		( state.advanced ? LAYOUTS : [] ).forEach( function ( l ) {
 			var on = l.id === state.layout;
 
 			box.appendChild( h( 'button', {
@@ -476,6 +732,51 @@
 				},
 			}, [ icon( l.id ), h( 'span', { text: l.label } ) ] ) );
 		} );
+
+		box.appendChild( h( 'button', {
+			type: 'button',
+			class: 'dak-crm-layout dak-crm-tools' + ( state.advanced ? ' is-active' : '' ),
+			'aria-pressed': state.advanced ? 'true' : 'false',
+			title: state.advanced ? 'Back to the simple screen' : 'Filters, calendar, timeline, owners, tags, segments, bulk actions and CSV',
+			onclick: function () {
+				setAdvanced( ! state.advanced );
+			},
+		}, [ icon( 'filter' ), h( 'span', { text: 'More tools' } ) ] ) );
+	}
+
+	/** Turns "More tools" on or off (remembered in this browser). */
+	function setAdvanced( on ) {
+		state.advanced = on;
+
+		try {
+			window.localStorage.setItem( 'dakCrmAdvanced', on ? '1' : '0' );
+		} catch ( e ) {
+			// Private browsing: the choice just isn't remembered.
+		}
+
+		if ( ! on ) {
+			// The simple screen shows stages, search and doctor only, so
+			// nothing it can't show stays applied.
+			Object.keys( state.filters ).forEach( function ( k ) {
+				if ( 'q' !== k && 'doctor' !== k ) {
+					state.filters[ k ] = '';
+				}
+			} );
+			state.segment = '';
+			state.moreOpen = false;
+			state.layout = 'list';
+
+			if ( 'doctors' === state.view ) {
+				state.view = 'all';
+			}
+		}
+
+		state.selected = {};
+		state.page = 1;
+		renderHeadActions();
+		renderLayouts();
+		renderFilters();
+		load();
 	}
 
 	function setLayout( id ) {
@@ -620,11 +921,11 @@
 		} );
 		controls.q = search;
 
+		// The stages are the tabs above, so no stage filter here.
 		var bar = h( 'div', { class: 'dak-crm-toolbar' }, [
 			h( 'div', { class: 'dak-crm-search' }, [ icon( 'search' ), search ] ),
-			quick( 'stage', 'All stages', mapToOptions( config.stages ), 'Stage' ),
-			quick( 'source', 'All sources', mapToOptions( config.sources ), 'Source' ),
 			staff ? quick( 'doctor', 'All doctors', config.doctors, 'Doctor' ) : null,
+			state.advanced ? quick( 'source', 'All sources', mapToOptions( config.sources ), 'Source' ) : null,
 		] );
 
 		var badge = h( 'span', { class: 'dak-crm-more-count' } );
@@ -640,11 +941,14 @@
 			},
 		}, [ icon( 'filter' ), h( 'span', { text: 'More filters' } ), badge ] );
 
-		bar.appendChild( moreBtn );
+		if ( state.advanced ) {
+			bar.appendChild( moreBtn );
+		}
+
 		bar.appendChild( h( 'span', { class: 'dak-crm-toolbar-gap' } ) );
 
 		// Sorting means nothing on the calendar.
-		if ( 'calendar' !== state.layout ) {
+		if ( state.advanced && 'calendar' !== state.layout ) {
 			var sort = select( SORTS, state.filters.sort, { class: 'dak-crm-input dak-crm-quick dak-crm-sort', 'aria-label': 'Sort by' } );
 
 			sort.addEventListener( 'change', function () {
@@ -709,7 +1013,8 @@
 					state.filters[ k ] = seg && seg.filters[ k ] ? seg.filters[ k ] : '';
 				} );
 				state.segment = seg ? seg.id : '';
-				state.view = seg ? seg.view : 'all';
+				// A segment saved on a view that no longer exists opens on All.
+				state.view = seg && config.views[ seg.view ] ? seg.view : 'all';
 				state.page = 1;
 				state.selected = {};
 				renderFilters();
@@ -725,7 +1030,9 @@
 			] ) ], 'is-wide' ) );
 		}
 
-		form.appendChild( more );
+		if ( state.advanced ) {
+			form.appendChild( more );
+		}
 
 		/* Chips ------------------------------------------------------- */
 		var chips = h( 'div', { class: 'dak-crm-fchips', role: 'group', 'aria-label': 'Filters in use' } );
@@ -853,7 +1160,7 @@
 		} );
 	}
 
-	/** "everyone in “Inactive patients” · Tag: Diabetic" — the current list, in words. */
+	/** "everyone in “Converted” · Tag: Diabetic" — the current list, in words. */
 	function audienceLabel() {
 		var parts = [ '“' + config.views[ state.view ] + '”' ];
 		var f = state.filters;
@@ -1026,10 +1333,11 @@
 		var texts = {
 			all: 'No one here yet. People appear automatically when they book, request a service or register.',
 			new: 'No new leads waiting.',
-			followups: 'No follow-ups due today. Nice work.',
-			pending_payment: 'No unpaid online bookings.',
-			no_show: 'No possible no-shows.',
-			inactive: 'No inactive patients.',
+			booked: 'Nobody with an upcoming booking.',
+			not_booked: 'Nobody here. Leads who don’t book within ' + config.notBookedDays + ' days, or that you mark “Not booked”, appear here.',
+			converted: 'No converted patients yet.',
+			not_converted: 'Nobody here. People whose latest appointment passed without a check-in appear here — mark them “Came” or “No-show”.',
+			no_show: 'No no-shows. A no-show is only ever marked by a doctor or staff member.',
 		};
 
 		return texts[ state.view ] || texts.all;
@@ -1049,8 +1357,10 @@
 			return state.selected[ r.id ];
 		} );
 		var head = [];
+		var adv = state.advanced;
+		var picks = staff && adv;
 
-		if ( staff ) {
+		if ( picks ) {
 			var all = h( 'input', { type: 'checkbox', checked: allOn, 'aria-label': 'Select everyone on this page' } );
 			all.addEventListener( 'change', function () {
 				state.rows.forEach( function ( r ) {
@@ -1066,7 +1376,7 @@
 			head.push( h( 'th', { scope: 'col', class: 'dak-crm-col-check' }, [ all ] ) );
 		}
 
-		[ 'Name', 'Source', 'Stage', 'Doctor / service', 'Last activity', 'Next follow-up', 'Owner', 'Tags' ].concat( staff ? [ 'Actions' ] : [] ).forEach( function ( t ) {
+		[ 'Name', 'Stage', 'Doctor / service' ].concat( adv ? [ 'Source', 'Last activity', 'Next follow-up', 'Owner', 'Tags' ] : [], [ 'Next step' ], staff ? [ 'Actions' ] : [] ).forEach( function ( t ) {
 			head.push( h( 'th', { scope: 'col', class: 'Actions' === t ? 'dak-crm-col-actions' : null, text: t } ) );
 		} );
 
@@ -1075,7 +1385,7 @@
 		state.rows.forEach( function ( r ) {
 			var cells = [];
 
-			if ( staff ) {
+			if ( picks ) {
 				var check = h( 'input', { type: 'checkbox', checked: !! state.selected[ r.id ], 'aria-label': 'Select ' + r.name } );
 				check.addEventListener( 'change', function () {
 					if ( check.checked ) {
@@ -1099,47 +1409,52 @@
 				r.email ? h( 'span', { class: 'dak-cell-sub dak-crm-clip', title: r.email, text: r.email } ) : null,
 			] ) );
 
-			cells.push( h( 'td', { 'data-label': 'Source', text: config.sources[ r.source ] || r.source } ) );
+			var note = stageNote( r );
 
-			if ( staff ) {
-				var st = select( mapToOptions( config.stages ), r.stage, { class: 'dak-crm-inline is-' + r.stage, 'aria-label': 'Stage for ' + r.name } );
-				st.addEventListener( 'change', function () {
-					setField( r.id, { stage: st.value }, st, r.stage );
-				} );
-				cells.push( h( 'td', { 'data-label': 'Stage' }, [ st ] ) );
-			} else {
-				cells.push( h( 'td', { 'data-label': 'Stage' }, [ stagePill( r.stage ) ] ) );
-			}
+			// One block per cell, so phones keep the lines together.
+			cells.push( h( 'td', { 'data-label': 'Stage', class: 'dak-crm-col-stage' }, [ h( 'span', { class: 'dak-crm-cell' }, [
+				stagePill( r.stage ),
+				note ? h( 'span', { class: 'dak-cell-sub', text: note } ) : null,
+			] ) ] ) );
 
-			cells.push( h( 'td', { 'data-label': 'Doctor / service', class: 'dak-crm-col-doctor' }, [
+			cells.push( h( 'td', { 'data-label': 'Doctor / service', class: 'dak-crm-col-doctor' }, [ h( 'span', { class: 'dak-crm-cell' }, [
 				h( 'span', { text: r.doctors.join( ', ' ) || '—' } ),
 				r.services.length ? h( 'span', { class: 'dak-cell-sub', text: r.services.join( ', ' ) } ) : null,
 				r.flags.indexOf( 'pending_payment' ) !== -1 ? h( 'span', { class: 'dak-crm-flag is-amber', text: 'Unpaid online booking' } ) : null,
-				r.flags.indexOf( 'no_show' ) !== -1 ? h( 'span', { class: 'dak-crm-flag', text: 'Possible no-show' } ) : null,
-			] ) );
+			] ) ] ) );
 
-			cells.push( h( 'td', { 'data-label': 'Last activity' }, [
-				h( 'span', { text: r.lastActivity } ),
-				h( 'span', { class: 'dak-cell-sub', text: relative( r.lastActivityAt ) } ),
-			] ) );
+			if ( adv ) {
+				cells.push( h( 'td', { 'data-label': 'Source', text: config.sources[ r.source ] || r.source } ) );
 
-			var overdue = r.followUp && r.followUp <= config.today;
-			cells.push( h( 'td', { 'data-label': 'Next follow-up', class: 'dak-crm-nowrap' }, [
-				r.followUp ? h( 'span', { class: 'dak-crm-due' + ( overdue ? ' is-due' : '' ), text: fmtDate( r.followUp ) } ) : h( 'span', { class: 'dak-cell-sub', text: '—' } ),
-				r.followUp && overdue ? h( 'span', { class: 'dak-cell-sub dak-crm-due is-due', text: r.followUp < config.today ? 'Overdue' : 'Today' } ) : null,
-			] ) );
+				cells.push( h( 'td', { 'data-label': 'Last activity' }, [
+					h( 'span', { text: r.lastActivity } ),
+					h( 'span', { class: 'dak-cell-sub', text: relative( r.lastActivityAt ) } ),
+				] ) );
 
-			if ( staff ) {
-				var ow = select( [ { id: 0, label: 'Unassigned' } ].concat( config.staff ), r.ownerId, { class: 'dak-crm-inline', 'aria-label': 'Owner for ' + r.name } );
-				ow.addEventListener( 'change', function () {
-					setField( r.id, { owner_id: ow.value }, ow, r.ownerId );
-				} );
-				cells.push( h( 'td', { 'data-label': 'Owner' }, [ ow ] ) );
-			} else {
-				cells.push( h( 'td', { 'data-label': 'Owner', text: r.ownerName || '—' } ) );
+				var overdue = r.followUp && r.followUp <= config.today;
+				cells.push( h( 'td', { 'data-label': 'Next follow-up', class: 'dak-crm-nowrap' }, [
+					r.followUp ? h( 'span', { class: 'dak-crm-due' + ( overdue ? ' is-due' : '' ), text: fmtDate( r.followUp ) } ) : h( 'span', { class: 'dak-cell-sub', text: '—' } ),
+					r.followUp && overdue ? h( 'span', { class: 'dak-cell-sub dak-crm-due is-due', text: r.followUp < config.today ? 'Overdue' : 'Today' } ) : null,
+				] ) );
+
+				if ( staff ) {
+					var ow = select( [ { id: 0, label: 'Unassigned' } ].concat( config.staff ), r.ownerId, { class: 'dak-crm-inline', 'aria-label': 'Owner for ' + r.name } );
+					ow.addEventListener( 'change', function () {
+						setField( r.id, { owner_id: ow.value }, ow, r.ownerId );
+					} );
+					cells.push( h( 'td', { 'data-label': 'Owner' }, [ ow ] ) );
+				} else {
+					cells.push( h( 'td', { 'data-label': 'Owner', text: r.ownerName || '—' } ) );
+				}
+
+				cells.push( h( 'td', { 'data-label': 'Tags' }, [ r.tags.length ? tagChips( r.tags ) : h( 'span', { class: 'dak-cell-sub', text: '—' } ) ] ) );
 			}
 
-			cells.push( h( 'td', { 'data-label': 'Tags' }, [ r.tags.length ? tagChips( r.tags ) : h( 'span', { class: 'dak-cell-sub', text: '—' } ) ] ) );
+			var acts = stageActions( r, rowDone, false );
+
+			cells.push( h( 'td', { 'data-label': 'Next step', class: 'dak-crm-col-next' }, [
+				acts.length ? h( 'span', { class: 'dak-crm-next' }, acts ) : h( 'span', { class: 'dak-cell-sub', text: '—' } ),
+			] ) );
 
 			if ( staff ) {
 				cells.push( h( 'td', { 'data-label': 'Actions', class: 'dak-crm-col-actions' }, [ h( 'span', { class: 'dak-crm-row-actions' }, [
@@ -1158,19 +1473,8 @@
 		box.appendChild( h( 'table', { class: 'dak-data-table dak-crm-table' }, [ h( 'thead', {}, [ h( 'tr', {}, head ) ] ), tbody ] ) );
 	}
 
-	/** Inline change from the table (stage / owner). */
+	/** Inline change from the table (owner). */
 	function setField( id, fields, control, previous ) {
-		if ( 'lost' === fields.stage ) {
-			var reason = window.prompt( 'Why was this lead lost? (optional, e.g. “Went to another clinic”)', '' ); // eslint-disable-line no-alert
-
-			if ( null === reason ) {
-				control.value = previous;
-				return;
-			}
-
-			fields.lost_reason = reason;
-		}
-
 		fields.id = id;
 		post( 'update', fields, control ).then( function ( res ) {
 			if ( res.success ) {
@@ -1816,7 +2120,8 @@
 			} );
 		}
 
-		var stage = select( [ { id: '', label: 'Change stage…' } ].concat( mapToOptions( config.stages ) ), '', { class: 'dak-crm-input', 'aria-label': 'Change stage of selected' } );
+		// Only the lead stages are set by hand; the rest follow bookings.
+		var stage = select( [ { id: '', label: 'Set lead stage…' } ].concat( mapToOptions( config.manualStages ) ), '', { class: 'dak-crm-input', 'aria-label': 'Set the lead stage of selected' } );
 		stage.addEventListener( 'change', function () {
 			if ( stage.value ) {
 				run( 'stage', stage.value, stage );
@@ -2010,7 +2315,16 @@
 				h( 'span', { class: 'dak-cell-sub', text: 'Added ' + fmtDate( c.createdAt ) + ' · ' + ( config.sources[ c.source ] || c.source ) } ),
 			] ),
 			contactLine.length ? h( 'p', { class: 'dak-crm-panel-contact' }, contactLine ) : null,
-			c.lostReason && 'lost' === c.stage ? h( 'p', { class: 'dak-cell-sub', text: 'Lost: ' + c.lostReason } ) : null,
+		] ) );
+
+		// Where they stand, with the one-click buttons.
+		var stageButtons = stageActions( c, updated, true );
+		var stageText = stageNote( c );
+
+		panelBody.appendChild( h( 'div', { class: 'dak-crm-stagebox is-' + c.stage }, [
+			h( 'p', { class: 'dak-crm-stagebox-text' }, [ h( 'strong', { text: config.stages[ c.stage ] || c.stage } ), stageText ? ' · ' + stageText : '' ] ),
+			c.current && c.current.id && ! c.current.canMark && 'booked' === c.stage ? h( 'p', { class: 'dak-crm-help', text: '“Came” and “No-show” appear here once the appointment time has started.' } ) : null,
+			stageButtons.length ? h( 'div', { class: 'dak-crm-actions' }, stageButtons ) : null,
 		] ) );
 
 		// At a glance (staff).
@@ -2022,7 +2336,7 @@
 				[ 'Next appointment', s.next_appointment ? fmtDateTime( s.next_appointment ) : '—' ],
 				[ 'Paid', money( s.total_paid ) ],
 				[ 'Unpaid bookings', s.unpaid ? money( s.unpaid ) : '—' ],
-				[ 'Possible no-shows', String( s.possible_no_shows || 0 ) ],
+				[ 'No-shows', String( s.no_shows || 0 ) ],
 			];
 
 			panelBody.appendChild( h( 'dl', { class: 'dak-crm-stats' }, stats.map( function ( pair ) {
@@ -2134,7 +2448,7 @@
 			fields.name = h( 'input', { type: 'text', class: 'dak-crm-input', value: c.name, readonly: ! editable, maxlength: '191' } );
 			fields.phone = h( 'input', { type: 'tel', class: 'dak-crm-input', value: c.phone, readonly: ! editable, maxlength: '40', inputmode: 'tel' } );
 			fields.email = h( 'input', { type: 'email', class: 'dak-crm-input', value: c.email, readonly: ! editable, maxlength: '191' } );
-			fields.stage = select( mapToOptions( config.stages ), c.stage, { class: 'dak-crm-input' } );
+			fields.stage = select( mapToOptions( config.manualStages ), config.manualStages[ c.stage ] ? c.stage : 'new', { class: 'dak-crm-input' } );
 			fields.lost_reason = h( 'input', { type: 'text', class: 'dak-crm-input', value: c.lostReason, maxlength: '191', placeholder: 'e.g. Went to another clinic' } );
 			fields.owner_id = select( [ { id: 0, label: 'Unassigned' } ].concat( config.staff ), c.ownerId, { class: 'dak-crm-input' } );
 			fields.source = select( mapToOptions( config.sources ), c.source, { class: 'dak-crm-input' } );
@@ -2149,20 +2463,24 @@
 			grid.appendChild( labelled( prefix + 'name', 'Name', fields.name ) );
 			grid.appendChild( labelled( prefix + 'phone', 'Phone', fields.phone ) );
 			grid.appendChild( labelled( prefix + 'email', 'Email', fields.email, c.hasAccount ? 'From their patient account — change it there.' : '' ) );
-			grid.appendChild( labelled( prefix + 'stage', 'Stage', fields.stage ) );
+			// Leads only: once they book, the stage follows the booking.
+			if ( c.canStage ) {
+				grid.appendChild( labelled( prefix + 'stage', 'Stage', fields.stage, 'Booked, Converted, Not converted and No-show follow their bookings.' ) );
 
-			var lost = labelled( prefix + 'lost', 'Why lost (optional)', fields.lost_reason );
-			lost.hidden = 'lost' !== c.stage;
-			fields.stage.addEventListener( 'change', function () {
-				lost.hidden = 'lost' !== fields.stage.value;
-			} );
-			grid.appendChild( lost );
+				var lost = labelled( prefix + 'lost', 'Why not booked (optional)', fields.lost_reason );
+				lost.hidden = 'not_booked' !== fields.stage.value;
+				fields.stage.addEventListener( 'change', function () {
+					lost.hidden = 'not_booked' !== fields.stage.value;
+				} );
+				grid.appendChild( lost );
+			}
+
 			grid.appendChild( labelled( prefix + 'owner', 'Owner', fields.owner_id ) );
 			grid.appendChild( labelled( prefix + 'source', 'Source', fields.source ) );
 			grid.appendChild( labelled( prefix + 'tags', 'Tags', fields.tags, 'Separate with commas.' ) );
 		}
 
-		grid.appendChild( labelled( prefix + 'follow', 'Next follow-up', fields.follow_up_date, staff ? '' : 'Reception sees this in “Follow-ups due”.' ) );
+		grid.appendChild( labelled( prefix + 'follow', 'Next follow-up', fields.follow_up_date, staff ? '' : 'Reception sees this in the CRM calendar.' ) );
 
 		return {
 			grid: grid,
@@ -2171,8 +2489,11 @@
 				var data = { id: c.id, follow_up_date: fields.follow_up_date.value };
 
 				if ( staff ) {
-					data.stage = fields.stage.value;
-					data.lost_reason = fields.lost_reason.value;
+					if ( c.canStage ) {
+						data.stage = fields.stage.value;
+						data.lost_reason = fields.lost_reason.value;
+					}
+
 					data.owner_id = fields.owner_id.value;
 					data.source = fields.source.value;
 					data.tags = fields.tags.value.split( ',' ).map( function ( t ) {
@@ -4005,7 +4326,14 @@
 
 	/**
 	 * Sends a group email batch by batch while the page is open (the
-	 * server's scheduled sender does the same, more slowly, if it's closed).
+	 * server's scheduled sender does the same, more slowly, if it's closed)
+	 * — within the sending limits: the server sends only what they allow
+	 * and says how long to wait (d.throttle.wait). A short wait (the pace
+	 * within the hour) is waited out here; a long one (the hourly or daily
+	 * limit, or a pause after the mail server refused emails) is left to
+	 * the scheduled sender.
+	 *
+	 * onUpdate( data, finished, throttle, keepsGoing )
 	 */
 	function sendLoop( id, onUpdate ) {
 		if ( state.sending[ id ] ) {
@@ -4018,18 +4346,42 @@
 			post( 'campaign_process', { campaign_id: id } ).then( function ( res ) {
 				var d = res.success ? res.data : null;
 				var more = d && 'sending' === d.status && d.counts.queued > 0;
+				var t = d && d.throttle ? d.throttle : null;
+				var wait = more && t && t.wait ? t.wait : 0;
+				var keep = more && wait <= 120;
 
 				if ( onUpdate ) {
-					onUpdate( d, ! more );
+					onUpdate( d, ! more, t, keep );
 				}
 
-				if ( more ) {
-					step();
+				if ( keep ) {
+					setTimeout( step, wait ? wait * 1000 + 500 : 0 );
 				} else {
 					delete state.sending[ id ];
 				}
 			} );
 		}() );
+	}
+
+	/** Why sending is waiting, in words ('' for the usual pace). */
+	function throttleReason( t ) {
+		if ( ! t ) {
+			return '';
+		}
+
+		if ( 'hour' === t.reason ) {
+			return 'This hour’s limit of ' + num( t.hour ) + ' emails is reached.';
+		}
+
+		if ( 'day' === t.reason ) {
+			return 'Today’s limit of ' + num( t.day ) + ' emails is reached.';
+		}
+
+		if ( 'refused' === t.reason ) {
+			return 'The mail server refused the last few emails, so sending is paused' + ( t.error ? ' (' + t.error + ')' : '' ) + '.';
+		}
+
+		return '';
 	}
 
 	function showProgress( id, subject ) {
@@ -4044,7 +4396,7 @@
 		panelBody.appendChild( h( 'section', { class: 'dak-crm-section' }, [
 			bar,
 			text,
-			h( 'p', { class: 'dak-crm-help', text: 'You can close this panel. Sending carries on in the background, a little more slowly.' } ),
+			h( 'p', { class: 'dak-crm-help', text: 'Emails go out a few at a time, within the sending limits, so the site’s mailbox isn’t blocked as spam. You can close this panel — sending carries on in the background.' } ),
 			h( 'div', { class: 'dak-crm-actions' }, [
 				btn( 'View details', 'dak-button-secondary', function () {
 					openCampaign( id );
@@ -4054,7 +4406,7 @@
 		] ) );
 		focusTitle();
 
-		sendLoop( id, function ( d, finished ) {
+		sendLoop( id, function ( d, finished, t, keep ) {
 			if ( ! d ) {
 				text.textContent = 'Sending paused. It continues in the background — open the email in the Emails tab to check on it.';
 				return;
@@ -4066,9 +4418,15 @@
 
 			bar.max = String( total || 1 );
 			bar.value = String( done );
-			text.textContent = finished
-				? 'Done: ' + resultText( c ) + '.' + ( c.failed ? ' Open the details to see who and try again.' : '' )
-				: 'Sending… ' + done + ' of ' + total + ' done.';
+
+			if ( finished ) {
+				text.textContent = 'Done: ' + resultText( c ) + '.' + ( c.failed ? ' Open the details to see who and try again.' : '' );
+			} else if ( ! keep ) {
+				// The hourly/daily limit, or paused: the scheduled sender carries on.
+				text.textContent = 'Waiting: ' + done + ' of ' + total + ' done. ' + throttleReason( t ) + ' The rest go out automatically' + ( t && t.resumeAt ? ' from about ' + t.resumeAt : '' ) + ' — you can close this.';
+			} else {
+				text.textContent = 'Sending… ' + done + ' of ' + total + ' done' + ( t && t.wait ? ' — a few at a time (up to ' + num( t.minute ) + ' a minute) to protect the mailbox.' : '.' );
+			}
 
 			if ( finished ) {
 				flash( 'Group email sent: ' + resultText( c ) + '.' );
@@ -4256,9 +4614,99 @@
 
 		post( 'campaigns', { page: page || 1 } ).then( function ( res ) {
 			if ( res.success ) {
+				if ( res.data.throttle ) {
+					box.insertBefore( limitsStrip( res.data.throttle ), listBox );
+				}
+
 				renderCampaignList( listBox, res.data );
 			}
 		} );
+	}
+
+	/**
+	 * The sending limits above the group emails: how much is used, whether
+	 * sending is waiting, "Try again now" after a pause, and (admins)
+	 * changing the limits.
+	 */
+	function limitsStrip( t ) {
+		var strip = h( 'div', { class: 'dak-crm-limits' + ( 'refused' === t.reason ? ' is-paused' : ( 'hour' === t.reason || 'day' === t.reason ? ' is-waiting' : '' ) ) } );
+		var canEdit = config.email && config.email.canLimits;
+
+		function render( state2 ) {
+			t = state2;
+			strip.className = 'dak-crm-limits' + ( 'refused' === t.reason ? ' is-paused' : ( 'hour' === t.reason || 'day' === t.reason ? ' is-waiting' : '' ) );
+			strip.textContent = '';
+
+			var line = h( 'p', { class: 'dak-crm-limits-line' }, [
+				h( 'strong', { text: 'Sending limit: ' } ),
+				num( t.hour ) + ' an hour · ' + num( t.day ) + ' a day · up to ' + num( t.minute ) + ' a minute.',
+				h( 'span', { class: 'dak-crm-limits-used', text: ' Used: ' + num( t.sentHour ) + ' in the last hour, ' + num( t.sentDay ) + ' in the last 24 hours.' } ),
+			] );
+			var actions = h( 'span', { class: 'dak-crm-limits-actions' } );
+
+			if ( 'refused' === t.reason ) {
+				actions.appendChild( btn( 'Try again now', 'dak-button-secondary', function ( e ) {
+					post( 'send_resume', {}, e.currentTarget ).then( function ( res ) {
+						if ( res.success ) {
+							render( res.data );
+							flash( 'Sending will try again within a minute.' );
+						}
+					} );
+				} ) );
+			}
+
+			if ( canEdit ) {
+				actions.appendChild( btn( 'Change', 'dak-button-secondary', function () {
+					edit();
+				} ) );
+			}
+
+			line.appendChild( actions );
+			strip.appendChild( line );
+
+			var why = throttleReason( t );
+
+			if ( why ) {
+				strip.appendChild( h( 'p', { class: 'dak-crm-limits-note', role: 'status', text: why + ' Waiting emails go out automatically' + ( t.resumeAt ? ' from about ' + t.resumeAt : '' ) + '.' } ) );
+			}
+		}
+
+		function edit() {
+			var hour = h( 'input', { type: 'number', id: 'dak-crm-lim-hour', min: '1', max: '1000', value: String( t.hour ), class: 'dak-crm-limits-input' } );
+			var day = h( 'input', { type: 'number', id: 'dak-crm-lim-day', min: '1', max: '10000', value: String( t.day ), class: 'dak-crm-limits-input' } );
+			var err = h( 'p', { class: 'dak-crm-limits-error', role: 'alert', hidden: true } );
+			var save = btn( 'Save', 'dak-button-primary', function () {
+				post( 'send_limits_save', { hour: hour.value, day: day.value }, save ).then( function ( res ) {
+					if ( ! res.success ) {
+						err.textContent = ( res.data && res.data.message ) || 'Couldn’t save.';
+						err.hidden = false;
+						return;
+					}
+
+					render( res.data );
+					flash( 'Sending limits saved.' );
+				} );
+			} );
+
+			strip.textContent = '';
+			strip.appendChild( h( 'div', { class: 'dak-crm-limits-form' }, [
+				h( 'label', { for: 'dak-crm-lim-hour' }, [ 'Emails an hour', hour ] ),
+				h( 'label', { for: 'dak-crm-lim-day' }, [ 'Emails a day', day ] ),
+				h( 'span', { class: 'dak-crm-limits-actions' }, [
+					save,
+					btn( 'Cancel', 'dak-button-secondary', function () {
+						render( t );
+					} ),
+				] ),
+			] ) );
+			strip.appendChild( h( 'p', { class: 'dak-crm-limits-note', text: 'Your mail host limits how many emails the site’s mailbox may send — Hostinger Business Email Starter allows 1,000 a day, and that includes appointment, receipt and review emails. Keep these well below it. Counts group and one-off CRM emails.' } ) );
+			strip.appendChild( err );
+			hour.focus();
+		}
+
+		render( t );
+
+		return strip;
 	}
 
 	function renderCampaignList( box, data ) {
@@ -4600,7 +5048,7 @@
 			tile( 'New patients', num( p.new ), 'first visit in this period' ),
 			tile( 'Returning patients', num( p.returning ), 'visited before, came back' ),
 			tile( 'Leads → booking', pct( l.booking_rate ), num( l.booked ) + ' of ' + num( l.added ) + ' new people booked' ),
-			tile( 'Possible no-shows', pct( a.no_show_rate ), num( a.no_show ) + ' of ' + num( a.attended + a.no_show ) + ' past appointments' ),
+			tile( 'No-shows', pct( a.no_show_rate ), num( a.no_show ) + ' marked of ' + num( a.attended + a.no_show + a.missed ) + ' past appointments' ),
 			tile( 'Revenue per patient', null === rev.per_patient ? '—' : money( rev.per_patient ), money( rev.collected ) + ' collected' ),
 			tile( 'Average rating', null === fb.average ? '—' : fb.average + ' / 5', num( fb.count ) + ( 1 === fb.count ? ' review' : ' reviews' ) ),
 		] ) );
@@ -4623,24 +5071,24 @@
 		body.appendChild( card( 'Leads and conversion', 'People the clinic first heard from in this period — by booking, request, registration or added by hand — and how far they have got so far.', [
 			l.added ? barList( [
 				{ label: 'New people', value: l.added },
-				{ label: 'Contacted or further', value: l.contacted },
 				{ label: 'Booked', value: l.booked },
-				{ label: 'Visited', value: l.visited },
+				{ label: 'Converted (visited)', value: l.visited },
+				{ label: 'Not booked', value: l.lost },
 			], l.added ) : h( 'p', { class: 'dak-crm-empty', text: 'No new people in this period.' } ),
 			l.added ? h( 'h3', { class: 'dak-crm-report-sub', text: 'By source' } ) : null,
-			l.added ? dataTable( [ 'Source', 'New people', 'Booked', 'Visited', 'Lost', 'Booking rate' ], l.by_source.map( function ( s ) {
+			l.added ? dataTable( [ 'Source', 'New people', 'Booked', 'Converted', 'Not booked', 'Booking rate' ], l.by_source.map( function ( s ) {
 				return [ s.label, num( s.added ), num( s.booked ), num( s.visited ), num( s.lost ), pct( s.booking_rate ) ];
 			} ) ) : null,
-			l.lost ? h( 'h3', { class: 'dak-crm-report-sub', text: 'Why leads were lost (' + l.lost + ')' } ) : null,
+			l.lost ? h( 'h3', { class: 'dak-crm-report-sub', text: 'Why leads didn’t book (' + l.lost + ')' } ) : null,
 			l.lost ? h( 'ul', { class: 'dak-crm-reasons' }, l.lost_reasons.map( function ( x ) {
 				return h( 'li', {}, [ h( 'span', { text: x.reason } ), h( 'strong', { text: num( x.count ) } ) ] );
 			} ) ) : null,
 		] ) );
 
 		// Doctors.
-		body.appendChild( card( 'Appointments, no-shows and ratings by doctor', 'Appointments dated in this period. A possible no-show is ' + 'an appointment more than 3 hours past its start with no check-in, no completion by the doctor and no cancellation — a reason to call, not a confirmed missed visit.', [
-			a.by_doctor.length ? dataTable( [ 'Doctor', 'Appointments', 'Visited', 'Possible no-shows', 'No-show rate', 'Cancelled', 'Still to come', 'Rating' ], a.by_doctor.map( function ( d ) {
-				return [ d.label, num( d.total ), num( d.attended ), num( d.no_show ), pct( d.no_show_rate ), num( d.cancelled ), num( d.upcoming ), d.rating ? d.rating.average + ' (' + d.rating.count + ')' : '—' ];
+		body.appendChild( card( 'Appointments, no-shows and ratings by doctor', 'Appointments dated in this period. Converted = checked in, completed by the doctor or marked “Came”. Not converted = more than 3 hours past the start with no check-in and not marked. No-shows are only those a doctor or staff member marked.', [
+			a.by_doctor.length ? dataTable( [ 'Doctor', 'Appointments', 'Converted', 'Not converted', 'No-shows', 'No-show rate', 'Cancelled', 'Still to come', 'Rating' ], a.by_doctor.map( function ( d ) {
+				return [ d.label, num( d.total ), num( d.attended ), num( d.missed || 0 ), num( d.no_show ), pct( d.no_show_rate ), num( d.cancelled ), num( d.upcoming ), d.rating ? d.rating.average + ' (' + d.rating.count + ')' : '—' ];
 			} ) ) : h( 'p', { class: 'dak-crm-empty', text: 'No appointments in this period.' } ),
 		] ) );
 
@@ -4713,6 +5161,7 @@
 	/* ------------------------------------------------------------------ */
 
 	function start() {
+		stagesBanner();
 		renderHeadActions();
 		renderLayouts();
 		renderFilters();

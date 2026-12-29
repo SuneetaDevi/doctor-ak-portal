@@ -178,11 +178,31 @@ class Crm_Import {
 			$source     = $default;
 		}
 
-		$stage = '' !== $get( 'stage' ) ? self::lookup( $get( 'stage' ), Crm::stages() ) : '';
+		// Stage names from older exports ("Lost", "Patient"…) still count.
+		$stage_names = array_merge(
+			Crm::stages(),
+			array(
+				Crm::STAGE_CONTACTED => __( 'Contacted', 'doctor-ak-portal' ),
+				Crm::STAGE_INTAKE    => __( 'Intake', 'doctor-ak-portal' ),
+				Crm::STAGE_PENDING   => __( 'Pending', 'doctor-ak-portal' ),
+				Crm::STAGE_PATIENT   => __( 'Patient', 'doctor-ak-portal' ),
+				Crm::STAGE_LOST      => __( 'Lost', 'doctor-ak-portal' ),
+			)
+		);
+		$stage       = '' !== $get( 'stage' ) ? self::lookup( $get( 'stage' ), $stage_names ) : '';
 
 		if ( '' !== $get( 'stage' ) && '' === $stage ) {
 			/* translators: %s: value from the file. */
 			$warnings[] = sprintf( __( 'Stage “%s” isn’t one of the CRM’s stages — left as New lead.', 'doctor-ak-portal' ), $get( 'stage' ) );
+		} elseif ( '' !== $stage ) {
+			$stage = Crm::stage_of( $stage );
+
+			// Booked / Converted / … come from real bookings, not a file.
+			if ( ! isset( Crm::manual_stages()[ $stage ] ) ) {
+				/* translators: %s: value from the file. */
+				$warnings[] = sprintf( __( 'Stage “%s” follows the person’s bookings, so it isn’t imported — the CRM works it out.', 'doctor-ak-portal' ), $get( 'stage' ) );
+				$stage      = '';
+			}
 		}
 
 		$owner = '' !== $get( 'owner' ) ? self::owner_id( $get( 'owner' ) ) : 0;

@@ -756,6 +756,10 @@ $dak_more_label = $dak_more_active > 0 ? sprintf( __( 'More filters (%d)', 'doct
 										<?php if ( $row['is_overdue'] ) : ?>
 											<span class="dak-cell-note"><?php esc_html_e( 'Time passed', 'doctor-ak-portal' ); ?></span>
 										<?php endif; ?>
+										<?php $dak_no_show = \DoctorAKPortal\Includes\Appointment_Outcome::is_no_show( $row['id'] ) && ! \DoctorAKPortal\Includes\Appointment_Outcome::checked_in( $row ); ?>
+										<?php if ( $dak_no_show ) : ?>
+											<span class="dak-status-pill dak-status-pill-is-cancelled"><?php esc_html_e( 'No-show', 'doctor-ak-portal' ); ?></span>
+										<?php endif; ?>
 										<?php if ( 'cancelled' === $row['status'] && '' !== (string) ( $row['cancel_reason'] ?? '' ) ) : ?>
 											<span class="dak-cell-note" title="<?php echo esc_attr( $row['cancel_reason'] ); ?>"><?php echo esc_html( sprintf( /* translators: %s: cancellation reason. */ __( 'Reason: %s', 'doctor-ak-portal' ), wp_trim_words( $row['cancel_reason'], 8 ) ) ); ?></span>
 										<?php endif; ?>
@@ -863,6 +867,11 @@ $dak_more_label = $dak_more_active > 0 ? sprintf( __( 'More filters (%d)', 'doct
 														data-charge="<?php echo esc_attr( $row['charge'] ); ?>"
 														data-refund-amount="<?php echo esc_attr( $row['refund_amount'] ); ?>"
 													><?php esc_html_e( 'Process refund', 'doctor-ak-portal' ); ?></button>
+												<?php endif; ?>
+												<?php if ( \DoctorAKPortal\Includes\Appointment_Outcome::can_mark_no_show( $row ) ) : ?>
+													<button type="button" class="dak-row-menu-item" role="menuitem" data-mark-no-show data-appointment-id="<?php echo esc_attr( $row['id'] ); ?>" data-patient-name="<?php echo esc_attr( $row['patient_name'] ); ?>"><?php esc_html_e( 'Mark no-show', 'doctor-ak-portal' ); ?></button>
+												<?php elseif ( $dak_no_show ) : ?>
+													<button type="button" class="dak-row-menu-item" role="menuitem" data-undo-no-show data-appointment-id="<?php echo esc_attr( $row['id'] ); ?>"><?php esc_html_e( 'Undo no-show', 'doctor-ak-portal' ); ?></button>
 												<?php endif; ?>
 												<a class="dak-row-menu-item" role="menuitem" href="<?php echo esc_url( \DoctorAKPortal\Frontend\Appointment_Handler::print_url( $row['id'] ) ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Print slip', 'doctor-ak-portal' ); ?></a>
 												<hr class="dak-row-menu-sep">

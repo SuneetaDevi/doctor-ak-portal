@@ -8,6 +8,7 @@
 
 namespace DoctorAKPortal\Frontend;
 
+use DoctorAKPortal\Includes\Appointment_Outcome;
 use DoctorAKPortal\Includes\Appointments;
 use DoctorAKPortal\Includes\Assets;
 use DoctorAKPortal\Includes\Crm;
@@ -102,8 +103,14 @@ class Crm_Handler {
 				'userId'     => get_current_user_id(),
 				'today'      => current_time( 'Y-m-d' ),
 				'stages'     => Crm::stages(),
+				// Lead stages staff set by hand; the rest follow bookings.
+				'manualStages'    => Crm::manual_stages(),
+				'notBookedDays'   => Crm::not_booked_days(),
 				'sources'    => Crm::sources(),
 				'views'      => Crm::views(),
+				// The one-time move to the simpler stages (admins run it).
+				'stagesDone'      => Crm::stages_done(),
+				'canUpdateStages' => 'admin' === $viewer['role'],
 				'taskStatus' => Crm::task_statuses(),
 				'staff'      => self::options( Crm::staff() ),
 				'doctors'    => $staff ? self::options( Appointments::doctor_options() ) : array(),
@@ -123,6 +130,8 @@ class Crm_Handler {
 					'segments'    => Crm_Email::segments(),
 					'myEmail'     => wp_get_current_user()->user_email,
 					'max'         => Crm_Email::MAX_RECIPIENTS,
+					// Only admins change the sending limits (Emails tab).
+					'canLimits'   => 'admin' === $viewer['role'],
 				) : null,
 			)
 		);
@@ -196,7 +205,7 @@ class Crm_Handler {
 		$op      = sanitize_key( $this->text( 'op' ) );
 		$staff   = 'doctor' !== $viewer['role'];
 		$user_id = get_current_user_id();
-		$staff_ops = array( 'create', 'bulk', 'merge', 'export', 'delete', 'import', 'templates', 'template_save', 'template_status', 'email_check', 'email_preview', 'email_test', 'email_send', 'campaign_create', 'campaign_process', 'campaigns', 'campaign', 'campaign_cancel', 'campaign_retry', 'opt_out', 'segment_save', 'segment_delete', 'report', 'doctors', 'doctor', 'doctor_email_check', 'doctor_email_send', 'doctor_campaign_create' );
+		$staff_ops = array( 'create', 'bulk', 'merge', 'export', 'delete', 'import', 'templates', 'template_save', 'template_status', 'email_check', 'email_preview', 'email_test', 'email_send', 'campaign_create', 'campaign_process', 'campaigns', 'campaign', 'campaign_cancel', 'campaign_retry', 'opt_out', 'segment_save', 'segment_delete', 'report', 'doctors', 'doctor', 'doctor_email_check', 'doctor_email_send', 'doctor_campaign_create', 'send_limits_save', 'send_resume', 'stages_preview', 'stages_apply' );
 
 		if ( ! $staff && in_array( $op, $staff_ops, true ) ) {
 			wp_send_json_error( array( 'message' => __( 'Only clinic staff can do that.', 'doctor-ak-portal' ) ), 403 );
@@ -209,6 +218,48 @@ class Crm_Handler {
 
 			case 'refresh':
 				wp_send_json_success( Crm::refresh_batch( 100 ) );
+				break;
+
+			// "Update stages" (admins): preview first, nothing saved…
+			case 'stages_preview':
+			case 'stages_apply':
+				if ( 'admin' !== $viewer['role'] ) {
+					wp_send_json_error( array( 'message' => __( 'Only an administrator can update the stages.', 'doctor-ak-portal' ) ), 403 );
+				}
+
+				// …then the update itself, in batches.
+				wp_send_json_success( 'stages_apply' === $op ? Crm::stages_apply_batch( absint( $this->text( 'after' ) ), 100 ) : Crm::stages_preview_batch( absint( $this->text( 'after' ) ), 200 ) );
+				break;
+
+			// "Came" / "No-show" on the person's booking (or undo). Doctors:
+			// only their own appointments.
+			case 'outcome':
+				$contact = $this->contact_or_fail( $viewer );
+				$appt_id = absint( $this->text( 'appointment_id' ) );
+				$appt    = $appt_id ? Appointments::find( $appt_id ) : array();
+
+				if ( empty( $appt ) || Crm::contact_for( Crm::LINK_APPOINTMENT, $appt_id ) !== (int) $contact['id'] ) {
+					wp_send_json_error( array( 'message' => __( 'That booking isn’t this person’s.', 'doctor-ak-portal' ) ), 404 );
+				}
+
+				if ( $viewer['scope'] && (int) $appt['doctor_id'] !== (int) $viewer['scope'] ) {
+					wp_send_json_error( array( 'message' => __( 'Only the appointment’s doctor or clinic staff can mark it.', 'doctor-ak-portal' ) ), 403 );
+				}
+
+				$outcome = sanitize_key( $this->text( 'outcome' ) );
+				$this->fail_if_error( Appointment_Outcome::set( $appt_id, $outcome, $user_id ) );
+
+				$messages = array(
+					Appointment_Outcome::NO_SHOW  => __( 'Marked as a no-show.', 'doctor-ak-portal' ),
+					Appointment_Outcome::ATTENDED => __( 'Marked as came — now Converted.', 'doctor-ak-portal' ),
+				);
+
+				wp_send_json_success(
+					array(
+						'message' => isset( $messages[ $outcome ] ) ? $messages[ $outcome ] : __( 'Mark removed.', 'doctor-ak-portal' ),
+						'contact' => $this->detail( Crm::find( $contact['id'] ), $viewer ),
+					)
+				);
 				break;
 
 			case 'report':
@@ -587,7 +638,7 @@ class Crm_Handler {
 
 			case 'campaign_process':
 				$id = absint( $this->text( 'campaign_id' ) );
-				Crm_Email::process_queue( 10, $id );
+				Crm_Email::process_queue( 10, $id ); // Within the sending limits (Crm_Email::allowance()).
 				$campaign = Crm_Email::campaign( $id );
 
 				if ( ! $campaign ) {
@@ -595,7 +646,24 @@ class Crm_Handler {
 				}
 
 				unset( $campaign['recipients'] );
+				// Waiting for the limits (or paused): when it carries on.
+				$campaign['throttle'] = Crm_Email::throttle_state();
 				wp_send_json_success( $campaign );
+				break;
+
+			case 'send_limits_save':
+				if ( 'admin' !== $viewer['role'] ) {
+					wp_send_json_error( array( 'message' => __( 'Only an administrator can change the sending limits.', 'doctor-ak-portal' ) ), 403 );
+				}
+
+				$result = Crm_Email::save_limits( absint( $this->text( 'hour' ) ), absint( $this->text( 'day' ) ) );
+				$this->fail_if_error( $result );
+				wp_send_json_success( Crm_Email::throttle_state() );
+				break;
+
+			case 'send_resume':
+				Crm_Email::resume_sending();
+				wp_send_json_success( Crm_Email::throttle_state() );
 				break;
 
 			case 'campaigns':
@@ -604,7 +672,7 @@ class Crm_Handler {
 					Crm_Email::schedule_queue();
 				}
 
-				wp_send_json_success( Crm_Email::campaigns( absint( $this->text( 'page' ) ) ) );
+				wp_send_json_success( Crm_Email::campaigns( absint( $this->text( 'page' ) ) ) + array( 'throttle' => Crm_Email::throttle_state() ) );
 				break;
 
 			case 'campaign':
@@ -888,6 +956,7 @@ class Crm_Handler {
 
 		$summary = $c['summary'];
 		$doctor  = (bool) $viewer['scope'];
+		$current = self::current_booking( $summary, $viewer );
 
 		return array(
 			'id'               => $c['id'],
@@ -897,7 +966,11 @@ class Crm_Handler {
 			'hasAccount'       => $c['user_id'] > 0,
 			'patientNumber'    => $c['user_id'] ? Appointments::patient_number( $c['user_id'] ) : '',
 			'source'           => $c['source'],
-			'stage'            => $c['stage'],
+			'stage'            => Crm::stage_of( $c['stage'] ),
+			// The booking that decides the stage, with what can be marked.
+			'current'          => $current,
+			// Staff can set New lead / Not booked only while there's no booking.
+			'canStage'         => ! $doctor && empty( $summary['current'] ),
 			'lostReason'       => $c['lost_reason'],
 			'ownerId'          => $c['owner_id'],
 			'ownerName'        => isset( $staff[ $c['owner_id'] ] ) ? $staff[ $c['owner_id'] ] : '',
@@ -920,6 +993,49 @@ class Crm_Handler {
 			'marketing'        => $doctor ? null : Crm_Email::marketing_status( $c ),
 			// Why Delete isn't possible ('' = it is), for staff.
 			'deleteBlock'      => $doctor ? null : Crm::delete_block( $c ),
+		);
+	}
+
+	/**
+	 * The booking that decides a contact's stage, for the row and panel:
+	 * when it is, with which doctor, and whether Came / No-show can be
+	 * marked now. A doctor sees it only when it's their own appointment.
+	 *
+	 * @param array $summary Contact summary.
+	 * @param array $viewer  Viewer.
+	 * @return array|null
+	 */
+	private static function current_booking( array $summary, array $viewer ) {
+		if ( empty( $summary['current'] ) || ! is_array( $summary['current'] ) ) {
+			return null;
+		}
+
+		$cur       = $summary['current'];
+		$id        = isset( $cur['id'] ) ? (int) $cur['id'] : 0;
+		$doctor_id = isset( $cur['doctor_id'] ) ? (int) $cur['doctor_id'] : 0;
+
+		if ( $viewer['scope'] && $doctor_id !== (int) $viewer['scope'] ) {
+			return null;
+		}
+
+		$user   = $doctor_id ? get_userdata( $doctor_id ) : false;
+		$start  = isset( $cur['at'] ) ? strtotime( $cur['at'] ) : false;
+		$mark   = $id ? Appointment_Outcome::get( $id ) : '';
+		$marked = '' !== $mark ? Appointment_Outcome::marked( $id ) : array(
+			'by' => '',
+			'at' => '',
+		);
+
+		return array(
+			'id'       => $id,
+			'at'       => isset( $cur['at'] ) ? (string) $cur['at'] : '',
+			'outcome'  => isset( $cur['outcome'] ) ? (string) $cur['outcome'] : '',
+			'walkIn'   => ! empty( $cur['walk_in'] ),
+			'doctor'   => $user ? 'Dr. ' . trim( $user->first_name . ' ' . $user->last_name ) : '',
+			// Came / No-show once the appointment time has started.
+			'canMark'  => $id > 0 && false !== $start && $start <= current_time( 'timestamp' ), // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- compared with stored local date/time.
+			'mark'     => $mark,
+			'markedBy' => $marked['by'],
 		);
 	}
 

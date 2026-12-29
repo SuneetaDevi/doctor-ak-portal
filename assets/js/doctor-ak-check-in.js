@@ -3,6 +3,9 @@
  * and Doctor dashboards. Opens (or resumes) a clinical Encounter for the
  * appointment (see Encounter_Handler::handle_check_in()) and redirects to
  * its detail screen on success.
+ *
+ * Also "Mark no-show" / "Undo no-show" in the same lists'
+ * More menus (Appointment_Outcome::handle_ajax()); the page reloads after.
  */
 ( function () {
 	'use strict';
@@ -13,6 +16,45 @@
 		}
 
 		document.addEventListener( 'click', function ( event ) {
+			var mark = event.target.closest( '[data-mark-no-show], [data-undo-no-show]' );
+
+			if ( mark && window.dakCheckIn.outcomeNonce ) {
+				var undo = mark.hasAttribute( 'data-undo-no-show' );
+				var question = undo
+					? window.dakCheckIn.undoNoShowConfirm
+					: window.dakCheckIn.noShowConfirm.replace( '%s', mark.getAttribute( 'data-patient-name' ) || '' );
+
+				if ( ! window.confirm( question ) ) {
+					return;
+				}
+
+				mark.disabled = true;
+
+				var data = new FormData();
+				data.append( 'action', 'doctor_ak_appointment_outcome' );
+				data.append( 'nonce', window.dakCheckIn.outcomeNonce );
+				data.append( 'appointment_id', mark.getAttribute( 'data-appointment-id' ) );
+				data.append( 'outcome', undo ? '' : 'no_show' );
+
+				fetch( window.dakCheckIn.ajaxUrl, { method: 'POST', body: data, credentials: 'same-origin' } )
+					.then( function ( response ) { return response.json(); } )
+					.then( function ( result ) {
+						if ( result.success ) {
+							window.location.reload();
+							return;
+						}
+
+						mark.disabled = false;
+						window.alert( ( result.data && result.data.message ) || window.dakCheckIn.genericError );
+					} )
+					.catch( function () {
+						mark.disabled = false;
+						window.alert( window.dakCheckIn.genericError );
+					} );
+
+				return;
+			}
+
 			var trigger = event.target.closest( '[data-check-in]' );
 
 			if ( ! trigger ) {

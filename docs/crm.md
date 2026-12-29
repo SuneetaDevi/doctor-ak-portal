@@ -1,6 +1,6 @@
 # CRM
 
-One table for everyone the clinic deals with, from first enquiry to regular patient. Each row is a **contact**: a lead who hasn't booked yet, or a patient. Staff work the table with saved views, filters, saved segments and bulk actions. A side panel shows each contact's history, notes, tasks, emails and reviews. Staff can email one person or a whole filtered group, using reusable templates. Low patient ratings turn into call-back tasks, and a Reports tab shows how the clinic is doing.
+One table for everyone the clinic deals with, from first enquiry to regular patient. Each row is a **contact**: a lead who hasn't booked yet, or a patient. The screen opens simple: six stage tabs, a search box and one-click buttons on each row. **More tools** adds saved views, filters, saved segments, bulk actions, CSV and the calendar and timeline. A side panel shows each contact's history, notes, tasks, emails and reviews. Staff can email one person or a whole filtered group, using reusable templates. Low patient ratings turn into call-back tasks, and a Reports tab shows how the clinic is doing.
 
 Email is the only message channel. Phone numbers are there for staff to call.
 
@@ -21,8 +21,9 @@ Every check runs on the server in `Crm_Handler`. Hidden buttons are a convenienc
 | Action | Admin / receptionist | Doctor |
 | --- | --- | --- |
 | See contacts | All | Only people who booked or visited them |
-| Payment totals, unpaid and no-show flags | ✓ | – |
-| Change stage, owner, tags, details | ✓ | – |
+| Payment totals and unpaid flags | ✓ | – |
+| Mark **Came** / **No-show** on a booking | ✓ | Their own appointments |
+| Set a lead's stage (New lead / Not booked), owner, tags, details | ✓ | – |
 | Set the next follow-up date, add notes and tasks | ✓ | ✓ |
 | Add a contact, bulk actions, merge, delete, CSV import and export | ✓ | – |
 | Email people, manage templates, saved segments | ✓ | – |
@@ -61,7 +62,7 @@ The first time someone opens the CRM, existing patients, appointments and servic
    - A tag for everyone imported, e.g. "Imported 27 Oct 2026", so the import can be found later.
    - What to do with people already in the CRM:
      - **Skip them** (the default).
-     - **Update them**: use the file's source, stage, owner and follow-up, and add its tags and note. Name, phone and email are never changed by an import.
+     - **Update them**: use the file's source, stage, owner and follow-up, and add its tags and note. Name, phone and email are never changed by an import. Only the lead stages (New lead, Not booked) are taken from a file; the others come from bookings. Old names from earlier exports still work ("Lost" → Not booked).
 4. **Check the file.** Nothing is saved yet. The check shows how many people will be added, how many are already in the CRM, how many rows can't be imported, and the row number and reason for every problem.
 5. **Import.** Rows are saved in batches of 100 with a progress bar. **Show the imported people** filters the list by the import's tag.
 
@@ -81,35 +82,51 @@ The first time someone opens the CRM, existing patients, appointments and servic
 
 The **Actions** column (staff only) has two buttons on every row. It stays pinned to the right when the table is wider than the screen.
 
-- **Edit** (pencil) opens a dialog with the same fields as the side panel's Details: name, phone, email, source, stage (with the reason when Lost), owner, tags and next follow-up. For someone with a patient account, name, phone and email come from the account and can't be changed here.
-- **Delete** (bin) removes a contact together with their CRM notes, tasks and history, after a confirmation. It works only for people with **no patient account and no bookings**, for example a lead added by hand, an enquiry that went nowhere or a test entry. Anyone with an account or a booking would be recreated the next time their booking changes, so for them the button is faded and explains why when clicked: mark them **Lost** instead, or merge duplicates. Service requests a deleted lead made stay in Service Requests, and emails already sent stay in their group email's results.
+- **Edit** (pencil) opens a dialog with the same fields as the side panel's Details: name, phone, email, source, stage (leads only, with the reason when Not booked), owner, tags and next follow-up. For someone with a patient account, name, phone and email come from the account and can't be changed here.
+- **Delete** (bin) removes a contact together with their CRM notes, tasks and history, after a confirmation. It works only for people with **no patient account and no bookings**, for example a lead added by hand, an enquiry that went nowhere or a test entry. Anyone with an account or a booking would be recreated the next time their booking changes, so for them the button is faded and explains why when clicked: mark them **Not booked** instead, or merge duplicates. Service requests a deleted lead made stay in Service Requests, and emails already sent stay in their group email's results.
 
 ## Stages
 
-New lead → Contacted → Booked → Patient, or Lost.
+| Stage | When |
+| --- | --- |
+| **New lead** | No booking yet, first heard of within the last 3 days |
+| **Booked** | Has a booking still to come (or started less than 3 hours ago) |
+| **Not booked** | Staff clicked **Not booked**, or 3 days passed with no booking |
+| **Converted** | Their latest booking was checked in, completed by the doctor, or marked **Came** |
+| **Not converted** | Their latest booking is more than 3 hours past its start with no check-in and no mark |
+| **No-show** | A doctor, receptionist or admin marked their latest booking **No-show** |
 
-- Stages move forward automatically: a booking makes a contact **Booked**, and a check-in or completed visit makes them a **Patient**. Automatic changes never move a contact backwards.
-- Completing a task on a new lead marks it **Contacted**.
-- Marking someone **Lost** asks for a reason. A lost contact comes back only if they make a new booking after being marked lost.
+- **The latest booking decides.** An old missed booking never marks someone who has visited since. Cancelled bookings don't count. A walk-in visit after their latest booking makes them Converted.
+- **Nothing is called a no-show automatically.** "Not converted" only says no check-in was recorded. A person marks No-show, from the CRM row, the side panel, or the appointment's **More** menu on the Appointments list (admin and doctor dashboards). It can be marked once the appointment time has started, and not if the patient was checked in.
+- A no-show appointment is skipped by the hourly auto-complete and gets no "How was your appointment?" email. The appointment's own status isn't changed.
+- **Came** records a visit nobody checked in (the patient was seen, the check-in was skipped). Either mark can be undone with **Undo**, and every mark is noted in the person's history with who made it.
+- Staff set only the lead stages by hand: **Not booked** (with an optional reason) and **Back to New lead**. The other stages follow the bookings, so the Stage field only shows for people without a booking. A new booking always moves someone to Booked.
+- Stages that depend on the clock (a lead's 3 days, a booking's time passing) are re-checked every hour with the appointments' auto-complete.
+
+### Moving to these stages (once, admins)
+
+Older contacts keep their previous stage (Contacted, Intake, Pending, Patient, Lost) until an admin updates them. Until then they're read as the nearest new stage (Contacted/Intake/Pending → New lead, Patient → Converted, Lost → Not booked), but someone may show Booked after their appointment has passed.
+
+Admins see **Update everyone to the new stages** at the top of the CRM:
+
+1. **Preview the update** checks everyone and lists how many would move from which stage to which. Nothing is saved.
+2. **Update N people** re-checks everyone in batches and saves their stages. Each move is noted in the person's history. Notes, tasks and bookings aren't touched.
+
+The hourly re-check starts only after this update. Option: `dak_crm_stages_2`. Code: `Crm::pipeline_stage()`, `includes/class-appointment-outcome.php`.
 
 ## Saved views and segments
 
-| View | Shows |
-| --- | --- |
-| All | Everyone |
-| New leads | Stage is New lead |
-| Follow-ups due | Next follow-up date is today or earlier |
-| Pending payments | An online booking that isn't paid yet (staff only) |
-| Possible no-shows | A past appointment, 3+ hours after its start, with no check-in, completion or cancellation (staff only). This is a hint for a phone call, not a record of a missed visit. |
-| Inactive patients | Patients with no visit in the last 6 months |
+The tabs are **All** and the six stages, each with a count. (The old Follow-ups due, Unpaid bookings and Inactive patients tabs are gone: follow-ups are on the calendar and the follow-up sort, unpaid online bookings are tagged on the person's row, and "last visit" under More filters finds patients who haven't been back. A saved segment made on one of those tabs opens on All.)
 
-**Filter bar.** The bar above the list has search (name, phone, email), stage, source and doctor (staff), plus sorting on the right. **More filters** opens owner, tag, date added and **last visit date**, and saved segments; its badge counts how many of those are in use. Every filter in use shows as a chip under the bar: click a chip's × to remove it, or **Clear all**.
+**Simple screen.** Search (name, phone, email) and, for staff, doctor. The table shows name, stage (with the booking or lead line under it), doctor / service and **Next step**: the one-click buttons (**Not booked** for a new lead; **Came** and **No-show** once a booking's time has started; **Undo** after a mark). **More tools** (remembered per browser) adds source, last activity, follow-up, owner and tags columns, row checkboxes for bulk actions, Import / Export CSV, the Doctors chip and the layouts. Turning it off clears the filters the simple screen can't show.
+
+**Filter bar (More tools).** Search, doctor and source, plus sorting on the right. **More filters** opens owner, tag, date added and **last visit date**, and saved segments; its badge counts how many of those are in use. Every filter in use shows as a chip under the bar: click a chip's × to remove it, or **Clear all**.
 
 **Saved segments** store a view together with its filters under a name (e.g. "Diabetic patients, no visit in 6 months"). Under **More filters**, use **Save current filters** and pick a saved segment from the list. Segments are shared by all staff, and there can be up to 50. A segment is re-applied each time it's chosen, so it always shows who matches today.
 
 ## List, Calendar and Timeline
 
-The switch next to the saved views shows the same people (same view and filters) in three ways. Each browser remembers the last one used.
+With **More tools** on, the switch next to the saved views shows the same people (same view and filters) in three ways. Each browser remembers the last one used.
 
 - **List**: the table, with bulk actions.
 - **Calendar**: a month (Monday first) of follow-up dates, tasks due, next appointments, last visits and when people were added. The coloured buttons above it switch each kind on or off; "New contacts" starts off. Up to three items show per day; **+N more** or clicking a day lists everything for that day on the right (below on phones, where days show coloured dots). Overdue follow-ups and tasks are red, finished tasks are crossed out. Click any item to open the person. **Drag a follow-up to another day** to move it, which saves straight away. Up to 400 of each kind are shown per month; a notice says when there are more.
@@ -210,10 +227,10 @@ Only patients with an account can leave reviews; that's how the review system al
 
 | Section | What it shows |
 | --- | --- |
-| Headline numbers | New patients, returning patients, leads that booked, possible no-show rate, revenue per patient, average rating |
+| Headline numbers | New patients, returning patients, leads that booked, no-show rate, revenue per patient, average rating |
 | Patients who visited | New vs returning patients per week (per month for periods over about 3 months), as a chart and a table |
-| Leads and conversion | People first seen in the period: how many were contacted, booked and visited, by source, plus the most common reasons leads were lost |
-| By doctor | Appointments dated in the period: visited, possible no-shows, no-show rate, cancelled, still to come, and average rating |
+| Leads and conversion | People first seen in the period: how many booked, converted (visited) and didn't book, by source, plus the most common reasons given for Not booked |
+| By doctor | Appointments dated in the period: converted, not converted, no-shows, no-show rate, cancelled, still to come, and average rating |
 | Revenue | Money collected in the period, per paying patient, and how much came from new patients |
 | Follow-up tasks | Tasks due in the period: done on time, done late, couldn't reach, cancelled, overdue, by person |
 | Emails | Group emails, emails sent, failed and skipped, and unsubscribes |
@@ -222,8 +239,8 @@ Only patients with an account can leave reviews; that's how the review system al
 How the numbers are counted:
 
 - **New patient**: their first-ever visit was in the period. **Returning**: they visited in the period and had visited before it.
-- A **visit** is a check-in, or an appointment marked Checked in or Completed by the doctor. Appointments the system auto-completes don't count, because they may be no-shows.
-- **Possible no-show**: more than 3 hours past the start, not cancelled, no visit. The rate is no-shows ÷ (visits + no-shows). Appointments still to come are left out.
+- A **visit** is a check-in, an appointment marked Checked in or Completed by the doctor, or one marked **Came**. Appointments the system auto-completes don't count, because the patient may not have come.
+- **No-show**: marked by a person. **Not converted**: more than 3 hours past the start, not cancelled, no visit, not marked. The no-show rate is no-shows ÷ (visits + not converted + no-shows). Appointments still to come are left out.
 - **Leads** are people the clinic first heard of in the period, whether by booking, request, registration or being added by hand. "Booked" means they have a booking at any time since. The funnel describes these people as they are today.
 - **Revenue** comes from the same ledger as Earnings and Billing, for the same dates, with refunds already taken off. It includes bills raised during visits, including walk-ins. Money that can't be matched to a CRM contact is counted in the total but not in "per patient", and the report says how much.
 - **Review emails answered**: review-request emails sent in the period whose link was used to leave a review.

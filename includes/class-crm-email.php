@@ -64,6 +64,24 @@ class Crm_Email {
 
 	const MAX_SEGMENTS = 50;
 
+	/*
+	 * Sending limits. The CRM sends through the site's own mailbox (e.g.
+	 * Hostinger Business Email: Starter 1,000 a day, shared with every
+	 * other email the site sends), and mail hosts suspend a mailbox that
+	 * sends hundreds of near-identical emails in a burst. So group and
+	 * one-off CRM emails are capped per hour and per day (rolling), spread
+	 * out within the hour, and sending pauses when the mail server starts
+	 * refusing them.
+	 */
+	const LIMITS_OPTION  = 'dak_crm_send_limits';
+	const PAUSE_OPTION   = 'dak_crm_send_pause';
+	const DEFAULT_HOUR   = 100;
+	const DEFAULT_DAY    = 600;
+	const MAX_HOUR       = 1000;
+	const MAX_DAY        = 10000;
+	const FAIL_STREAK    = 3;  // Refused in a row → pause.
+	const PAUSE_MINUTES  = 30;
+
 	/**
 	 * Set while this class sends, so on_email_sent() doesn't log the same
 	 * email twice.
@@ -747,6 +765,12 @@ class Crm_Email {
 			return new \WP_Error( 'doctor_ak_crm_email_unsubscribed', __( 'They’ve unsubscribed from offers and news, so this can’t be sent. Only send a care message if it’s about their own care.', 'doctor-ak-portal' ), array( 'field' => 'purpose' ) );
 		}
 
+		$limited = self::limit_error();
+
+		if ( $limited ) {
+			return $limited;
+		}
+
 		$composed = self::compose( $content, $contact );
 		$ok       = self::deliver( $contact['email'], $composed );
 		$now      = current_time( 'mysql' );
@@ -914,6 +938,14 @@ class Crm_Email {
 		// A request that died mid-send: don't risk sending twice.
 		$wpdb->query( $wpdb->prepare( "UPDATE {$m} SET status = 'failed', error = %s WHERE status = 'sending' AND sent_at < %s", __( 'Interrupted while sending — it may or may not have arrived.', 'doctor-ak-portal' ), $cutoff ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
 
+		// Never more than the sending limits allow right now.
+		$limit = min( (int) $limit, self::allowance()['count'] );
+
+		if ( $limit < 1 ) {
+			self::finish_campaigns();
+			return 0;
+		}
+
 		$ids = $campaign_id
 			? $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$m} WHERE status = 'queued' AND campaign_id = %d ORDER BY id ASC LIMIT %d", (int) $campaign_id, (int) $limit ) ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
 			: $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$m} WHERE status = 'queued' AND campaign_id > 0 ORDER BY id ASC LIMIT %d", (int) $limit ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
@@ -921,6 +953,7 @@ class Crm_Email {
 		$campaigns = array();
 		$handled   = 0;
 		$blocked   = null;
+		$refused   = 0; // Refused by the mail server in a row.
 
 		foreach ( $ids as $id ) {
 			// Claim the row; if another request got there first, leave it.
@@ -964,10 +997,18 @@ class Crm_Email {
 					'subject'  => self::cut( $composed['subject'], 191 ),
 					'to_email' => self::cut( $contact['email'], 191 ),
 				);
+				$refused  = $ok ? 0 : $refused + 1;
 			}
 
 			$result['sent_at'] = current_time( 'mysql' );
 			$wpdb->update( $m, $result, array( 'id' => (int) $id ) );
+
+			// The mail server keeps refusing (often a blocked or rate-limited
+			// mailbox): stop for a while instead of failing the whole list.
+			if ( $refused >= self::FAIL_STREAK ) {
+				self::pause_sending();
+				break;
+			}
 		}
 
 		self::finish_campaigns();
@@ -996,19 +1037,259 @@ class Crm_Email {
 			: (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$m} WHERE status = 'queued' AND campaign_id > 0" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
 	}
 
-	/** Makes sure the background sender runs within a minute. */
-	public static function schedule_queue() {
-		if ( ! wp_next_scheduled( self::QUEUE_HOOK ) ) {
-			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::QUEUE_HOOK );
+	/* ---------------------------------------------------------------------
+	 * Sending limits
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * The CRM's sending limits.
+	 *
+	 * @return array { hour: int, day: int, minute: int (pace: at most this many a minute) }
+	 */
+	public static function limits() {
+		$saved = get_option( self::LIMITS_OPTION, array() );
+		$hour  = isset( $saved['hour'] ) ? (int) $saved['hour'] : self::DEFAULT_HOUR;
+		$day   = isset( $saved['day'] ) ? (int) $saved['day'] : self::DEFAULT_DAY;
+		$hour  = min( self::MAX_HOUR, max( 1, $hour ) );
+		$day   = min( self::MAX_DAY, max( $hour, $day ) );
+
+		return array(
+			'hour'   => $hour,
+			'day'    => $day,
+			// Spread over at least 20 minutes of each hour — never a burst.
+			'minute' => max( 1, (int) ceil( $hour / 20 ) ),
+		);
+	}
+
+	/**
+	 * Saves the limits (admins, from the Emails tab).
+	 *
+	 * @param int $hour Emails an hour.
+	 * @param int $day  Emails a day (24 hours).
+	 * @return array|\WP_Error The limits as saved.
+	 */
+	public static function save_limits( $hour, $day ) {
+		$hour = (int) $hour;
+		$day  = (int) $day;
+
+		if ( $hour < 1 || $hour > self::MAX_HOUR || $day < 1 || $day > self::MAX_DAY ) {
+			/* translators: 1: most an hour, 2: most a day. */
+			return new \WP_Error( 'doctor_ak_crm_limits', sprintf( __( 'Enter up to %1$s emails an hour and up to %2$s a day.', 'doctor-ak-portal' ), number_format_i18n( self::MAX_HOUR ), number_format_i18n( self::MAX_DAY ) ) );
+		}
+
+		if ( $day < $hour ) {
+			return new \WP_Error( 'doctor_ak_crm_limits', __( 'The daily limit can’t be lower than the hourly one.', 'doctor-ak-portal' ) );
+		}
+
+		update_option(
+			self::LIMITS_OPTION,
+			array(
+				'hour' => $hour,
+				'day'  => $day,
+			),
+			false
+		);
+
+		self::schedule_queue();
+
+		return self::limits();
+	}
+
+	/**
+	 * CRM emails (group and one-off — not the site's own notifications)
+	 * sent, or being sent, in the last $seconds.
+	 *
+	 * @param int $seconds Window.
+	 * @return int
+	 */
+	private static function sent_within( $seconds ) {
+		global $wpdb;
+
+		$m     = self::table( self::T_MESSAGES );
+		$since = gmdate( 'Y-m-d H:i:s', current_time( 'timestamp' ) - (int) $seconds ); // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- compared with current_time( 'mysql' ) values.
+
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$m} WHERE status IN ( 'sent', 'sending' ) AND kind <> 'system' AND sent_at >= %s", $since ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
+	}
+
+	/**
+	 * Seconds until a window with $cap sends in it frees a slot (the send
+	 * that pushes it over the cap leaves the window).
+	 *
+	 * @param int $seconds Window.
+	 * @param int $cap     Limit in that window.
+	 * @return int
+	 */
+	private static function slot_wait( $seconds, $cap ) {
+		global $wpdb;
+
+		$m     = self::table( self::T_MESSAGES );
+		$now   = current_time( 'timestamp' ); // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- compared with current_time( 'mysql' ) values.
+		$since = gmdate( 'Y-m-d H:i:s', $now - (int) $seconds );
+		$count = self::sent_within( $seconds );
+		$at    = $wpdb->get_var( $wpdb->prepare( "SELECT sent_at FROM {$m} WHERE status IN ( 'sent', 'sending' ) AND kind <> 'system' AND sent_at >= %s ORDER BY sent_at ASC LIMIT 1 OFFSET %d", $since, max( 0, $count - (int) $cap ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
+
+		return $at ? max( 5, strtotime( $at . ' UTC' ) + (int) $seconds - $now + 1 ) : 60;
+	}
+
+	/**
+	 * How many CRM emails may go now, and if none, why and for how long.
+	 *
+	 * @return array { count: int, wait: int seconds, reason: ''|'minute'|'hour'|'day'|'refused', error: string }
+	 */
+	public static function allowance() {
+		$pause = get_option( self::PAUSE_OPTION, array() );
+		$now   = time();
+
+		if ( ! empty( $pause['until'] ) && (int) $pause['until'] > $now ) {
+			return array(
+				'count'  => 0,
+				'wait'   => (int) $pause['until'] - $now,
+				'reason' => 'refused',
+				'error'  => isset( $pause['error'] ) ? (string) $pause['error'] : '',
+			);
+		}
+
+		$limits = self::limits();
+		$left   = array(
+			'day'    => array( DAY_IN_SECONDS, $limits['day'] ),
+			'hour'   => array( HOUR_IN_SECONDS, $limits['hour'] ),
+			'minute' => array( MINUTE_IN_SECONDS, $limits['minute'] ),
+		);
+		$count  = PHP_INT_MAX;
+
+		foreach ( $left as $reason => $window ) {
+			$free = $window[1] - self::sent_within( $window[0] );
+
+			if ( $free <= 0 ) {
+				return array(
+					'count'  => 0,
+					'wait'   => self::slot_wait( $window[0], $window[1] ),
+					'reason' => $reason,
+					'error'  => '',
+				);
+			}
+
+			$count = min( $count, $free );
+		}
+
+		return array(
+			'count'  => (int) $count,
+			'wait'   => 0,
+			'reason' => '',
+			'error'  => '',
+		);
+	}
+
+	/**
+	 * For the Emails tab and the sending progress: the limits, how much of
+	 * them is used, and whether sending is waiting (until when).
+	 *
+	 * @return array { hour, day, minute, sentHour, sentDay, reason, wait, resumeAt, error }
+	 */
+	public static function throttle_state() {
+		$limits = self::limits();
+		$allow  = self::allowance();
+
+		return $limits + array(
+			'sentHour' => self::sent_within( HOUR_IN_SECONDS ),
+			'sentDay'  => self::sent_within( DAY_IN_SECONDS ),
+			'reason'   => $allow['reason'],
+			'wait'     => $allow['wait'],
+			'resumeAt' => $allow['wait'] ? wp_date( get_option( 'time_format', 'g:i a' ), time() + $allow['wait'] ) : '',
+			'error'    => $allow['error'],
+		);
+	}
+
+	/**
+	 * Refused by the mail server several times in a row (often a suspended
+	 * or rate-limited mailbox): stop trying for a while.
+	 *
+	 * @return void
+	 */
+	private static function pause_sending() {
+		global $phpmailer;
+
+		$error = isset( $phpmailer ) && is_object( $phpmailer ) && ! empty( $phpmailer->ErrorInfo ) ? (string) $phpmailer->ErrorInfo : ''; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer property.
+
+		update_option(
+			self::PAUSE_OPTION,
+			array(
+				'until' => time() + self::PAUSE_MINUTES * MINUTE_IN_SECONDS,
+				'error' => self::cut( wp_strip_all_tags( $error ), 300 ),
+			),
+			false
+		);
+	}
+
+	/**
+	 * Admins: try again now after a pause (e.g. once the mailbox is
+	 * reactivated).
+	 *
+	 * @return void
+	 */
+	public static function resume_sending() {
+		delete_option( self::PAUSE_OPTION );
+		self::schedule_queue();
+	}
+
+	/**
+	 * "Sending limit reached — try again after 3:40 pm" for one-off emails.
+	 *
+	 * @return \WP_Error|null
+	 */
+	private static function limit_error() {
+		$allow = self::allowance();
+
+		if ( $allow['count'] > 0 || 'minute' === $allow['reason'] ) {
+			return null; // One more now and then is fine within the hour and day.
+		}
+
+		$when = wp_date( get_option( 'time_format', 'g:i a' ), time() + $allow['wait'] );
+
+		if ( 'refused' === $allow['reason'] ) {
+			/* translators: %s: time. */
+			return new \WP_Error( 'doctor_ak_crm_paused', sprintf( __( 'Emails are paused because the mail server refused the last few. Try again after %s, or check the site’s mailbox.', 'doctor-ak-portal' ), $when ) );
+		}
+
+		return new \WP_Error(
+			'doctor_ak_crm_limit',
+			'day' === $allow['reason']
+				/* translators: %s: time. */
+				? sprintf( __( 'Today’s email limit is used up (it protects the site’s mailbox from being blocked). Try again after %s.', 'doctor-ak-portal' ), $when )
+				/* translators: %s: time. */
+				: sprintf( __( 'This hour’s email limit is used up (it protects the site’s mailbox from being blocked). Try again after %s.', 'doctor-ak-portal' ), $when )
+		);
+	}
+
+	/**
+	 * Makes sure the background sender runs — within a minute, or later.
+	 *
+	 * @param int $delay Seconds from now.
+	 * @return void
+	 */
+	public static function schedule_queue( $delay = MINUTE_IN_SECONDS ) {
+		$next = wp_next_scheduled( self::QUEUE_HOOK );
+		$at   = time() + max( MINUTE_IN_SECONDS, (int) $delay );
+
+		// Sooner than what's booked (e.g. limits raised): move it up.
+		if ( $next && $next > $at + MINUTE_IN_SECONDS && $delay <= MINUTE_IN_SECONDS ) {
+			wp_unschedule_event( $next, self::QUEUE_HOOK );
+			$next = false;
+		}
+
+		if ( ! $next ) {
+			wp_schedule_single_event( $at, self::QUEUE_HOOK );
 		}
 	}
 
-	/** WP-Cron: send a batch, and come back if more are waiting. */
+	/** WP-Cron: send a batch (within the limits), and come back if more are waiting. */
 	public static function run_queue() {
 		self::process_queue( 25 );
 
 		if ( self::queued_count() ) {
-			self::schedule_queue();
+			$allow = self::allowance();
+
+			self::schedule_queue( $allow['count'] ? MINUTE_IN_SECONDS : $allow['wait'] );
 		}
 	}
 
@@ -1257,6 +1538,12 @@ class Crm_Email {
 
 		if ( '' === $contact['email_norm'] ) {
 			return new \WP_Error( 'doctor_ak_crm_email_none', __( 'This doctor has no valid email address.', 'doctor-ak-portal' ) );
+		}
+
+		$limited = self::limit_error();
+
+		if ( $limited ) {
+			return $limited;
 		}
 
 		$composed = self::compose( $content, $contact );

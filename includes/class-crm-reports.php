@@ -21,12 +21,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * (money, so totals match the Earnings/Billing screens), CRM contacts and
  * tasks, CRM emails, and doctor reviews. Nothing new is stored.
  *
- * The rules match the rest of the CRM (see Crm::refresh()):
- * - a visit is a check-in, or an appointment marked Checked in or
- *   Completed by a doctor (not the hourly auto-complete);
- * - a "possible no-show" is an appointment more than
+ * The rules match the rest of the CRM (see Crm::pipeline_stage()):
+ * - a visit is a check-in, an appointment marked Checked in or Completed
+ *   by a doctor (not the hourly auto-complete), or one marked "Came";
+ * - a no-show is an appointment a person marked as a no-show
+ *   (Appointment_Outcome) — never guessed;
+ * - "not converted" is an appointment more than
  *   Appointments::AUTO_COMPLETE_HOURS_AFTER hours past its start, not
- *   cancelled, with no visit — a hint, never a fact;
+ *   cancelled, with no visit and no no-show mark;
  * - a new patient's first-ever visit is in the period; a returning
  *   patient visited in the period and had visited before it.
  */
@@ -76,6 +78,7 @@ class Crm_Reports {
 					'total'        => 0,
 					'attended'     => 0,
 					'no_show'      => 0,
+					'missed'       => 0,
 					'cancelled'    => 0,
 					'upcoming'     => 0,
 					'no_show_rate' => null,
@@ -159,6 +162,7 @@ class Crm_Reports {
 			'appt_status' => 'doctor_ak_appointment_status',
 			'doctor_id'   => 'doctor_ak_appointment_doctor_id',
 			'via'         => Review_Requests::META_COMPLETED_VIA,
+			'outcome'     => Appointment_Outcome::META,
 		);
 		$cols = array();
 
@@ -183,7 +187,10 @@ class Crm_Reports {
 
 		return array_map(
 			function ( $r ) use ( $enc ) {
-				$id = (int) $r['id'];
+				$id       = (int) $r['id'];
+				$attended = isset( $enc[ $id ] ) || Appointments::STATUS_CHECKED_IN === $r['appt_status']
+					|| ( Appointments::STATUS_COMPLETED === $r['appt_status'] && 'auto' !== (string) $r['via'] )
+					|| Appointment_Outcome::ATTENDED === (string) $r['outcome'];
 
 				return array(
 					'id'        => $id,
@@ -191,8 +198,8 @@ class Crm_Reports {
 					'time'      => (string) $r['appt_time'],
 					'status'    => (string) $r['appt_status'],
 					'doctor_id' => (int) $r['doctor_id'],
-					'attended'  => isset( $enc[ $id ] ) || Appointments::STATUS_CHECKED_IN === $r['appt_status']
-						|| ( Appointments::STATUS_COMPLETED === $r['appt_status'] && 'auto' !== (string) $r['via'] ),
+					'attended'  => $attended,
+					'no_show'   => ! $attended && Appointment_Outcome::NO_SHOW === (string) $r['outcome'],
 				);
 			},
 			$rows
@@ -392,10 +399,12 @@ class Crm_Reports {
 		$total    = array_fill_keys( array( 'added', 'contacted', 'booked', 'visited', 'lost' ), 0 );
 
 		foreach ( $rows ? $rows : array() as $r ) {
+			$stage     = Crm::stage_of( $r['stage'] );
 			$visited   = '' !== (string) $r['first_visit'];
-			$booked    = $visited || (int) $r['has_booking'] || in_array( $r['stage'], array( Crm::STAGE_BOOKED, Crm::STAGE_CONVERTED, Crm::STAGE_PATIENT ), true );
-			$contacted = $booked || Crm::STAGE_NEW !== $r['stage'];
-			$lost      = Crm::STAGE_LOST === $r['stage'];
+			$booked    = $visited || (int) $r['has_booking'] || ! in_array( $stage, array( Crm::STAGE_NEW, Crm::STAGE_NOT_BOOKED ), true );
+			$contacted = $booked || Crm::STAGE_NEW !== $stage;
+			// "lost" in the report data = Not booked today.
+			$lost      = ! $booked && Crm::STAGE_NOT_BOOKED === $stage;
 			$src       = isset( $sources[ $r['source'] ] ) ? $r['source'] : 'other';
 
 			if ( ! isset( $by[ $src ] ) ) {
@@ -463,7 +472,8 @@ class Crm_Reports {
 	}
 
 	/**
-	 * Appointments in the period: attended, possible no-shows, cancelled — per doctor.
+	 * Appointments in the period: visited, no-shows (marked), not converted
+	 * (time passed, no check-in, not marked), cancelled — per doctor.
 	 */
 	private static function no_shows( array $appointments ) {
 		$now     = current_time( 'timestamp' ); // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- compared with stored local date/time.
@@ -472,6 +482,7 @@ class Crm_Reports {
 			'total'     => 0,
 			'attended'  => 0,
 			'no_show'   => 0,
+			'missed'    => 0,
 			'cancelled' => 0,
 			'upcoming'  => 0,
 		);
@@ -485,8 +496,10 @@ class Crm_Reports {
 				$kind = 'cancelled';
 			} elseif ( $a['attended'] ) {
 				$kind = 'attended';
-			} elseif ( false !== $start && $now > $start + $grace ) {
+			} elseif ( $a['no_show'] ) {
 				$kind = 'no_show';
+			} elseif ( false !== $start && $now > $start + $grace ) {
+				$kind = 'missed';
 			} else {
 				$kind = 'upcoming';
 			}
@@ -509,7 +522,7 @@ class Crm_Reports {
 		}
 
 		$with_rate = function ( $row ) {
-			$row['no_show_rate'] = self::rate( $row['no_show'], $row['attended'] + $row['no_show'] );
+			$row['no_show_rate'] = self::rate( $row['no_show'], $row['attended'] + $row['no_show'] + $row['missed'] );
 			return $row;
 		};
 

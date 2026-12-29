@@ -277,6 +277,10 @@ class Review_Requests {
 			return 'not_found';
 		}
 
+		if ( Appointment_Outcome::is_no_show( $appointment_id ) ) {
+			return 'no_show';
+		}
+
 		if ( Appointments::STATUS_COMPLETED !== $appointment['status'] ) {
 			return 'not_completed';
 		}

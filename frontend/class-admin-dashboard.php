@@ -7,6 +7,7 @@
 
 namespace DoctorAKPortal\Frontend;
 
+use DoctorAKPortal\Includes\Appointment_Outcome;
 use DoctorAKPortal\Includes\Appointments;
 use DoctorAKPortal\Includes\Assets;
 use DoctorAKPortal\Includes\Blogs;
@@ -1038,6 +1039,11 @@ class Admin_Dashboard {
 					'confirmMessage' => __( 'Check this patient in and open their encounter?', 'doctor-ak-portal' ),
 					'genericError'   => __( 'Something went wrong. Please try again.', 'doctor-ak-portal' ),
 					'encounterUrl'   => $dashboard_url ? add_query_arg( 'section', 'encounter', $dashboard_url ) : '',
+					// "Mark no-show" in the More menu (Appointment_Outcome).
+					'outcomeNonce'      => wp_create_nonce( Appointment_Outcome::NONCE_ACTION ),
+					/* translators: %s: patient name. */
+					'noShowConfirm'     => __( 'Mark %s as a no-show for this appointment? It won’t be auto-completed and no review email is sent. You can undo this.', 'doctor-ak-portal' ),
+					'undoNoShowConfirm' => __( 'Remove the no-show mark from this appointment?', 'doctor-ak-portal' ),
 				)
 			);
 		}

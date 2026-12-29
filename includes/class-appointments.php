@@ -2676,6 +2676,11 @@ class Appointments {
 				continue;
 			}
 
+			// Marked as a no-show by staff or the doctor: it didn't happen.
+			if ( Appointment_Outcome::is_no_show( $appointment_id ) ) {
+				continue;
+			}
+
 			// Same rule as mark_completed(): a chargeable appointment with a
 			// still-pending payment never auto-completes — it stays
 			// 'confirmed' until the payment clears (or a doctor completes it

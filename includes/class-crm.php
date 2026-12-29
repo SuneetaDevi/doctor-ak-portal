@@ -52,14 +52,29 @@ class Crm {
 	const T_TASKS    = 'dak_crm_tasks';
 	const T_ACTIVITY = 'dak_crm_activity';
 
-	const STAGE_NEW       = 'new';
+	// The pipeline: New lead → Booked or Not booked; a booking ends as
+	// Converted (checked in), Not converted (no check-in) or No-show (marked
+	// by a person — never guessed). See pipeline_stage().
+	const STAGE_NEW           = 'new';
+	const STAGE_BOOKED        = 'booked';
+	const STAGE_NOT_BOOKED    = 'not_booked';
+	const STAGE_CONVERTED     = 'converted';
+	const STAGE_NOT_CONVERTED = 'not_converted';
+	const STAGE_NO_SHOW       = 'no_show';
+
+	// Stages from before the simpler pipeline. Older rows keep them until
+	// "Update stages" (admin) runs; they're read as the stage they became.
 	const STAGE_CONTACTED = 'contacted';
 	const STAGE_INTAKE    = 'intake';
 	const STAGE_PENDING   = 'pending';
-	const STAGE_BOOKED    = 'booked';
-	const STAGE_CONVERTED = 'converted';
 	const STAGE_PATIENT   = 'patient';
 	const STAGE_LOST      = 'lost';
+
+	/** A lead with no booking this many days on becomes "Not booked". */
+	const NOT_BOOKED_DAYS = 3;
+
+	/** Option: when an admin moved every contact to the simpler stages. */
+	const STAGES_OPTION = 'dak_crm_stages_2';
 
 	const TASK_OPEN        = 'open';
 	const TASK_DONE        = 'done';
@@ -83,9 +98,6 @@ class Crm {
 
 	const TASK_ORIGIN_REVIEW = 'review';
 
-	/** "Inactive" view: patients whose last visit is older than this. */
-	const INACTIVE_MONTHS = 6;
-
 	const PER_PAGE = 25;
 	const MAX_TAGS = 10;
 
@@ -98,15 +110,77 @@ class Crm {
 	 */
 	public static function stages() {
 		return array(
-			self::STAGE_NEW       => __( 'New lead', 'doctor-ak-portal' ),
-			self::STAGE_CONTACTED => __( 'Contacted', 'doctor-ak-portal' ),
-			self::STAGE_INTAKE    => __( 'Intake', 'doctor-ak-portal' ),
-			self::STAGE_PENDING   => __( 'Pending', 'doctor-ak-portal' ),
-			self::STAGE_BOOKED    => __( 'Booked', 'doctor-ak-portal' ),
-			self::STAGE_CONVERTED => __( 'Converted', 'doctor-ak-portal' ),
-			self::STAGE_PATIENT   => __( 'Patient', 'doctor-ak-portal' ),
-			self::STAGE_LOST      => __( 'Lost', 'doctor-ak-portal' ),
+			self::STAGE_NEW           => __( 'New lead', 'doctor-ak-portal' ),
+			self::STAGE_BOOKED        => __( 'Booked', 'doctor-ak-portal' ),
+			self::STAGE_NOT_BOOKED    => __( 'Not booked', 'doctor-ak-portal' ),
+			self::STAGE_CONVERTED     => __( 'Converted', 'doctor-ak-portal' ),
+			self::STAGE_NOT_CONVERTED => __( 'Not converted', 'doctor-ak-portal' ),
+			self::STAGE_NO_SHOW       => __( 'No-show', 'doctor-ak-portal' ),
 		);
+	}
+
+	/**
+	 * Old stage => the stage it is read as.
+	 *
+	 * @return array
+	 */
+	public static function legacy_stages() {
+		return array(
+			self::STAGE_CONTACTED => self::STAGE_NEW,
+			self::STAGE_INTAKE    => self::STAGE_NEW,
+			self::STAGE_PENDING   => self::STAGE_NEW,
+			self::STAGE_PATIENT   => self::STAGE_CONVERTED,
+			self::STAGE_LOST      => self::STAGE_NOT_BOOKED,
+		);
+	}
+
+	/**
+	 * A stored stage as one of stages() (old names mapped).
+	 *
+	 * @param string $stage Stored stage.
+	 * @return string
+	 */
+	public static function stage_of( $stage ) {
+		$legacy = self::legacy_stages();
+
+		if ( isset( $legacy[ $stage ] ) ) {
+			return $legacy[ $stage ];
+		}
+
+		return isset( self::stages()[ $stage ] ) ? (string) $stage : self::STAGE_NEW;
+	}
+
+	/**
+	 * SQL condition (no placeholders) for contacts in a stage, counting the
+	 * old names that are read as it.
+	 *
+	 * @param string $stage One of stages().
+	 * @return string
+	 */
+	public static function stage_sql( $stage ) {
+		$slugs = array( (string) $stage );
+
+		foreach ( self::legacy_stages() as $old => $new ) {
+			if ( $new === $stage ) {
+				$slugs[] = $old;
+			}
+		}
+
+		return "stage IN ('" . implode( "','", array_map( 'esc_sql', $slugs ) ) . "')";
+	}
+
+	/**
+	 * The stages staff set by hand (for leads). The others follow bookings.
+	 *
+	 * @return array slug => label.
+	 */
+	public static function manual_stages() {
+		return array_intersect_key( self::stages(), array_flip( array( self::STAGE_NEW, self::STAGE_NOT_BOOKED ) ) );
+	}
+
+	/** Days without a booking before a new lead becomes "Not booked". */
+	public static function not_booked_days() {
+		return max( 1, (int) apply_filters( 'doctor_ak_crm_not_booked_days', self::NOT_BOOKED_DAYS ) );
 	}
 
 	/**
@@ -147,33 +221,32 @@ class Crm {
 		return array(
 			'all'             => __( 'All', 'doctor-ak-portal' ),
 			'new'             => __( 'New leads', 'doctor-ak-portal' ),
-			'followups'       => __( 'Follow-ups due', 'doctor-ak-portal' ),
-			'pending_payment' => __( 'Pending payments', 'doctor-ak-portal' ),
-			'no_show'         => __( 'Possible no-shows', 'doctor-ak-portal' ),
-			'inactive'        => __( 'Inactive patients', 'doctor-ak-portal' ),
+			'booked'          => __( 'Booked', 'doctor-ak-portal' ),
+			'not_booked'      => __( 'Not booked', 'doctor-ak-portal' ),
+			'converted'       => __( 'Converted', 'doctor-ak-portal' ),
+			'not_converted'   => __( 'Not converted', 'doctor-ak-portal' ),
+			'no_show'         => __( 'No-shows', 'doctor-ak-portal' ),
 		);
 	}
 
 	/**
-	 * How far along the pipeline a stage is — automatic moves (from bookings
-	 * and visits) and merges only ever move a contact forward. Lost has no
-	 * rank (-1): it's a decision, not a step.
+	 * How far along the pipeline a stage is (a merge keeps the furthest; the
+	 * refresh after it recomputes from the bookings anyway).
 	 *
-	 * @param string $stage Stage slug.
+	 * @param string $stage Stage slug (old names allowed).
 	 * @return int
 	 */
 	private static function rank( $stage ) {
 		$ranks = array(
-			self::STAGE_NEW       => 0,
-			self::STAGE_CONTACTED => 1,
-			self::STAGE_INTAKE    => 2,
-			self::STAGE_PENDING   => 3,
-			self::STAGE_BOOKED    => 4,
-			self::STAGE_CONVERTED => 5,
-			self::STAGE_PATIENT   => 6,
+			self::STAGE_NEW           => 0,
+			self::STAGE_NOT_BOOKED    => 1,
+			self::STAGE_BOOKED        => 2,
+			self::STAGE_NOT_CONVERTED => 3,
+			self::STAGE_NO_SHOW       => 3,
+			self::STAGE_CONVERTED     => 4,
 		);
 
-		return isset( $ranks[ $stage ] ) ? $ranks[ $stage ] : -1;
+		return $ranks[ self::stage_of( $stage ) ];
 	}
 
 	public static function table( $name ) {
@@ -746,8 +819,8 @@ class Crm {
 
 	/**
 	 * Rebuilds a contact's cached summary from their appointments,
-	 * encounters and requests, and moves the stage forward when the data
-	 * shows they booked or visited.
+	 * encounters and requests, and sets their stage from their latest
+	 * booking (see pipeline_stage()).
 	 *
 	 * @param int $contact_id Contact ID.
 	 * @return array|null Updated contact.
@@ -759,6 +832,24 @@ class Crm {
 			return null;
 		}
 
+		list( $update, $why ) = self::build( $contact );
+
+		if ( isset( $update['stage'] ) && '' !== $why ) {
+			self::log( $contact['id'], 0, 'stage', sprintf( /* translators: 1: stage, 2: reason. */ __( 'Stage moved to %1$s (%2$s).', 'doctor-ak-portal' ), self::stages()[ $update['stage'] ], $why ) );
+		}
+
+		self::update_row( $contact['id'], $update );
+
+		return self::find( $contact['id'] );
+	}
+
+	/**
+	 * A contact's fresh summary and stage, without saving anything.
+	 *
+	 * @param array $contact Decoded contact.
+	 * @return array { 0: row changes, 1: why the stage moved ('' = unchanged or only renamed) }
+	 */
+	private static function build( array $contact ) {
 		$now         = current_time( 'timestamp' ); // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- compared with stored local date/time strings.
 		$update      = array();
 		$doctors     = array();
@@ -771,8 +862,8 @@ class Crm {
 		$unpaid      = 0.0;
 		$no_shows    = 0;
 		$pending_pay = 0;
-		$booked      = false;
-		$last_booked = '';
+		$pipe        = array();
+		$walk_in     = '';
 		$events      = array( array( $contact['created_at'], __( 'Added', 'doctor-ak-portal' ) ) );
 
 		// When the clinic first heard of them: the import gives old records
@@ -815,9 +906,16 @@ class Crm {
 			$created   = $post ? $post->post_date : '';
 			$start     = strtotime( $a['date'] . ' ' . $a['time'] );
 			$cancelled = Appointments::STATUS_CANCELLED === $a['status'];
-			$encounter = Encounters::find_by_appointment( $id );
-			$attended  = $encounter || Appointments::STATUS_CHECKED_IN === $a['status']
-				|| ( Appointments::STATUS_COMPLETED === $a['status'] && 'auto' !== get_post_meta( $id, Review_Requests::META_COMPLETED_VIA, true ) );
+			$attended  = Appointment_Outcome::attended( $a );
+			$no_show   = ! $attended && Appointment_Outcome::is_no_show( $id );
+			$pipe[]    = array(
+				'id'        => (int) $id,
+				'start'     => $start,
+				'cancelled' => $cancelled,
+				'attended'  => $attended,
+				'no_show'   => $no_show,
+				'doctor_id' => (int) $a['doctor_id'],
+			);
 
 			if ( $a['doctor_id'] ) {
 				$doctors[] = (int) $a['doctor_id'];
@@ -830,11 +928,6 @@ class Crm {
 			if ( '' !== $created ) {
 				$seen( $created );
 				$events[] = array( $created, $cancelled ? __( 'Booking cancelled', 'doctor-ak-portal' ) : __( 'Booked', 'doctor-ak-portal' ) );
-
-				if ( ! $cancelled ) {
-					$booked      = true;
-					$last_booked = max( $last_booked, $created );
-				}
 			}
 
 			if ( $attended ) {
@@ -842,9 +935,8 @@ class Crm {
 				$last_visit  = max( $last_visit, (string) $a['date'] );
 				$first_visit = '' === $first_visit ? (string) $a['date'] : min( $first_visit, (string) $a['date'] );
 				$events[]   = array( $a['date'] . ' ' . $a['time'], __( 'Visited', 'doctor-ak-portal' ) );
-			} elseif ( ! $cancelled && false !== $start && $now > $start + Appointments::AUTO_COMPLETE_HOURS_AFTER * HOUR_IN_SECONDS ) {
-				// Past, not cancelled, no check-in or doctor completion: possibly
-				// didn't come. Never stated as fact.
+			} elseif ( $no_show ) {
+				// Only ever a person's mark (Appointment_Outcome), never a guess.
 				++$no_shows;
 			}
 
@@ -868,6 +960,7 @@ class Crm {
 			$day         = substr( (string) $e['checked_in_at'], 0, 10 );
 			$last_visit  = max( $last_visit, $day );
 			$first_visit = '' === $first_visit ? $day : min( $first_visit, $day );
+			$walk_in     = max( $walk_in, (string) $e['checked_in_at'] );
 			$seen( (string) $e['checked_in_at'] );
 			$doctors[]  = (int) $e['doctor_id'];
 			$events[]   = array( $e['checked_in_at'], __( 'Visited (walk-in)', 'doctor-ak-portal' ) );
@@ -909,23 +1002,24 @@ class Crm {
 			$flags[] = 'pending_payment';
 		}
 
-		if ( $no_shows ) {
-			$flags[] = 'no_show';
+		// A lead counts its days from when it was last made "New lead" by
+		// hand, else from when the clinic first heard of them.
+		$since = $first_seen;
+
+		if ( self::STAGE_NEW === self::stage_of( $contact['stage'] ) && (string) $contact['stage_changed_at'] > $since ) {
+			$since = (string) $contact['stage_changed_at'];
 		}
 
-		$stage = $contact['stage'];
-		$auto  = $visits ? self::STAGE_PATIENT : ( $booked ? self::STAGE_BOOKED : '' );
-
-		if ( '' !== $auto ) {
-			if ( self::STAGE_LOST === $stage ) {
-				// A lost lead who books again after being marked lost comes back.
-				if ( $last_booked > $contact['stage_changed_at'] ) {
-					$stage = $auto;
-				}
-			} elseif ( self::rank( $auto ) > self::rank( $stage ) ) {
-				$stage = $auto;
-			}
-		}
+		$pipeline = self::pipeline_stage(
+			$pipe,
+			$walk_in,
+			array(
+				'stage' => $contact['stage'],
+				'since' => $since,
+			),
+			$now
+		);
+		$stage    = $pipeline['stage'];
 
 		$update = array_merge(
 			$update,
@@ -942,9 +1036,10 @@ class Crm {
 						'next_appointment'  => $next,
 						'total_paid'        => round( $paid, 2 ),
 						'unpaid'            => round( $unpaid, 2 ),
-						'possible_no_shows' => $no_shows,
+						'no_shows'          => $no_shows,
 						'pending_payments'  => $pending_pay,
 						'services'          => array_slice( array_keys( $services ), 0, 3 ),
+						'current'           => $pipeline['current'],
 					)
 				),
 				'last_activity_at'    => $events[0][0],
@@ -956,15 +1051,241 @@ class Crm {
 			$update['created_at'] = $first_seen;
 		}
 
+		$why = '';
+
 		if ( $stage !== $contact['stage'] ) {
-			$update['stage']            = $stage;
-			$update['stage_changed_at'] = current_time( 'mysql' );
-			self::log( $contact['id'], 0, 'stage', sprintf( /* translators: %s: stage. */ __( 'Stage moved to %s (from their bookings and visits).', 'doctor-ak-portal' ), self::stages()[ $stage ] ) );
+			$update['stage'] = $stage;
+
+			// An old name read the same way ("Patient" → Converted) is a
+			// rename, not a move: no history line, same "since" date.
+			if ( self::stage_of( $contact['stage'] ) !== $stage ) {
+				$update['stage_changed_at'] = current_time( 'mysql' );
+				$why                        = $pipeline['why'];
+			}
 		}
 
-		self::update_row( $contact['id'], $update );
+		return array( $update, $why );
+	}
 
-		return self::find( $contact['id'] );
+	/**
+	 * The stage from a contact's bookings. Their latest booking decides, so
+	 * an old missed booking never marks someone who has visited since:
+	 * - a booking still to come (or within the grace hours after its start)
+	 *   → Booked (the earliest one is "current");
+	 * - else the most recent booking or walk-in: checked in, completed by
+	 *   the doctor or marked "Came" → Converted; marked No-show by a person
+	 *   → No-show; otherwise → Not converted (no check-in recorded);
+	 * - no bookings or visits at all (a lead): Not booked when staff said so
+	 *   or nothing was booked within not_booked_days() — else New lead.
+	 * Cancelled bookings don't count.
+	 *
+	 * @param array[] $appts   { id, start (local timestamp|false), cancelled, attended, no_show, doctor_id }
+	 * @param string  $walk_in Latest walk-in check-in ('Y-m-d H:i:s'), or ''.
+	 * @param array   $lead    { stage: stored stage, since: 'Y-m-d H:i:s' the lead's days count from }
+	 * @param int     $now     Local timestamp.
+	 * @return array { stage, current: { id, at, outcome, doctor_id, walk_in }|null, why }
+	 */
+	public static function pipeline_stage( array $appts, $walk_in, array $lead, $now ) {
+		$grace    = Appointments::AUTO_COMPLETE_HOURS_AFTER * HOUR_IN_SECONDS;
+		$upcoming = null;
+		$latest   = null;
+
+		foreach ( $appts as $a ) {
+			if ( ! empty( $a['cancelled'] ) || false === $a['start'] || null === $a['start'] ) {
+				continue;
+			}
+
+			if ( ! empty( $a['attended'] ) ) {
+				$a['outcome'] = self::STAGE_CONVERTED;
+			} elseif ( ! empty( $a['no_show'] ) ) {
+				$a['outcome'] = self::STAGE_NO_SHOW;
+			} elseif ( $now <= $a['start'] + $grace ) {
+				$a['outcome'] = self::STAGE_BOOKED;
+			} else {
+				$a['outcome'] = self::STAGE_NOT_CONVERTED;
+			}
+
+			if ( self::STAGE_BOOKED === $a['outcome'] ) {
+				if ( ! $upcoming || $a['start'] < $upcoming['start'] ) {
+					$upcoming = $a;
+				}
+			} elseif ( ! $latest || $a['start'] >= $latest['start'] ) {
+				$latest = $a;
+			}
+		}
+
+		$current = $upcoming ? $upcoming : $latest;
+		$walk_ts = '' !== (string) $walk_in ? strtotime( (string) $walk_in ) : false;
+
+		// A walk-in visit after their latest booking (and nothing booked ahead).
+		if ( ! $upcoming && false !== $walk_ts && ( ! $latest || $walk_ts >= $latest['start'] ) ) {
+			$current = array(
+				'id'        => 0,
+				'start'     => $walk_ts,
+				'outcome'   => self::STAGE_CONVERTED,
+				'doctor_id' => 0,
+				'walk_in'   => true,
+			);
+		}
+
+		if ( $current ) {
+			$whys = array(
+				self::STAGE_BOOKED        => __( 'they have a booking', 'doctor-ak-portal' ),
+				self::STAGE_CONVERTED     => __( 'checked in for their visit', 'doctor-ak-portal' ),
+				self::STAGE_NO_SHOW       => __( 'marked as a no-show', 'doctor-ak-portal' ),
+				self::STAGE_NOT_CONVERTED => __( 'their appointment time passed without a check-in', 'doctor-ak-portal' ),
+			);
+
+			return array(
+				'stage'   => $current['outcome'],
+				'current' => array(
+					'id'        => (int) $current['id'],
+					'at'        => gmdate( 'Y-m-d H:i', (int) $current['start'] ),
+					'outcome'   => $current['outcome'],
+					'doctor_id' => (int) $current['doctor_id'],
+					'walk_in'   => ! empty( $current['walk_in'] ),
+				),
+				'why'     => $whys[ $current['outcome'] ],
+			);
+		}
+
+		$days = self::not_booked_days();
+
+		if ( self::STAGE_NOT_BOOKED === self::stage_of( isset( $lead['stage'] ) ? $lead['stage'] : '' ) ) {
+			return array(
+				'stage'   => self::STAGE_NOT_BOOKED,
+				'current' => null,
+				'why'     => __( 'no active booking', 'doctor-ak-portal' ),
+			);
+		}
+
+		$since = ! empty( $lead['since'] ) ? strtotime( (string) $lead['since'] ) : false;
+
+		if ( false !== $since && $now > $since + $days * DAY_IN_SECONDS ) {
+			return array(
+				'stage'   => self::STAGE_NOT_BOOKED,
+				'current' => null,
+				/* translators: %d: number of days. */
+				'why'     => sprintf( _n( 'no booking within %d day', 'no booking within %d days', $days, 'doctor-ak-portal' ), $days ),
+			);
+		}
+
+		return array(
+			'stage'   => self::STAGE_NEW,
+			'current' => null,
+			'why'     => __( 'no active booking', 'doctor-ak-portal' ),
+		);
+	}
+
+	/**
+	 * Hourly (with the appointments' auto-complete): moves contacts whose
+	 * stage depends on the clock — new leads past their days, bookings whose
+	 * time has passed. Only once an admin has run "Update stages".
+	 *
+	 * @param int $limit Most contacts per run.
+	 * @return int Contacts re-checked.
+	 */
+	public static function refresh_due( $limit = 200 ) {
+		global $wpdb;
+
+		// do_action() with no arguments passes ''.
+		$limit = $limit ? max( 1, (int) $limit ) : 200;
+
+		if ( ! self::tables_ready() || ! self::stages_done() ) {
+			return 0;
+		}
+
+		$now    = current_time( 'timestamp' ); // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- compared with stored local date/time strings.
+		$cutoff = gmdate( 'Y-m-d H:i:s', $now - self::not_booked_days() * DAY_IN_SECONDS );
+		$new    = self::stage_sql( self::STAGE_NEW );
+		$ids    = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . self::table( self::T_CONTACTS ) . " WHERE ( {$new} AND created_at < %s AND stage_changed_at < %s ) OR ( stage = %s AND ( next_appointment IS NULL OR next_appointment <= %s ) ) ORDER BY id ASC LIMIT %d", $cutoff, $cutoff, self::STAGE_BOOKED, gmdate( 'Y-m-d H:i:s', $now ), $limit ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name and fixed fragment.
+
+		foreach ( $ids as $id ) {
+			self::refresh( (int) $id );
+		}
+
+		return count( $ids );
+	}
+
+	/** Whether an admin has moved every contact to the simpler stages. */
+	public static function stages_done() {
+		return (bool) get_option( self::STAGES_OPTION );
+	}
+
+	/**
+	 * "Update stages" preview: what one batch of contacts would become.
+	 * Nothing is saved.
+	 *
+	 * @param int $after_id Last contact ID already checked.
+	 * @param int $limit    Batch size.
+	 * @return array { checked, changes: [ from|to => n ], counts: [ stage => n ], last_id, done }
+	 */
+	public static function stages_preview_batch( $after_id, $limit = 200 ) {
+		$rows    = self::contacts_after( $after_id, $limit );
+		$changes = array();
+		$counts  = array();
+		$last    = (int) $after_id;
+
+		foreach ( $rows as $contact ) {
+			list( $update ) = self::build( $contact );
+			$from           = self::stage_of( $contact['stage'] );
+			$to             = isset( $update['stage'] ) ? $update['stage'] : $contact['stage'];
+			$to             = self::stage_of( $to );
+			$counts[ $to ]  = isset( $counts[ $to ] ) ? $counts[ $to ] + 1 : 1;
+			$last           = $contact['id'];
+
+			if ( $from !== $to ) {
+				$key             = $from . '|' . $to;
+				$changes[ $key ] = isset( $changes[ $key ] ) ? $changes[ $key ] + 1 : 1;
+			}
+		}
+
+		return array(
+			'checked' => count( $rows ),
+			'changes' => $changes,
+			'counts'  => $counts,
+			'last_id' => $last,
+			'done'    => count( $rows ) < $limit,
+		);
+	}
+
+	/**
+	 * "Update stages": re-checks one batch and saves the new stages. After
+	 * the last batch the hourly re-check starts.
+	 *
+	 * @param int $after_id Last contact ID already updated.
+	 * @param int $limit    Batch size.
+	 * @return array { updated, last_id, done }
+	 */
+	public static function stages_apply_batch( $after_id, $limit = 100 ) {
+		$rows = self::contacts_after( $after_id, $limit );
+		$last = (int) $after_id;
+
+		foreach ( $rows as $contact ) {
+			self::refresh( $contact['id'] );
+			$last = $contact['id'];
+		}
+
+		$done = count( $rows ) < $limit;
+
+		if ( $done ) {
+			update_option( self::STAGES_OPTION, current_time( 'mysql' ), false );
+		}
+
+		return array(
+			'updated' => count( $rows ),
+			'last_id' => $last,
+			'done'    => $done,
+		);
+	}
+
+	/** Decoded contacts with an ID above $after_id, oldest first. */
+	private static function contacts_after( $after_id, $limit ) {
+		global $wpdb;
+
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::table( self::T_CONTACTS ) . ' WHERE id > %d ORDER BY id ASC LIMIT %d', (int) $after_id, max( 1, (int) $limit ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
+
+		return array_map( array( __CLASS__, 'decode' ), $rows ? $rows : array() );
 	}
 
 	/** Most recent note / task / staff action, as [ datetime, label ]. */
@@ -1022,7 +1343,7 @@ class Crm {
 			'follow_up' => 'follow_up_date IS NULL, follow_up_date ASC, id DESC',
 			'created'   => 'created_at DESC, id DESC',
 		);
-		$sort  = isset( $args['sort'] ) && isset( $sorts[ $args['sort'] ] ) ? $args['sort'] : ( 'followups' === $view ? 'follow_up' : 'activity' );
+		$sort  = isset( $args['sort'] ) && isset( $sorts[ $args['sort'] ] ) ? $args['sort'] : 'activity';
 		$page  = max( 1, isset( $args['page'] ) ? (int) $args['page'] : 1 );
 		$per   = ! empty( $args['per_page'] ) ? min( 500, max( 1, (int) $args['per_page'] ) ) : self::PER_PAGE;
 		$total = $counts[ $view ];
@@ -1199,11 +1520,13 @@ class Crm {
 			}
 		}
 
-		foreach ( array( 'stage', 'source' ) as $col ) {
-			if ( ! empty( $args[ $col ] ) ) {
-				$where[] = "$col = %s";
-				$wvals[] = (string) $args[ $col ];
-			}
+		if ( ! empty( $args['stage'] ) && isset( self::stages()[ $args['stage'] ] ) ) {
+			$where[] = self::stage_sql( $args['stage'] );
+		}
+
+		if ( ! empty( $args['source'] ) ) {
+			$where[] = 'source = %s';
+			$wvals[] = (string) $args['source'];
 		}
 
 		if ( ! empty( $args['doctor'] ) ) {
@@ -1245,28 +1568,10 @@ class Crm {
 	}
 
 	/**
-	 * SQL conditions (no placeholders) for a view.
+	 * SQL conditions (no placeholders) for a view: All, or one stage.
 	 */
 	private static function view_sql( $view ) {
-		$today    = esc_sql( current_time( 'Y-m-d' ) );
-		$cutoff   = esc_sql( gmdate( 'Y-m-d', strtotime( '-' . self::INACTIVE_MONTHS . ' months', current_time( 'timestamp' ) ) ) ); // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- local date maths.
-		$tasks    = self::table( self::T_TASKS );
-		$contacts = self::table( self::T_CONTACTS );
-
-		switch ( $view ) {
-			case 'new':
-				return array( "stage = 'new'" );
-			case 'followups':
-				return array( "stage <> 'lost' AND ( ( follow_up_date IS NOT NULL AND follow_up_date <= '{$today}' ) OR EXISTS ( SELECT 1 FROM {$tasks} t WHERE t.contact_id = {$contacts}.id AND t.status = 'open' AND t.due_date <= '{$today}' ) )" );
-			case 'pending_payment':
-				return array( "flags LIKE '%|pending_payment|%'" );
-			case 'no_show':
-				return array( "flags LIKE '%|no_show|%'" );
-			case 'inactive':
-				return array( "stage = 'patient' AND last_visit IS NOT NULL AND last_visit < '{$cutoff}' AND next_appointment IS NULL" );
-		}
-
-		return array();
+		return isset( self::stages()[ $view ] ) ? array( self::stage_sql( $view ) ) : array();
 	}
 
 	private static function is_date( $value ) {
@@ -1421,16 +1726,25 @@ class Crm {
 			$logs[]         = array( 'source', sprintf( /* translators: %s: source. */ __( 'Source set to %s.', 'doctor-ak-portal' ), self::sources()[ $input['source'] ] ) );
 		}
 
-		if ( isset( $input['stage'] ) && $input['stage'] !== $contact['stage'] ) {
-			if ( ! isset( self::stages()[ $input['stage'] ] ) ) {
-				return new \WP_Error( 'doctor_ak_crm_stage', __( 'Choose a stage from the list.', 'doctor-ak-portal' ) );
+		$reason_in = isset( $input['lost_reason'] ) ? self::cut( sanitize_text_field( (string) $input['lost_reason'] ), 191 ) : null;
+
+		if ( isset( $input['stage'] ) && $input['stage'] !== self::stage_of( $contact['stage'] ) ) {
+			if ( ! isset( self::manual_stages()[ $input['stage'] ] ) ) {
+				return new \WP_Error( 'doctor_ak_crm_stage', __( 'Only “New lead” and “Not booked” are set by hand. The other stages follow the person’s bookings.', 'doctor-ak-portal' ) );
 			}
 
-			$reason                   = self::STAGE_LOST === $input['stage'] ? self::cut( sanitize_text_field( isset( $input['lost_reason'] ) ? (string) $input['lost_reason'] : '' ), 191 ) : '';
+			if ( ! empty( $contact['summary']['current'] ) ) {
+				return new \WP_Error( 'doctor_ak_crm_stage_booked', sprintf( /* translators: %s: name. */ __( '%s has a booking, so their stage follows it. Use “Came” or “No-show” on the booking instead.', 'doctor-ak-portal' ), $contact['name'] ) );
+			}
+
+			$reason                   = self::STAGE_NOT_BOOKED === $input['stage'] && null !== $reason_in ? $reason_in : '';
 			$data['stage']            = $input['stage'];
 			$data['stage_changed_at'] = current_time( 'mysql' );
 			$data['lost_reason']      = $reason;
 			$logs[]                   = array( 'stage', sprintf( /* translators: %s: stage. */ __( 'Stage set to %s.', 'doctor-ak-portal' ), self::stages()[ $input['stage'] ] ) . ( '' !== $reason ? ' ' . sprintf( /* translators: %s: reason. */ __( 'Reason: %s', 'doctor-ak-portal' ), $reason ) : '' ) );
+		} elseif ( null !== $reason_in && self::STAGE_NOT_BOOKED === self::stage_of( $contact['stage'] ) && $reason_in !== (string) $contact['lost_reason'] ) {
+			$data['lost_reason'] = $reason_in;
+			$logs[]              = array( 'stage', '' !== $reason_in ? sprintf( /* translators: %s: reason. */ __( 'Reason not booked: %s', 'doctor-ak-portal' ), $reason_in ) : __( 'Reason not booked removed.', 'doctor-ak-portal' ) );
 		}
 
 		if ( isset( $input['owner_id'] ) && (int) $input['owner_id'] !== $contact['owner_id'] ) {
@@ -1640,13 +1954,6 @@ class Crm {
 
 		self::log( (int) $task['contact_id'], $user_id, 'task', sprintf( /* translators: 1: task, 2: status. */ __( 'Task “%1$s”: %2$s.', 'doctor-ak-portal' ), $task['title'], self::task_statuses()[ $status ] ) . ( '' !== $outcome ? ' ' . $outcome : '' ) );
 		self::touch( (int) $task['contact_id'], __( 'Task updated', 'doctor-ak-portal' ) );
-
-		// Reaching someone counts as contacting them.
-		$contact = self::find( (int) $task['contact_id'] );
-
-		if ( $contact && self::TASK_DONE === $status && self::STAGE_NEW === $contact['stage'] ) {
-			self::update_fields( $contact['id'], array( 'stage' => self::STAGE_CONTACTED ), $user_id );
-		}
 
 		return self::find_task( $task_id );
 	}
@@ -2262,7 +2569,7 @@ class Crm {
 						$r['phone'],
 						$r['email'],
 						isset( $sources[ $r['source'] ] ) ? $sources[ $r['source'] ] : $r['source'],
-						isset( $stages[ $r['stage'] ] ) ? $stages[ $r['stage'] ] : $r['stage'],
+						$stages[ self::stage_of( $r['stage'] ) ],
 						isset( $staff[ $r['owner_id'] ] ) ? $staff[ $r['owner_id'] ] : '',
 						implode( '; ', $r['tags'] ),
 						$r['follow_up_date'],

@@ -594,6 +594,8 @@ class Plugin {
 
 		$encounter_handler = new Encounter_Handler( new Encounter_Report_Uploader() );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_check_in', $encounter_handler, 'handle_check_in' );
+		// "No-show" on the Appointments lists (the CRM marks it through Crm_Handler).
+		$this->loader->add_action( 'wp_ajax_' . Appointment_Outcome::AJAX_ACTION, 'DoctorAKPortal\\Includes\\Appointment_Outcome', 'handle_ajax' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_create_encounter', $encounter_handler, 'handle_create_encounter' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_close_encounter', $encounter_handler, 'handle_close_encounter' );
 		$this->loader->add_action( 'wp_ajax_doctor_ak_get_encounter', $encounter_handler, 'handle_get_encounter' );
@@ -751,6 +753,9 @@ class Plugin {
 		// Reuses the existing hourly reminder cron (Notifications::CRON_HOOK)
 		// rather than scheduling a second event just for this.
 		$this->loader->add_action( Notifications::CRON_HOOK, 'DoctorAKPortal\\Includes\\Appointments', 'auto_complete_past_appointments' );
+		// Then the CRM stages that depend on the clock (new leads past their
+		// days, bookings whose time has passed).
+		$this->loader->add_action( Notifications::CRON_HOOK, 'DoctorAKPortal\\Includes\\Crm', 'refresh_due' );
 
 		$shortcodes = new Shortcodes( $doctor_dashboard, $patient_dashboard, $profile_handler, $doctors_directory, $doctor_profile_view, $admin_dashboard, $booking_page, $featured_doctors, $services_directory, $service_profile_view, $home_page, $blogs_directory, $blog_single, $clinics_directory, $clinic_profile_view );
 		$this->loader->add_action( 'init', $shortcodes, 'register' );
