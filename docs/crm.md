@@ -42,6 +42,8 @@ Contacts are created and updated automatically:
 - **Service requests**: when a request is submitted.
 - **Check-ins**: when an encounter is opened.
 
+The list's **Source** column (and the **All sources** filter) shows how each person came to the clinic, and under it who made their first booking: "Added by the patient", "Added by admin · name", "Added by receptionist · name" or "Added by Dr. name". A new person whose first booking was made by staff gets the source **Booked by clinic staff** rather than **Online booking**. Walk-ins checked in without a booking get **Walk-in**. People already in the CRM keep their source; the "added by" line shows for them once they're re-checked.
+
 The first time someone opens the CRM, existing patients, appointments and service requests are imported in batches. A progress line shows while this runs, and the import resumes if the page is closed part-way.
 
 ### Matching people
@@ -102,6 +104,7 @@ The **Actions** column (staff only) has two buttons on every row. It stays pinne
 - **Came** records a visit nobody checked in (the patient was seen, the check-in was skipped). Either mark can be undone with **Undo**, and every mark is noted in the person's history with who made it.
 - Staff set only the lead stages by hand: **Not booked** (with an optional reason) and **Back to New lead**. The other stages follow the bookings, so the Stage field only shows for people without a booking. A new booking always moves someone to Booked.
 - Stages that depend on the clock (a lead's 3 days, a booking's time passing) are re-checked every hour with the appointments' auto-complete.
+- Each stage tab has a one-line description. It shows under the tabs for the chosen stage, and as a tooltip on each tab.
 
 ### Moving to these stages (once, admins)
 
@@ -223,11 +226,15 @@ Only patients with an account can leave reviews; that's how the review system al
 
 ## Reports
 
-**CRM → Reports** (staff only). Choose a period: last 7, 30 or 90 days, this month, last month, this year, or your own dates (up to two years). Every number is worked out on the spot from existing records; nothing extra is stored.
+**CRM → Reports** (staff only). Choose a period: last 7, 30 or 90 days, this month, last month, this year, or your own dates (up to two years). Every number is worked out on the spot from existing records. The only extra things recorded are Call / WhatsApp taps and the days a patient opens the portal (see below).
 
 | Section | What it shows |
 | --- | --- |
-| Headline numbers | New patients, returning patients, leads that booked, no-show rate, revenue per patient, average rating |
+| Headline KPIs | New leads (a week, and the change from the period before), top source, time to first reach-out, time to first booking, time to conversion, high-priority clients |
+| New leads over time | People first heard from, per week (or month) |
+| Reaching out to new leads | How many were reached, within an hour or a day, the typical wait, and how they were first reached: phone call, WhatsApp, email, follow-up task, in person |
+| Time to booking and conversion | How many booked and converted, and the typical time to each; converted by check-in or by payment |
+| High-priority clients | Everyone who is high priority now, best first, with the reasons |
 | Patients who visited | New vs returning patients per week (per month for periods over about 3 months), as a chart and a table |
 | Leads and conversion | People first seen in the period: how many booked, converted (visited) and didn't book, by source, plus the most common reasons given for Not booked |
 | By doctor | Appointments dated in the period: converted, not converted, no-shows, no-show rate, cancelled, still to come, and average rating |
@@ -244,6 +251,12 @@ How the numbers are counted:
 - **Leads** are people the clinic first heard of in the period, whether by booking, request, registration or being added by hand. "Booked" means they have a booking at any time since. The funnel describes these people as they are today.
 - **Revenue** comes from the same ledger as Earnings and Billing, for the same dates, with refunds already taken off. It includes bills raised during visits, including walk-ins. Money that can't be matched to a CRM contact is counted in the total but not in "per patient", and the report says how much.
 - **Review emails answered**: review-request emails sent in the period whose link was used to leave a review.
+- **KPI times** are medians (the middle value) for the leads first heard from in the period.
+- **First reach-out** is the earliest of these: a call or WhatsApp started from the CRM (a tap on the phone number or **WhatsApp** in the list or side panel; two taps within 10 minutes count once), a personal CRM email, or a follow-up task marked done or "couldn't reach". If the person phoned, messaged on WhatsApp or walked in, the reach-out is the moment they were added. Calls made from a desk phone without tapping in the CRM can't be seen, so log them as a task.
+- **Time to first booking**: from when the clinic first heard of them to when their first appointment was booked (zero for people who booked online themselves).
+- **Time to conversion**: from first heard of to their first check-in (or **Came**) or their first payment, whichever came first, in days.
+- **High priority** means at least 2 of these: paid PKR 15,000 or more in total; nothing owed for visits; 3 or more visits, the last within 12 months; 3 or more follow-ups (tasks done or tried, calls, WhatsApp); signed in to the portal on 4 or more of the last 30 days. 2 or more no-shows take one reason away. These people get a **★ High priority** tag in the list, with the reasons in the side panel. It is updated whenever something changes for the person (a booking, payment, visit, task, call or portal visit). The numbers can be changed with the `doctor_ak_crm_priority_rules` filter.
+- **Portal visits** are counted once a day, only for signed-in patients. Website visitors who aren't signed in can't be linked to a person.
 
 The first time the CRM is opened after this update, it re-checks every contact once to fill in their first visit and the date the clinic first heard from them. The import had given older records the import date. A progress line shows while this runs; until it finishes, the report says some numbers may be low.
 

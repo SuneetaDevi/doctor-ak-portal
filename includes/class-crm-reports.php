@@ -60,6 +60,7 @@ class Crm_Reports {
 		$visits       = self::visits( $from, $to, $appointments );
 		$no_shows     = self::no_shows( $appointments );
 		$feedback     = self::feedback( $from, $to );
+		$leads        = self::leads( $from, $to );
 
 		// One row per doctor: their appointments and their ratings.
 		$seen = array();
@@ -96,7 +97,8 @@ class Crm_Reports {
 				'buckets' => self::buckets( $from, $to ),
 			),
 			'patients'     => self::patients( $from, $to, $visits ),
-			'leads'        => self::leads( $from, $to ),
+			'kpis'         => self::kpis( $from, $to, $leads ),
+			'leads'        => $leads,
 			'appointments' => $no_shows,
 			'revenue'      => self::revenue( $from, $to ),
 			'followups'    => self::followups( $from, $to ),
@@ -325,6 +327,241 @@ class Crm_Reports {
 
 	private static function rate( $part, $whole ) {
 		return $whole ? round( 100 * $part / $whole, 1 ) : null;
+	}
+
+	/** Middle value (null if none). */
+	private static function median( array $values ) {
+		if ( ! $values ) {
+			return null;
+		}
+
+		sort( $values );
+		$n   = count( $values );
+		$mid = intdiv( $n, 2 );
+
+		return $n % 2 ? $values[ $mid ] : ( $values[ $mid - 1 ] + $values[ $mid ] ) / 2;
+	}
+
+	/**
+	 * The CRM's headline KPIs, for people first seen in the period:
+	 * how often leads come in and from where, how fast staff first reach
+	 * out (and how), how long until the first booking and until they're
+	 * converted (checked in or paid) — plus today's high-priority clients.
+	 *
+	 * @param string $from  'Y-m-d'.
+	 * @param string $to    'Y-m-d'.
+	 * @param array  $leads self::leads() for the same period.
+	 * @return array
+	 */
+	private static function kpis( $from, $to, array $leads ) {
+		global $wpdb;
+
+		$contacts = Crm::table( Crm::T_CONTACTS );
+		$links    = Crm::table( Crm::T_LINKS );
+		$rows     = $wpdb->get_results( $wpdb->prepare( "SELECT id, source, created_at, first_visit FROM {$contacts} WHERE created_at >= %s AND created_at <= %s", $from . ' 00:00:00', $to . ' 23:59:59' ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
+		$rows     = $rows ? $rows : array();
+		$ids      = array_map( 'intval', wp_list_pluck( $rows, 'id' ) );
+		$days     = (int) round( ( strtotime( $to ) - strtotime( $from ) ) / DAY_IN_SECONDS ) + 1;
+		$total    = count( $rows );
+		$created  = array();
+
+		foreach ( $rows as $r ) {
+			$created[ (int) $r['id'] ] = (string) $r['created_at'];
+		}
+
+		// 1. How often new leads come in (and the same-length period before).
+		$series = array();
+
+		foreach ( self::buckets( $from, $to ) as $b ) {
+			$n = 0;
+
+			foreach ( $created as $at ) {
+				$day = substr( $at, 0, 10 );
+				$n  += $day >= $b['from'] && $day <= $b['to'] ? 1 : 0;
+			}
+
+			$series[] = array(
+				'label' => $b['label'],
+				'count' => $n,
+			);
+		}
+
+		$prev_from = gmdate( 'Y-m-d', strtotime( $from ) - $days * DAY_IN_SECONDS );
+		$prev_to   = gmdate( 'Y-m-d', strtotime( $from ) - DAY_IN_SECONDS );
+		$previous  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$contacts} WHERE created_at >= %s AND created_at <= %s", $prev_from . ' 00:00:00', $prev_to . ' 23:59:59' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
+
+		// 2. Where they came from: the biggest source.
+		$top = isset( $leads['by_source'][0] ) ? $leads['by_source'][0] : null;
+
+		// 3. First reach-out: the earliest of a call / WhatsApp started from
+		// the CRM, a personal CRM email, a follow-up task done or tried —
+		// or the conversation itself when they phoned, messaged or walked in.
+		$first = array();
+		$take  = function ( $id, $at, $mode ) use ( &$first ) {
+			if ( '' !== (string) $at && ( ! isset( $first[ $id ] ) || (string) $at < $first[ $id ][0] ) ) {
+				$first[ $id ] = array( (string) $at, $mode );
+			}
+		};
+		$inbound = array(
+			'phone'    => 'call',
+			'whatsapp' => 'whatsapp',
+			'walk_in'  => 'in_person',
+		);
+
+		foreach ( $rows as $r ) {
+			if ( isset( $inbound[ $r['source'] ] ) ) {
+				$take( (int) $r['id'], $r['created_at'], $inbound[ $r['source'] ] );
+			}
+		}
+
+		foreach ( self::chunked_rows( 'SELECT contact_id, action, MIN(created_at) AS at FROM ' . Crm::table( Crm::T_ACTIVITY ) . " WHERE action IN ( '" . Crm::ACT_REACH_CALL . "', '" . Crm::ACT_REACH_WHATSAPP . "' ) AND contact_id IN (%s) GROUP BY contact_id, action", $ids ) as $r ) {
+			$take( (int) $r['contact_id'], $r['at'], Crm::ACT_REACH_CALL === $r['action'] ? 'call' : 'whatsapp' );
+		}
+
+		foreach ( self::chunked_rows( 'SELECT contact_id, MIN(COALESCE(sent_at, created_at)) AS at FROM ' . Crm::table( Crm_Email::T_MESSAGES ) . " WHERE kind = 'single' AND status = 'sent' AND contact_id IN (%s) GROUP BY contact_id", $ids ) as $r ) {
+			$take( (int) $r['contact_id'], $r['at'], 'email' );
+		}
+
+		foreach ( self::chunked_rows( 'SELECT contact_id, MIN(completed_at) AS at FROM ' . Crm::table( Crm::T_TASKS ) . " WHERE status IN ( '" . Crm::TASK_DONE . "', '" . Crm::TASK_NOT_REACHED . "' ) AND completed_at IS NOT NULL AND contact_id IN (%s) GROUP BY contact_id", $ids ) as $r ) {
+			$take( (int) $r['contact_id'], $r['at'], 'task' );
+		}
+
+		$waits   = array();
+		$by_mode = array_fill_keys( array( 'call', 'whatsapp', 'email', 'task', 'in_person' ), 0 );
+		$hour    = 0;
+		$day     = 0;
+
+		foreach ( $first as $id => $hit ) {
+			$mins    = max( 0, (int) round( ( strtotime( $hit[0] ) - strtotime( $created[ $id ] ) ) / 60 ) );
+			$waits[] = $mins;
+			$hour   += $mins <= 60 ? 1 : 0;
+			$day    += $mins <= 1440 ? 1 : 0;
+			++$by_mode[ $hit[1] ];
+		}
+
+		// 4. First booking: the earliest booking made. Booking within an hour
+		// of first contact (usually the booking *was* the first contact) is
+		// "straight away"; the typical time is for the people who enquired
+		// first.
+		$booked_hours = array();
+		$booked_day   = 0;
+		$booked_now   = 0;
+		$booked_total = 0;
+
+		foreach ( self::chunked_rows( "SELECT l.contact_id, MIN(p.post_date) AS at FROM {$links} l JOIN {$wpdb->posts} p ON p.ID = l.object_id WHERE l.object_type = 'appointment' AND l.contact_id IN (%s) GROUP BY l.contact_id", $ids ) as $r ) {
+			$id = (int) $r['contact_id'];
+
+			if ( isset( $created[ $id ] ) && '' !== (string) $r['at'] ) {
+				$hours       = max( 0, ( strtotime( $r['at'] ) - strtotime( $created[ $id ] ) ) / HOUR_IN_SECONDS );
+				$booked_day += $hours <= 24 ? 1 : 0;
+				++$booked_total;
+
+				if ( $hours <= 1 ) {
+					++$booked_now;
+				} else {
+					$booked_hours[] = $hours;
+				}
+			}
+		}
+
+		// 5. Converted: the first check-in / visit, or the first payment,
+		// whichever came first (counted in days).
+		$paid = array();
+
+		foreach ( self::chunked_rows( 'SELECT l.contact_id, MIN(r.created_at) AS at FROM ' . Revenue_Ledger::table_name() . " r JOIN {$links} l ON l.object_type = 'appointment' AND l.object_id = r.appointment_id WHERE r.status = '" . Revenue_Ledger::STATUS_POSTED . "' AND r.transaction_type <> '" . Revenue_Ledger::TRANSACTION_REFUND . "' AND l.contact_id IN (%s) GROUP BY l.contact_id", $ids ) as $r ) {
+			$paid[ (int) $r['contact_id'] ] = substr( (string) $r['at'], 0, 10 );
+		}
+
+		$conv_days = array();
+		$conv_same = 0;
+		$conv_via  = array(
+			'visit'   => 0,
+			'payment' => 0,
+		);
+
+		foreach ( $rows as $r ) {
+			$id    = (int) $r['id'];
+			$visit = (string) $r['first_visit'];
+			$pay   = isset( $paid[ $id ] ) ? $paid[ $id ] : '';
+
+			if ( '' === $visit && '' === $pay ) {
+				continue;
+			}
+
+			$via         = '' !== $pay && ( '' === $visit || $pay < $visit ) ? 'payment' : 'visit';
+			$when        = 'payment' === $via ? $pay : $visit;
+			$d           = max( 0, (int) round( ( strtotime( $when ) - strtotime( substr( $r['created_at'], 0, 10 ) ) ) / DAY_IN_SECONDS ) );
+			$conv_days[] = $d;
+			$conv_same  += 0 === $d ? 1 : 0;
+			++$conv_via[ $via ];
+		}
+
+		// 6. High-priority clients now (all time, not just this period).
+		$prio = $wpdb->get_results( "SELECT id, name, summary FROM {$contacts} WHERE flags LIKE '%|priority|%'", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared -- table name, fixed text.
+		$list = array();
+
+		foreach ( $prio ? $prio : array() as $p ) {
+			$s      = json_decode( (string) $p['summary'], true );
+			$s      = is_array( $s ) ? $s : array();
+			$pr     = isset( $s['priority'] ) && is_array( $s['priority'] ) ? $s['priority'] : array();
+			$list[] = array(
+				'contactId' => (int) $p['id'],
+				'name'      => (string) $p['name'],
+				'score'     => isset( $pr['score'] ) ? (int) $pr['score'] : 0,
+				'reasons'   => isset( $pr['reasons'] ) ? wp_list_pluck( (array) $pr['reasons'], 'label' ) : array(),
+				'paid'      => isset( $s['total_paid'] ) ? (float) $s['total_paid'] : 0,
+				'visits'    => isset( $s['visits'] ) ? (int) $s['visits'] : 0,
+			);
+		}
+
+		usort(
+			$list,
+			function ( $a, $b ) {
+				return $b['score'] - $a['score'] ? $b['score'] - $a['score'] : ( $b['paid'] <=> $a['paid'] );
+			}
+		);
+
+		return array(
+			'frequency'     => array(
+				'total'    => $total,
+				'per_day'  => round( $total / max( 1, $days ), 1 ),
+				'per_week' => round( 7 * $total / max( 1, $days ), 1 ),
+				'previous' => $previous,
+				'change'   => $previous ? round( 100 * ( $total - $previous ) / $previous, 1 ) : null,
+				'series'   => $series,
+			),
+			'top_source'    => $top ? array(
+				'label' => $top['label'],
+				'count' => $top['added'],
+				'share' => self::rate( $top['added'], $total ),
+			) : null,
+			'first_reach'   => array(
+				'reached'        => count( $first ),
+				'waiting'        => $total - count( $first ),
+				'median_minutes' => self::median( $waits ),
+				'within_hour'    => $hour,
+				'within_day'     => $day,
+				'by_mode'        => $by_mode,
+			),
+			'to_booking'    => array(
+				'booked'         => $booked_total,
+				'straight_away'  => $booked_now,
+				'enquired_first' => count( $booked_hours ),
+				'median_hours'   => null === self::median( $booked_hours ) ? null : round( self::median( $booked_hours ), 1 ),
+				'within_day'     => $booked_day,
+			),
+			'to_conversion' => array(
+				'converted'   => count( $conv_days ),
+				'median_days' => self::median( $conv_days ),
+				'same_day'    => $conv_same,
+				'via'         => $conv_via,
+			),
+			'priority'      => array(
+				'count' => count( $list ),
+				'top'   => array_slice( $list, 0, 10 ),
+				'rules' => Crm::priority_rules(),
+			),
+		);
 	}
 
 	/* ---------------------------------------------------------------------

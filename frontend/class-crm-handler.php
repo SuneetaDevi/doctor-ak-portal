@@ -105,6 +105,10 @@ class Crm_Handler {
 				'stages'     => Crm::stages(),
 				// Lead stages staff set by hand; the rest follow bookings.
 				'manualStages'    => Crm::manual_stages(),
+				'reachModes'      => Crm::reach_modes(),
+				'priorityRules'   => Crm::priority_rules(),
+				// A tagline per tab (what the stage means).
+				'stageHints'      => Crm::stage_hints(),
 				'notBookedDays'   => Crm::not_booked_days(),
 				'sources'    => Crm::sources(),
 				'views'      => Crm::views(),
@@ -260,6 +264,14 @@ class Crm_Handler {
 						'contact' => $this->detail( Crm::find( $contact['id'] ), $viewer ),
 					)
 				);
+				break;
+
+			// Call / WhatsApp buttons: note the reach-out (the link opens
+			// in the browser either way).
+			case 'reach':
+				$contact = $this->contact_or_fail( $viewer );
+				$this->fail_if_error( Crm::log_reach( $contact['id'], sanitize_key( $this->text( 'mode' ) ), $user_id ) );
+				wp_send_json_success( array( 'logged' => true ) );
 				break;
 
 			case 'report':
@@ -958,10 +970,19 @@ class Crm_Handler {
 		$doctor  = (bool) $viewer['scope'];
 		$current = self::current_booking( $summary, $viewer );
 
+		// Who made their first booking: saved when the person is re-checked;
+		// until then, looked up here (nothing is saved).
+		if ( ! $doctor && ! array_key_exists( 'booked_by', $summary ) ) {
+			$first                = Crm::first_booking_id( $c['id'] );
+			$summary['booked_by'] = $first ? Appointments::booked_by( $first ) : null;
+		}
+
 		return array(
 			'id'               => $c['id'],
 			'name'             => $c['name'],
 			'phone'            => $c['user_id'] ? Phone::format_display( $c['phone'] ) : $c['phone'],
+			// Digits for wa.me (country code first), '' if no phone.
+			'whatsapp'         => self::whatsapp_number( $c['phone'] ),
 			'email'            => $c['email'],
 			'hasAccount'       => $c['user_id'] > 0,
 			'patientNumber'    => $c['user_id'] ? Appointments::patient_number( $c['user_id'] ) : '',
@@ -994,6 +1015,13 @@ class Crm_Handler {
 			// Why Delete isn't possible ('' = it is), for staff.
 			'deleteBlock'      => $doctor ? null : Crm::delete_block( $c ),
 		);
+	}
+
+	/** A phone number as wa.me wants it: country code + number, digits only. */
+	private static function whatsapp_number( $phone ) {
+		$parts = Phone::split( $phone );
+
+		return strlen( $parts['number'] ) >= 6 ? $parts['dial_code'] . $parts['number'] : '';
 	}
 
 	/**

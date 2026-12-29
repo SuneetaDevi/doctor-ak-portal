@@ -1507,8 +1507,15 @@ body.dak-app-page .dak-portal .dak-crm-report-sub {
 /* Stat tiles */
 body.dak-app-page .dak-portal .dak-crm-tiles {
 	display: grid !important;
-	grid-template-columns: repeat( auto-fill, minmax( 170px, 1fr ) ) !important;
+	grid-template-columns: repeat( auto-fit, minmax( 170px, 1fr ) ) !important;
 	gap: 12px !important;
+}
+
+/* A word (a source name) rather than a number. */
+body.dak-app-page .dak-portal .dak-crm-tile.is-text .dak-crm-tile-value {
+	font-size: 19px !important;
+	line-height: 1.3 !important;
+	overflow-wrap: anywhere !important;
 }
 
 body.dak-app-page .dak-portal .dak-crm-tile {
@@ -3047,4 +3054,103 @@ body.dak-app-page .dak-portal .dak-crm-stages-list li {
 
 body.dak-app-page .dak-portal .dak-crm-stages-list strong {
 	margin-left: 6px !important;
+}
+
+/* What the chosen tab means, under the tabs. */
+body.dak-app-page .dak-portal .dak-crm-view-hint {
+	display: flex !important;
+	align-items: center !important;
+	gap: 8px !important;
+	margin: -4px 0 14px !important;
+	color: var( --dak-muted ) !important;
+	font-size: 13px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-view-hint[hidden] {
+	display: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-view-hint::before {
+	content: '' !important;
+	width: 3px !important;
+	align-self: stretch !important;
+	min-height: 16px !important;
+	border-radius: 2px !important;
+	background: var( --dak-border ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-view-hint.is-new::before { background: var( --dak-tint-info-text ) !important; }
+body.dak-app-page .dak-portal .dak-crm-view-hint.is-booked::before { background: var( --dak-tint-purple-text ) !important; }
+body.dak-app-page .dak-portal .dak-crm-view-hint.is-not_booked::before { background: var( --dak-muted ) !important; }
+body.dak-app-page .dak-portal .dak-crm-view-hint.is-converted::before { background: var( --dak-tint-success-text ) !important; }
+body.dak-app-page .dak-portal .dak-crm-view-hint.is-not_converted::before { background: var( --dak-tint-amber-text ) !important; }
+body.dak-app-page .dak-portal .dak-crm-view-hint.is-no_show::before { background: var( --dak-tint-danger-text ) !important; }
+
+/* Call / WhatsApp links (a tap is noted as a reach-out). */
+body.dak-app-page .dak-portal .dak-crm-reach {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 2px 10px !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-table td > .dak-crm-reach.dak-cell-sub {
+	display: flex !important;
+	margin: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-reach a {
+	color: inherit !important;
+	text-decoration: none !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-reach a:hover,
+body.dak-app-page .dak-portal .dak-crm-reach a:focus-visible {
+	color: var( --dak-primary ) !important;
+	text-decoration: underline !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-reach a.dak-crm-wa {
+	color: var( --dak-tint-success-text ) !important;
+	font-weight: 600 !important;
+}
+
+body.dak-app-page .dak-crm-panel-contact .dak-crm-reach a {
+	color: var( --dak-primary ) !important;
+	font-weight: 600 !important;
+}
+
+/* High priority. */
+body.dak-app-page .dak-portal .dak-crm-flag.is-priority {
+	background: var( --dak-tint-amber ) !important;
+	color: var( --dak-tint-amber-text ) !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-name-line .dak-crm-flag.is-priority {
+	margin: 0 !important;
+	font-size: 11px !important;
+}
+
+body.dak-app-page .dak-crm-priority-line {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 4px 8px !important;
+	margin: 0 0 6px !important;
+}
+
+body.dak-app-page .dak-crm-priority-line .dak-crm-flag {
+	margin: 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-recheck {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-items: center !important;
+	gap: 8px 12px !important;
+	margin: 14px 0 0 !important;
+}
+
+body.dak-app-page .dak-portal .dak-crm-recheck .dak-crm-report-help {
+	margin: 0 !important;
 }

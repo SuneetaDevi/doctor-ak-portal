@@ -352,6 +352,37 @@
 			} );
 	}
 
+	/** Call / WhatsApp links; a click is noted as a reach-out (Reports). */
+	function reachLinks( c, cls ) {
+		if ( ! c.phone ) {
+			return null;
+		}
+
+		var log = function ( mode ) {
+			return function () {
+				post( 'reach', { id: c.id, mode: mode } );
+			};
+		};
+
+		return h( 'span', { class: 'dak-crm-reach' + ( cls ? ' ' + cls : '' ) }, [
+			h( 'a', { href: 'tel:' + c.phone.replace( /[^0-9+]/g, '' ), text: c.phone, title: 'Call ' + c.name, onclick: log( 'call' ) } ),
+			c.whatsapp ? h( 'a', { href: 'https://wa.me/' + c.whatsapp, target: '_blank', rel: 'noopener noreferrer', class: 'dak-crm-wa', text: 'WhatsApp', title: 'WhatsApp ' + c.name, onclick: log( 'whatsapp' ) } ) : null,
+		] );
+	}
+
+	/** "★ High priority" (staff), with the reasons as a tooltip. */
+	function priorityTag( c ) {
+		var p = ( c.summary || {} ).priority;
+
+		if ( ! p || ! p.high || ( c.flags || [] ).indexOf( 'priority' ) === -1 ) {
+			return null;
+		}
+
+		return h( 'span', { class: 'dak-crm-flag is-priority', title: p.reasons.map( function ( x ) {
+			return x.label;
+		} ).join( ' · ' ), text: '★ High priority' } );
+	}
+
 	function stagePill( stage ) {
 		return h( 'span', { class: 'dak-crm-stage is-' + stage, text: config.stages[ stage ] || stage } );
 	}
@@ -674,6 +705,7 @@
 				role: 'tab',
 				class: 'dak-crm-view' + ( config.stages[ key ] ? ' is-stage is-' + key : '' ) + ( on ? ' is-active' : '' ),
 				'aria-selected': on ? 'true' : 'false',
+				title: ( config.stageHints || {} )[ key ] || null,
 				onclick: function () {
 					state.view = key;
 					state.page = 1;
@@ -688,6 +720,16 @@
 				},
 			}, [ config.views[ key ], undefined === n ? null : h( 'span', { class: 'dak-crm-count', text: String( n ) } ) ] ) );
 		} );
+
+		// What the chosen tab means, in one line.
+		var hint = root.querySelector( '[data-crm-view-hint]' );
+		var hintText = config.stages[ state.view ] ? ( config.stageHints || {} )[ state.view ] || '' : '';
+
+		if ( hint ) {
+			hint.hidden = ! hintText;
+			hint.className = 'dak-crm-view-hint' + ( config.stages[ state.view ] ? ' is-' + state.view : '' );
+			hint.textContent = hintText;
+		}
 
 		// Staff: the clinic's doctors — a different list, set apart.
 		if ( staff && state.advanced ) {
@@ -925,7 +967,7 @@
 		var bar = h( 'div', { class: 'dak-crm-toolbar' }, [
 			h( 'div', { class: 'dak-crm-search' }, [ icon( 'search' ), search ] ),
 			staff ? quick( 'doctor', 'All doctors', config.doctors, 'Doctor' ) : null,
-			state.advanced ? quick( 'source', 'All sources', mapToOptions( config.sources ), 'Source' ) : null,
+			quick( 'source', 'All sources', mapToOptions( config.sources ), 'Source' ),
 		] );
 
 		var badge = h( 'span', { class: 'dak-crm-more-count' } );
@@ -1376,7 +1418,7 @@
 			head.push( h( 'th', { scope: 'col', class: 'dak-crm-col-check' }, [ all ] ) );
 		}
 
-		[ 'Name', 'Stage', 'Doctor / service' ].concat( adv ? [ 'Source', 'Last activity', 'Next follow-up', 'Owner', 'Tags' ] : [], [ 'Next step' ], staff ? [ 'Actions' ] : [] ).forEach( function ( t ) {
+		[ 'Name', 'Stage', 'Doctor / service', 'Source' ].concat( adv ? [ 'Last activity', 'Next follow-up', 'Owner', 'Tags' ] : [], [ 'Next step' ], staff ? [ 'Actions' ] : [] ).forEach( function ( t ) {
 			head.push( h( 'th', { scope: 'col', class: 'Actions' === t ? 'dak-crm-col-actions' : null, text: t } ) );
 		} );
 
@@ -1404,8 +1446,9 @@
 						openPanel( r.id, e.currentTarget );
 					} } ),
 					r.patientNumber ? h( 'span', { class: 'dak-crm-badge', text: r.patientNumber } ) : null,
+					priorityTag( r ),
 				] ),
-				r.phone ? h( 'span', { class: 'dak-cell-sub dak-crm-clip', text: r.phone } ) : null,
+				reachLinks( r, 'dak-cell-sub' ),
 				r.email ? h( 'span', { class: 'dak-cell-sub dak-crm-clip', title: r.email, text: r.email } ) : null,
 			] ) );
 
@@ -1423,8 +1466,15 @@
 				r.flags.indexOf( 'pending_payment' ) !== -1 ? h( 'span', { class: 'dak-crm-flag is-amber', text: 'Unpaid online booking' } ) : null,
 			] ) ] ) );
 
+			// How they came to us, and who made their first booking.
+			var by = ( r.summary || {} ).booked_by;
+
+			cells.push( h( 'td', { 'data-label': 'Source', class: 'dak-crm-col-source' }, [ h( 'span', { class: 'dak-crm-cell' }, [
+				h( 'span', { text: config.sources[ r.source ] || r.source } ),
+				by && by.label ? h( 'span', { class: 'dak-cell-sub', text: by.label } ) : null,
+			] ) ] ) );
+
 			if ( adv ) {
-				cells.push( h( 'td', { 'data-label': 'Source', text: config.sources[ r.source ] || r.source } ) );
 
 				cells.push( h( 'td', { 'data-label': 'Last activity' }, [
 					h( 'span', { text: r.lastActivity } ),
@@ -2300,12 +2350,14 @@
 		var contactLine = [];
 
 		if ( c.phone ) {
-			contactLine.push( h( 'a', { href: 'tel:' + c.phone.replace( /[^0-9+]/g, '' ), text: c.phone } ) );
+			contactLine.push( reachLinks( c ) );
 		}
 
 		if ( c.email ) {
 			contactLine.push( h( 'a', { href: 'mailto:' + c.email, text: c.email } ) );
 		}
+
+		var prio = priorityTag( c );
 
 		panelBody.appendChild( h( 'header', { class: 'dak-crm-panel-head' }, [
 			h( 'h2', { id: 'dak-crm-panel-title', text: c.name } ),
@@ -2315,6 +2367,9 @@
 				h( 'span', { class: 'dak-cell-sub', text: 'Added ' + fmtDate( c.createdAt ) + ' · ' + ( config.sources[ c.source ] || c.source ) } ),
 			] ),
 			contactLine.length ? h( 'p', { class: 'dak-crm-panel-contact' }, contactLine ) : null,
+			prio ? h( 'p', { class: 'dak-crm-priority-line' }, [ prio, h( 'span', { class: 'dak-cell-sub', text: c.summary.priority.reasons.map( function ( x ) {
+				return x.label;
+			} ).join( ' · ' ) } ) ] ) : null,
 		] ) );
 
 		// Where they stand, with the one-click buttons.
@@ -4853,6 +4908,78 @@
 		return null === n || undefined === n ? '—' : ( Math.round( n * 10 ) / 10 ) + '%';
 	}
 
+	/**
+	 * Admins: re-check every person now (stage, high priority, who booked),
+	 * in batches. Otherwise each person is re-checked when something
+	 * changes for them.
+	 */
+	function recheckAll() {
+		var status = h( 'span', { class: 'dak-crm-report-help', role: 'status' } );
+		var btn = h( 'button', { type: 'button', class: 'dak-button dak-button-secondary dak-button-sm', text: 'Re-check everyone now' } );
+		var done = 0;
+
+		btn.addEventListener( 'click', function () {
+			if ( ! window.confirm( 'Re-check every person’s stage, high priority and who booked, from their bookings, payments and visits? Nothing is deleted. Keep this page open until it finishes.' ) ) {
+				return;
+			}
+
+			btn.disabled = true;
+
+			( function step( after ) {
+				post( 'stages_apply', { after: after } ).then( function ( res ) {
+					if ( ! res.success ) {
+						btn.disabled = false;
+						status.textContent = ( res.data && res.data.message ) || 'Couldn’t finish. Click again to carry on.';
+						return;
+					}
+
+					done += res.data.updated;
+					status.textContent = 'Re-checked ' + num( done ) + ' people…';
+
+					if ( res.data.done ) {
+						status.textContent = 'Done — ' + num( done ) + ' people re-checked.';
+						loadReports();
+						return;
+					}
+
+					step( res.data.last_id );
+				} );
+			}( 0 ) );
+		} );
+
+		return h( 'p', { class: 'dak-crm-recheck' }, [ btn, status ] );
+	}
+
+	/** Minutes as "45 min", "3.5 h" or "2 days". */
+	function kpiDur( mins ) {
+		var x;
+
+		if ( null === mins || undefined === mins ) {
+			return '—';
+		}
+
+		if ( mins < 60 ) {
+			return Math.round( mins ) + ' min';
+		}
+
+		x = mins < 1440 ? mins / 60 : mins / 1440;
+		x = x < 10 ? Math.round( x * 10 ) / 10 : Math.round( x );
+
+		return x + ( mins < 1440 ? ' h' : ( 1 === x ? ' day' : ' days' ) );
+	}
+
+	function kpiDays( d ) {
+		if ( null === d || undefined === d ) {
+			return '—';
+		}
+
+		if ( d < 1 ) {
+			return 0 === d ? 'Same day' : 'Under a day';
+		}
+
+		return d + ( 1 === d ? ' day' : ' days' );
+	}
+
 	function num( n ) {
 		return Number( n || 0 ).toLocaleString( 'en-PK' );
 	}
@@ -4897,6 +5024,15 @@
 			h( 'strong', { class: 'dak-crm-tile-value', text: value } ),
 			sub ? h( 'span', { class: 'dak-crm-tile-sub', text: sub } ) : null,
 		] );
+	}
+
+	/** A tile whose value is a word (e.g. a source), in smaller type. */
+	function textTile( label, value, sub ) {
+		var t = tile( label, value, sub );
+
+		t.className += ' is-text';
+
+		return t;
 	}
 
 	function card( title, help, kids ) {
@@ -5043,14 +5179,81 @@
 			body.appendChild( h( 'p', { class: 'dak-crm-import', text: 'Older records are still being brought into the CRM, so some numbers may be low until that finishes.' } ) );
 		}
 
-		// Headline numbers.
+		// Headline KPIs.
+		var k = r.kpis;
+		var kf = k.frequency;
+		var kr = k.first_reach;
+		var kb = k.to_booking;
+		var kc = k.to_conversion;
+		var kp = k.priority;
+		var modes = { call: 'Phone call', whatsapp: 'WhatsApp', email: 'Email', task: 'Follow-up task', in_person: 'In person (walk-in)' };
+		var topMode = Object.keys( kr.by_mode ).sort( function ( x, y ) {
+			return kr.by_mode[ y ] - kr.by_mode[ x ];
+		} )[ 0 ];
+		var fewReached = kf.total > 0 && kr.reached < Math.max( 5, kf.total * 0.2 );
+		var change = null === kf.change ? ( kf.total ? 'none the period before' : '' ) : ( kf.change > 0 ? '▲ ' + pct( kf.change ) + ' vs the period before' : ( kf.change < 0 ? '▼ ' + pct( -kf.change ) + ' vs the period before' : 'same as the period before' ) );
+
 		body.appendChild( h( 'div', { class: 'dak-crm-tiles' }, [
-			tile( 'New patients', num( p.new ), 'first visit in this period' ),
-			tile( 'Returning patients', num( p.returning ), 'visited before, came back' ),
-			tile( 'Leads → booking', pct( l.booking_rate ), num( l.booked ) + ' of ' + num( l.added ) + ' new people booked' ),
-			tile( 'No-shows', pct( a.no_show_rate ), num( a.no_show ) + ' marked of ' + num( a.attended + a.no_show + a.missed ) + ' past appointments' ),
-			tile( 'Revenue per patient', null === rev.per_patient ? '—' : money( rev.per_patient ), money( rev.collected ) + ' collected' ),
-			tile( 'Average rating', null === fb.average ? '—' : fb.average + ' / 5', num( fb.count ) + ( 1 === fb.count ? ' review' : ' reviews' ) ),
+			tile( 'New leads', num( kf.total ), num( kf.per_week ) + ' a week' + ( change ? ' · ' + change : '' ) ),
+			textTile( 'Top source', k.top_source ? k.top_source.label : '—', k.top_source ? pct( k.top_source.share ) + ' of new leads (' + num( k.top_source.count ) + ')' : 'no new leads' ),
+			tile( 'Time to first reach-out', kpiDur( kr.median_minutes ), kr.reached ? num( kr.reached ) + ' of ' + num( kf.total ) + ' reached' + ( fewReached ? ' — few recorded yet' : ' · ' + num( kr.within_hour ) + ' within an hour' ) : 'none recorded yet' ),
+			tile( 'Time to first booking', null === kb.median_hours ? ( kb.booked ? 'Straight away' : '—' ) : kpiDur( kb.median_hours * 60 ), num( kb.booked ) + ' of ' + num( kf.total ) + ' booked · ' + num( kb.straight_away ) + ' straight away' ),
+			tile( 'Time to conversion', kpiDays( kc.median_days ), num( kc.converted ) + ' checked in or paid · ' + num( kc.same_day ) + ' the same day' ),
+			tile( 'High-priority clients', num( kp.count ), 'right now — list below' ),
+		] ) );
+		body.appendChild( h( 'p', { class: 'dak-crm-report-help', text: 'Times are typical (median) values for the people first heard from in this period.' } ) );
+
+		// How often leads come in.
+		body.appendChild( card( 'New leads over time', 'People the clinic first heard from in each ' + ( /^Week/.test( ( kf.series[ 0 ] || {} ).label || '' ) ? 'week' : 'month' ) + ' — ' + num( kf.per_day ) + ' a day on average. Where they came from is under “Leads and conversion”.', [
+			kf.total ? barList( kf.series.map( function ( s ) {
+				return { label: s.label, value: s.count };
+			} ), 0 ) : h( 'p', { class: 'dak-crm-empty', text: 'No new leads in this period.' } ),
+		] ) );
+
+		// Reaching out.
+		body.appendChild( card( 'Reaching out to new leads', 'The first time someone reached out to each new person, and how. Counts a call or WhatsApp started from the CRM (tap the phone number or “WhatsApp”), a personal email from the CRM, or a follow-up task done or tried — or the conversation itself when they phoned, messaged on WhatsApp or walked in.', [
+			fewReached ? h( 'p', { class: 'dak-crm-import', text: 'Only a few reach-outs are recorded so far. Calls and WhatsApp messages count when started from the CRM — tap the phone number or “WhatsApp” in People. Calls from a desk phone can be logged as a follow-up task.' } ) : null,
+			h( 'div', { class: 'dak-crm-tiles is-compact' }, [
+				tile( 'Reached out', num( kr.reached ), 'of ' + num( kf.total ) + ' new' ),
+				tile( 'Not yet', num( kr.waiting ) ),
+				tile( 'Within an hour', num( kr.within_hour ) ),
+				tile( 'Within a day', num( kr.within_day ) ),
+				tile( 'Typical time', kpiDur( kr.median_minutes ) ),
+			] ),
+			kr.reached ? h( 'h3', { class: 'dak-crm-report-sub', text: 'First reached by' } ) : null,
+			kr.reached ? barList( Object.keys( modes ).map( function ( m ) {
+				return { label: modes[ m ], value: kr.by_mode[ m ] || 0 };
+			} ), kr.reached ) : null,
+		] ) );
+
+		// Booking and conversion times.
+		body.appendChild( card( 'Time to booking and conversion', 'First booking = when their first appointment was booked. “Straight away” = within an hour of first contact (usually the booking itself was how they reached us); the typical time to book is for the people who got in touch first and booked later. Converted = their first check-in (or a visit marked “Came”) or their first payment, whichever came first.', [
+			h( 'div', { class: 'dak-crm-tiles is-compact' }, [
+				tile( 'Booked', num( kb.booked ), 'of ' + num( kf.total ) + ' new' ),
+				tile( 'Straight away', num( kb.straight_away ), 'booking was the first contact' ),
+				tile( 'Typical time to book', null === kb.median_hours ? '—' : kpiDur( kb.median_hours * 60 ), num( kb.enquired_first ) + ' got in touch first' ),
+				tile( 'Converted', num( kc.converted ), num( kc.via.visit ) + ' by check-in · ' + num( kc.via.payment ) + ' by payment' ),
+				tile( 'Typical time to convert', kpiDays( kc.median_days ) ),
+			] ),
+		] ) );
+
+		// High-priority clients.
+		var pr = kp.rules;
+
+		body.appendChild( card( 'High-priority clients', 'Everyone, as of now (not just this period). High priority = at least ' + pr.signals + ' of: paid PKR ' + num( pr.high_paying ) + '+ in total · nothing owed for visits · ' + pr.regular_visits + '+ visits, the last within ' + pr.regular_months + ' months · ' + pr.followups + '+ follow-ups (tasks, calls, WhatsApp) · signed in to the portal on ' + pr.portal_days + '+ of the last ' + pr.portal_window + ' days. ' + pr.no_shows + '+ no-shows count against. Look for “★ High priority” in People.', [
+			kp.top.length ? h( 'ul', { class: 'dak-crm-list dak-crm-priority' }, kp.top.map( function ( x ) {
+				return h( 'li', {}, [
+					h( 'span', {}, [
+						h( 'button', { type: 'button', class: 'dak-crm-name', text: x.name, onclick: function ( ev ) {
+							openPanel( x.contactId, ev.currentTarget );
+						} } ),
+						h( 'span', { class: 'dak-cell-sub', text: x.reasons.join( ' · ' ) } ),
+					] ),
+					h( 'span', { class: 'dak-crm-flag is-priority', text: money( x.paid ) + ' · ' + num( x.visits ) + ( 1 === x.visits ? ' visit' : ' visits' ) } ),
+				] );
+			} ) ) : h( 'p', { class: 'dak-crm-empty', text: 'No one is high priority yet.' } ),
+			kp.count > kp.top.length ? h( 'p', { class: 'dak-crm-report-help', text: 'And ' + num( kp.count - kp.top.length ) + ' more.' } ) : null,
+			config.canUpdateStages ? recheckAll() : null,
 		] ) );
 
 		// Patients over time.

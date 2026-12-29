@@ -76,6 +76,13 @@ class Crm {
 	/** Option: when an admin moved every contact to the simpler stages. */
 	const STAGES_OPTION = 'dak_crm_stages_2';
 
+	/** Activity: staff started a call / a WhatsApp chat from the CRM. */
+	const ACT_REACH_CALL     = 'reach_call';
+	const ACT_REACH_WHATSAPP = 'reach_whatsapp';
+
+	/** User meta: the days (Y-m-d, last 90) a patient opened the portal. */
+	const PORTAL_DAYS_META = 'doctor_ak_portal_days';
+
 	const TASK_OPEN        = 'open';
 	const TASK_DONE        = 'done';
 	const TASK_NOT_REACHED = 'not_reached';
@@ -170,6 +177,26 @@ class Crm {
 	}
 
 	/**
+	 * One line on what each tab means (shown under the tabs and as a tooltip).
+	 *
+	 * @return array view => tagline.
+	 */
+	public static function stage_hints() {
+		$days = self::not_booked_days();
+
+		return array(
+			'all'                     => __( 'Everyone who has enquired, booked or visited.', 'doctor-ak-portal' ),
+			self::STAGE_NEW           => __( 'New enquiry — hasn’t booked yet.', 'doctor-ak-portal' ),
+			self::STAGE_BOOKED        => __( 'Has an upcoming appointment.', 'doctor-ak-portal' ),
+			/* translators: %d: number of days. */
+			self::STAGE_NOT_BOOKED    => sprintf( _n( 'Didn’t book within %d day, or marked “Not booked” by staff.', 'Didn’t book within %d days, or marked “Not booked” by staff.', $days, 'doctor-ak-portal' ), $days ),
+			self::STAGE_CONVERTED     => __( 'Came for their latest appointment — checked in or marked “Came”.', 'doctor-ak-portal' ),
+			self::STAGE_NOT_CONVERTED => __( 'Appointment time passed without a check-in — mark them “Came” or “No-show”.', 'doctor-ak-portal' ),
+			self::STAGE_NO_SHOW       => __( 'Missed their appointment — marked by a doctor or staff member.', 'doctor-ak-portal' ),
+		);
+	}
+
+	/**
 	 * The stages staff set by hand (for leads). The others follow bookings.
 	 *
 	 * @return array slug => label.
@@ -189,6 +216,7 @@ class Crm {
 	public static function sources() {
 		return array(
 			'booking'         => __( 'Online booking', 'doctor-ak-portal' ),
+			'staff_booking'   => __( 'Booked by clinic staff', 'doctor-ak-portal' ),
 			'account'         => __( 'Patient account', 'doctor-ak-portal' ),
 			'service_request' => __( 'Service request', 'doctor-ak-portal' ),
 			'walk_in'         => __( 'Walk-in', 'doctor-ak-portal' ),
@@ -609,9 +637,13 @@ class Crm {
 				return 0;
 			}
 
+			// A booking an admin, receptionist or doctor made for them (a
+			// phone call, someone at the desk) isn't an online booking.
+			$by         = Appointments::booked_by( $appointment_id );
+			$source     = in_array( $by['role'], array( 'admin', 'receptionist', 'doctor', 'staff' ), true ) ? 'staff_booking' : 'booking';
 			$contact_id = $appointment['patient_id'] > 0
-				? self::ensure_for_user( $appointment['patient_id'], 'booking' )
-				: self::ensure_for_guest( $appointment['guest_name'], $appointment['guest_phone'], $appointment['guest_email'], 'booking' );
+				? self::ensure_for_user( $appointment['patient_id'], $source )
+				: self::ensure_for_guest( $appointment['guest_name'], $appointment['guest_phone'], $appointment['guest_email'], $source );
 
 			if ( ! $contact_id ) {
 				return 0;
@@ -860,10 +892,12 @@ class Crm {
 		$next        = '';
 		$paid        = 0.0;
 		$unpaid      = 0.0;
+		$owed        = 0.0;
 		$no_shows    = 0;
 		$pending_pay = 0;
 		$pipe        = array();
 		$walk_in     = '';
+		$first_book  = array( '', 0 );
 		$events      = array( array( $contact['created_at'], __( 'Added', 'doctor-ak-portal' ) ) );
 
 		// When the clinic first heard of them: the import gives old records
@@ -925,6 +959,10 @@ class Crm {
 				$services[ (string) $a['service_name'] ] = $created;
 			}
 
+			if ( '' !== $created && ( '' === $first_book[0] || $created < $first_book[0] ) ) {
+				$first_book = array( $created, (int) $id );
+			}
+
 			if ( '' !== $created ) {
 				$seen( $created );
 				$events[] = array( $created, $cancelled ? __( 'Booking cancelled', 'doctor-ak-portal' ) : __( 'Booked', 'doctor-ak-portal' ) );
@@ -948,6 +986,12 @@ class Crm {
 				$paid += (float) $a['charge'] - ( Appointments::REFUND_STATUS_PROCESSED === $a['refund_status'] ? (float) $a['refund_amount'] : 0 );
 			} elseif ( ! $cancelled && (float) $a['charge'] > 0 ) {
 				$unpaid += (float) $a['charge'];
+
+				// Seen but not paid (upcoming bookings paid at the clinic
+				// aren't owed yet).
+				if ( $attended ) {
+					$owed += (float) $a['charge'];
+				}
 
 				if ( Appointments::STATUS_PENDING_PAYMENT === $a['status'] ) {
 					++$pending_pay;
@@ -1002,6 +1046,23 @@ class Crm {
 			$flags[] = 'pending_payment';
 		}
 
+		$priority = self::priority_of(
+			array(
+				'total_paid'  => $paid,
+				'owed'        => $owed,
+				'visits'      => $visits,
+				'last_visit'  => $last_visit,
+				'no_shows'    => $no_shows,
+				'followups'   => self::followup_count( $contact['id'] ),
+				'portal_days' => $contact['user_id'] > 0 ? self::portal_days( $contact['user_id'] ) : 0,
+			),
+			$now
+		);
+
+		if ( $priority['high'] ) {
+			$flags[] = 'priority';
+		}
+
 		// A lead counts its days from when it was last made "New lead" by
 		// hand, else from when the clinic first heard of them.
 		$since = $first_seen;
@@ -1040,6 +1101,9 @@ class Crm {
 						'pending_payments'  => $pending_pay,
 						'services'          => array_slice( array_keys( $services ), 0, 3 ),
 						'current'           => $pipeline['current'],
+						'priority'          => $priority,
+						// Who made their first booking (patient / admin / receptionist / doctor).
+						'booked_by'         => $first_book[1] ? Appointments::booked_by( $first_book[1] ) : null,
 					)
 				),
 				'last_activity_at'    => $events[0][0],
@@ -1955,6 +2019,9 @@ class Crm {
 		self::log( (int) $task['contact_id'], $user_id, 'task', sprintf( /* translators: 1: task, 2: status. */ __( 'Task “%1$s”: %2$s.', 'doctor-ak-portal' ), $task['title'], self::task_statuses()[ $status ] ) . ( '' !== $outcome ? ' ' . $outcome : '' ) );
 		self::touch( (int) $task['contact_id'], __( 'Task updated', 'doctor-ak-portal' ) );
 
+		// Follow-ups count toward high priority.
+		self::refresh( (int) $task['contact_id'] );
+
 		return self::find_task( $task_id );
 	}
 
@@ -2047,6 +2114,215 @@ class Crm {
 				'last_activity_at'    => current_time( 'mysql' ),
 				'last_activity_label' => $label,
 			)
+		);
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Reaching out, portal visits and high-priority clients (Reports KPIs)
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * @return array mode => label.
+	 */
+	public static function reach_modes() {
+		return array(
+			'call'     => __( 'Phone call', 'doctor-ak-portal' ),
+			'whatsapp' => __( 'WhatsApp', 'doctor-ak-portal' ),
+		);
+	}
+
+	/**
+	 * Records that staff started a call or a WhatsApp chat from the CRM (the
+	 * Call / WhatsApp buttons) — the "first reach-out" KPI counts from it.
+	 * Two clicks within 10 minutes are one attempt.
+	 *
+	 * @param int    $contact_id Contact.
+	 * @param string $mode       'call' or 'whatsapp'.
+	 * @param int    $user_id    Staff member.
+	 * @return bool|\WP_Error True if logged, false if it repeated a recent one.
+	 */
+	public static function log_reach( $contact_id, $mode, $user_id ) {
+		global $wpdb;
+
+		if ( ! isset( self::reach_modes()[ $mode ] ) ) {
+			return new \WP_Error( 'doctor_ak_crm_reach_mode', __( 'Choose a call or WhatsApp.', 'doctor-ak-portal' ) );
+		}
+
+		$action = 'call' === $mode ? self::ACT_REACH_CALL : self::ACT_REACH_WHATSAPP;
+		$since  = gmdate( 'Y-m-d H:i:s', current_time( 'timestamp' ) - 10 * MINUTE_IN_SECONDS ); // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- compared with stored local times.
+		$recent = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::table( self::T_ACTIVITY ) . ' WHERE contact_id = %d AND user_id = %d AND action = %s AND created_at >= %s', (int) $contact_id, (int) $user_id, $action, $since ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
+
+		if ( $recent ) {
+			return false;
+		}
+
+		self::log( $contact_id, $user_id, $action, 'call' === $mode ? __( 'Started a call from the CRM.', 'doctor-ak-portal' ) : __( 'Opened a WhatsApp chat from the CRM.', 'doctor-ak-portal' ) );
+		self::refresh( $contact_id );
+
+		return true;
+	}
+
+	/** ID of the contact's first-made booking (0 if none). */
+	public static function first_booking_id( $contact_id ) {
+		global $wpdb;
+
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT l.object_id FROM ' . self::table( self::T_LINKS ) . " l JOIN {$wpdb->posts} p ON p.ID = l.object_id WHERE l.contact_id = %d AND l.object_type = %s ORDER BY p.post_date ASC, p.ID ASC LIMIT 1", (int) $contact_id, self::LINK_APPOINTMENT ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table names.
+	}
+
+	/**
+	 * Follow-ups made with a contact: tasks done or tried ("Couldn't
+	 * reach"), plus calls / WhatsApp chats started from the CRM.
+	 */
+	private static function followup_count( $contact_id ) {
+		global $wpdb;
+
+		$tasks = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::table( self::T_TASKS ) . ' WHERE contact_id = %d AND status IN ( %s, %s )', (int) $contact_id, self::TASK_DONE, self::TASK_NOT_REACHED ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
+		$reach = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::table( self::T_ACTIVITY ) . ' WHERE contact_id = %d AND action IN ( %s, %s )', (int) $contact_id, self::ACT_REACH_CALL, self::ACT_REACH_WHATSAPP ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name.
+
+		return $tasks + $reach;
+	}
+
+	/**
+	 * Front-end page views by a signed-in patient: notes the day (once a
+	 * day) so "regularly uses our portal" can count toward high priority.
+	 * Visitors who aren't signed in can't be tied to a person, so they
+	 * aren't counted.
+	 *
+	 * @return void
+	 */
+	public static function note_portal_visit() {
+		if ( ! is_user_logged_in() || wp_doing_ajax() || wp_doing_cron() || is_admin() ) {
+			return;
+		}
+
+		$user = wp_get_current_user();
+
+		if ( ! in_array( Roles::PATIENT_ROLE, (array) $user->roles, true ) ) {
+			return;
+		}
+
+		$today = current_time( 'Y-m-d' );
+		$days  = get_user_meta( $user->ID, self::PORTAL_DAYS_META, true );
+		$days  = is_array( $days ) ? $days : array();
+
+		if ( in_array( $today, $days, true ) ) {
+			return;
+		}
+
+		$cutoff = gmdate( 'Y-m-d', current_time( 'timestamp' ) - 90 * DAY_IN_SECONDS ); // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- local dates.
+		$days   = array_values(
+			array_filter(
+				$days,
+				function ( $d ) use ( $cutoff ) {
+					return is_string( $d ) && $d >= $cutoff;
+				}
+			)
+		);
+		$days[] = $today;
+
+		update_user_meta( $user->ID, self::PORTAL_DAYS_META, $days );
+
+		$contact = self::tables_ready() ? self::find_by_user( $user->ID ) : null;
+
+		if ( $contact ) {
+			self::refresh( $contact['id'] );
+		}
+	}
+
+	/** Days in the last $window days a patient opened the portal. */
+	public static function portal_days( $user_id, $window = 0 ) {
+		$window = $window ? (int) $window : (int) self::priority_rules()['portal_window'];
+		$days   = get_user_meta( (int) $user_id, self::PORTAL_DAYS_META, true );
+		$cutoff = gmdate( 'Y-m-d', current_time( 'timestamp' ) - $window * DAY_IN_SECONDS ); // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- local dates.
+		$n      = 0;
+
+		foreach ( is_array( $days ) ? $days : array() as $d ) {
+			if ( is_string( $d ) && $d > $cutoff ) {
+				++$n;
+			}
+		}
+
+		return $n;
+	}
+
+	/**
+	 * What makes a client high priority. Filter
+	 * 'doctor_ak_crm_priority_rules' to change the numbers.
+	 *
+	 * @return array
+	 */
+	public static function priority_rules() {
+		$defaults = array(
+			'high_paying'    => 15000, // PKR paid in total.
+			'regular_visits' => 3,     // Visits…
+			'regular_months' => 12,    // …the last one within this many months.
+			'followups'      => 3,     // Follow-ups made.
+			'portal_days'    => 4,     // Days on the portal…
+			'portal_window'  => 30,    // …in this many days.
+			'no_shows'       => 2,     // This many no-shows count against.
+			'signals'        => 2,     // Reasons needed to be high priority.
+		);
+
+		return array_map( 'intval', array_merge( $defaults, array_intersect_key( (array) apply_filters( 'doctor_ak_crm_priority_rules', $defaults ), $defaults ) ) );
+	}
+
+	/**
+	 * High priority = at least two of: high paying, good payment record,
+	 * regular visitor, many follow-ups, often on the portal (repeated
+	 * no-shows take one away).
+	 *
+	 * @param array $s   { total_paid, owed, visits, last_visit, no_shows, followups, portal_days }.
+	 * @param int   $now Local timestamp.
+	 * @return array { high: bool, score: int, reasons: [ { key, label } ] }
+	 */
+	public static function priority_of( array $s, $now ) {
+		$rules   = self::priority_rules();
+		$reasons = array();
+		$add     = function ( $key, $label ) use ( &$reasons ) {
+			$reasons[] = array(
+				'key'   => $key,
+				'label' => $label,
+			);
+		};
+
+		if ( (float) $s['total_paid'] >= $rules['high_paying'] ) {
+			/* translators: %s: amount. */
+			$add( 'high_paying', sprintf( __( 'High paying — PKR %s paid', 'doctor-ak-portal' ), number_format_i18n( (float) $s['total_paid'] ) ) );
+		}
+
+		if ( (float) $s['total_paid'] > 0 && (float) $s['owed'] <= 0 ) {
+			$add( 'pays', __( 'Good payment record — nothing owed', 'doctor-ak-portal' ) );
+		}
+
+		$recent = '' !== (string) $s['last_visit'] && (string) $s['last_visit'] >= gmdate( 'Y-m-d', strtotime( '-' . $rules['regular_months'] . ' months', $now ) );
+
+		if ( (int) $s['visits'] >= $rules['regular_visits'] && $recent ) {
+			/* translators: %d: number of visits. */
+			$add( 'regular', sprintf( _n( 'Regular — %d visit', 'Regular — %d visits', (int) $s['visits'], 'doctor-ak-portal' ), (int) $s['visits'] ) );
+		}
+
+		if ( (int) $s['followups'] >= $rules['followups'] ) {
+			/* translators: %d: number of follow-ups. */
+			$add( 'followups', sprintf( _n( '%d follow-up', '%d follow-ups', (int) $s['followups'], 'doctor-ak-portal' ), (int) $s['followups'] ) );
+		}
+
+		if ( (int) $s['portal_days'] >= $rules['portal_days'] ) {
+			/* translators: 1: days on the portal, 2: days looked back. */
+			$add( 'portal', sprintf( __( 'On the portal %1$d of the last %2$d days', 'doctor-ak-portal' ), (int) $s['portal_days'], $rules['portal_window'] ) );
+		}
+
+		$score = count( $reasons );
+
+		if ( (int) $s['no_shows'] >= $rules['no_shows'] ) {
+			--$score;
+			/* translators: %d: number of no-shows. */
+			$add( 'no_shows', sprintf( __( '%d no-shows (counts against)', 'doctor-ak-portal' ), (int) $s['no_shows'] ) );
+		}
+
+		return array(
+			'high'    => $score >= $rules['signals'],
+			'score'   => $score,
+			'reasons' => $reasons,
 		);
 	}
 

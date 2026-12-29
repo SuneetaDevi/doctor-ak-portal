@@ -50,6 +50,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<div class="dak-crm-views" role="tablist" aria-label="<?php esc_attr_e( 'Saved views', 'doctor-ak-portal' ); ?>" data-crm-views></div>
 			<div class="dak-crm-layouts" role="group" aria-label="<?php esc_attr_e( 'Show as', 'doctor-ak-portal' ); ?>" data-crm-layouts></div>
 		</div>
+		<p class="dak-crm-view-hint" data-crm-view-hint hidden></p>
 		<form class="dak-crm-filters" data-crm-filters role="search" aria-label="<?php esc_attr_e( 'Filter people', 'doctor-ak-portal' ); ?>"></form>
 		<div class="dak-crm-bulk" data-crm-bulk hidden></div>
 		<div class="dak-crm-summary-row">

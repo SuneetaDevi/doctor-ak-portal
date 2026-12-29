@@ -756,6 +756,8 @@ class Plugin {
 		// Then the CRM stages that depend on the clock (new leads past their
 		// days, bookings whose time has passed).
 		$this->loader->add_action( Notifications::CRON_HOOK, 'DoctorAKPortal\\Includes\\Crm', 'refresh_due' );
+		// Days a signed-in patient opens the portal (high-priority KPI).
+		$this->loader->add_action( 'template_redirect', 'DoctorAKPortal\\Includes\\Crm', 'note_portal_visit', 99 );
 
 		$shortcodes = new Shortcodes( $doctor_dashboard, $patient_dashboard, $profile_handler, $doctors_directory, $doctor_profile_view, $admin_dashboard, $booking_page, $featured_doctors, $services_directory, $service_profile_view, $home_page, $blogs_directory, $blog_single, $clinics_directory, $clinic_profile_view );
 		$this->loader->add_action( 'init', $shortcodes, 'register' );
