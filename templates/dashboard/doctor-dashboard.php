@@ -532,7 +532,7 @@ $dak_dash_icons = array(
 				<?php if ( ! empty( $doctor_clinics ) ) : ?>
 					<div class="dak-field" id="dak-doctor-add-patient-clinic-field">
 						<label for="dak-doctor-add-patient-clinic"><?php esc_html_e( 'Clinic', 'doctor-ak-portal' ); ?></label>
-						<select id="dak-doctor-add-patient-clinic">
+						<select id="dak-doctor-add-patient-clinic" class="dak-select-searchable" data-placeholder="<?php esc_attr_e( 'Search your clinics…', 'doctor-ak-portal' ); ?>">
 							<option value="0"><?php esc_html_e( '— Select clinic (optional) —', 'doctor-ak-portal' ); ?></option>
 							<?php foreach ( $doctor_clinics as $dak_add_patient_clinic ) : ?>
 								<option value="<?php echo esc_attr( $dak_add_patient_clinic['id'] ); ?>"><?php echo esc_html( $dak_add_patient_clinic['name'] ); ?></option>
@@ -544,7 +544,7 @@ $dak_dash_icons = array(
 
 				<div class="dak-field" id="dak-doctor-add-patient-home-clinic-field">
 					<label for="dak-doctor-add-patient-home-clinic"><?php esc_html_e( 'Home Clinic', 'doctor-ak-portal' ); ?></label>
-					<select id="dak-doctor-add-patient-home-clinic">
+					<select id="dak-doctor-add-patient-home-clinic" class="dak-select-searchable" data-placeholder="<?php esc_attr_e( 'Search clinics…', 'doctor-ak-portal' ); ?>">
 						<option value=""><?php esc_html_e( 'Select a clinic…', 'doctor-ak-portal' ); ?></option>
 						<?php foreach ( $clinic_locations as $dak_add_patient_clinic_location ) : ?>
 							<option value="<?php echo esc_attr( $dak_add_patient_clinic_location['id'] ); ?>">

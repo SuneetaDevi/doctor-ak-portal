@@ -27,6 +27,32 @@
 	cursor: text !important;
 }
 
+/* A down arrow on single-choice boxes, so they still read as a dropdown
+   (you can type to search or just click to pick). */
+.dak-searchable-select:not( .is-multi )::after {
+	content: '' !important;
+	position: absolute !important;
+	top: 50% !important;
+	right: 14px !important;
+	width: 7px !important;
+	height: 7px !important;
+	margin-top: -6px !important;
+	border-right: 1.5px solid var( --dak-muted, #6b7280 ) !important;
+	border-bottom: 1.5px solid var( --dak-muted, #6b7280 ) !important;
+	transform: rotate( 45deg ) !important;
+	pointer-events: none !important;
+}
+
+.dak-searchable-select.is-open:not( .is-multi )::after {
+	margin-top: -2px !important;
+	transform: rotate( -135deg ) !important;
+}
+
+.dak-searchable-select:not( .is-multi ) .dak-searchable-select-input {
+	padding-right: 36px !important;
+	text-overflow: ellipsis !important;
+}
+
 .dak-searchable-select.is-disabled .dak-searchable-select-input {
 	cursor: not-allowed !important;
 	opacity: 0.6 !important;

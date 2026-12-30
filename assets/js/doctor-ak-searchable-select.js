@@ -48,6 +48,29 @@
 		input.setAttribute( 'aria-expanded', 'false' );
 		input.placeholder = select.getAttribute( 'data-placeholder' ) || '';
 
+		// The visible box takes over the hidden select's accessible name:
+		// its <label for> (or aria-label), and clicking that label focuses
+		// the box instead of the hidden select.
+		var label = select.id ? document.querySelector( 'label[for="' + select.id + '"]' ) : null;
+
+		if ( label ) {
+			if ( ! label.id ) {
+				label.id = select.id + '-label';
+			}
+
+			input.setAttribute( 'aria-labelledby', label.id );
+			label.addEventListener( 'click', function ( event ) {
+				event.preventDefault();
+				input.focus();
+			} );
+		} else if ( select.getAttribute( 'aria-label' ) ) {
+			input.setAttribute( 'aria-label', select.getAttribute( 'aria-label' ) );
+		}
+
+		if ( select.getAttribute( 'aria-describedby' ) ) {
+			input.setAttribute( 'aria-describedby', select.getAttribute( 'aria-describedby' ) );
+		}
+
 		var menu = document.createElement( 'div' );
 		menu.className = 'dak-searchable-select-menu dak-hidden';
 		menu.setAttribute( 'role', 'listbox' );
@@ -75,7 +98,12 @@
 		}
 
 		function syncFromSelect() {
-			input.value = currentLabel();
+			// Don't overwrite what someone is typing just because the
+			// options changed under them; the box re-syncs when it closes.
+			if ( ! ( wrap.classList.contains( 'is-open' ) && document.activeElement === input ) ) {
+				input.value = currentLabel();
+			}
+
 			input.disabled = select.disabled;
 			wrap.classList.toggle( 'is-disabled', select.disabled );
 		}
@@ -191,6 +219,66 @@
 		syncFromSelect();
 
 		select.dakSearchableRefresh = syncFromSelect;
+
+		keepInSync( select, input, syncFromSelect );
+	}
+
+	/**
+	 * Keeps the visible box in step with the hidden select whatever other
+	 * scripts do to it: rebuild its options, enable/disable it, set its
+	 * .value or .selectedIndex in code (which never fires 'change'), reset
+	 * its form, or call .focus() on it. Callers that already use refresh()
+	 * keep working; new ones don't have to remember to.
+	 *
+	 * @param {HTMLSelectElement} select
+	 * @param {HTMLInputElement}  input
+	 * @param {Function}          sync
+	 */
+	function keepInSync( select, input, sync ) {
+		select.addEventListener( 'change', sync );
+
+		if ( window.MutationObserver ) {
+			new MutationObserver( sync ).observe( select, {
+				childList: true,
+				subtree: true,
+				characterData: true,
+				attributes: true,
+				attributeFilter: [ 'disabled', 'selected' ],
+			} );
+		}
+
+		[ 'value', 'selectedIndex' ].forEach( function ( prop ) {
+			var native = Object.getOwnPropertyDescriptor( HTMLSelectElement.prototype, prop );
+
+			if ( ! native || ! native.set ) {
+				return;
+			}
+
+			try {
+				Object.defineProperty( select, prop, {
+					configurable: true,
+					get: function () {
+						return native.get.call( this );
+					},
+					set: function ( next ) {
+						native.set.call( this, next );
+						sync();
+					},
+				} );
+			} catch ( e ) {
+				// Old browser: refresh() still works.
+			}
+		} );
+
+		select.focus = function () {
+			input.focus();
+		};
+
+		if ( select.form ) {
+			select.form.addEventListener( 'reset', function () {
+				window.setTimeout( sync, 0 );
+			} );
+		}
 	}
 
 	/**

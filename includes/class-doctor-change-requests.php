@@ -463,6 +463,18 @@ class Doctor_Change_Requests {
 				if ( self::ACTION_DELETE !== $request['action'] ) {
 					$location_id = isset( $payload['fields']['clinic_location_id'] ) ? (int) $payload['fields']['clinic_location_id'] : 0;
 
+					// A clinic the doctor added because it wasn't on the list:
+					// it joins the list now, on approval.
+					if ( 0 === $location_id && ! empty( $payload['new_location'] ) && ! empty( $payload['fields'] ) ) {
+						$location_id = self::add_requested_location( (array) $payload['new_location'] );
+
+						if ( is_wp_error( $location_id ) ) {
+							return $location_id;
+						}
+
+						$payload['fields']['clinic_location_id'] = $location_id;
+					}
+
 					if ( $location_id > 0 && ! Clinic_Locations::find( $location_id ) ) {
 						return new \WP_Error( 'doctor_ak_change_location_missing', __( 'The clinic this request points to has since been removed from Locations. Reject it and ask the doctor to choose another clinic.', 'doctor-ak-portal' ) );
 					}
@@ -525,6 +537,43 @@ class Doctor_Change_Requests {
 		}
 
 		return new \WP_Error( 'doctor_ak_change_kind', __( 'Unknown kind of change.', 'doctor-ak-portal' ) );
+	}
+
+	/**
+	 * Adds the clinic a doctor's request brought with it to the master
+	 * clinic list — or, when the same clinic (name and area) is already
+	 * there, e.g. an administrator added it meanwhile, uses that one.
+	 *
+	 * @param array $location Clinic_Locations fields, see Clinic_Handler::sanitize_new_location().
+	 * @return int|\WP_Error The clinic-location ID.
+	 */
+	private static function add_requested_location( array $location ) {
+		foreach ( array( 'name', 'country', 'city' ) as $required ) {
+			if ( empty( $location[ $required ] ) ) {
+				return new \WP_Error( 'doctor_ak_change_payload', __( 'This request is incomplete and can’t be applied.', 'doctor-ak-portal' ) );
+			}
+		}
+
+		$location = array_merge(
+			array(
+				'address'       => '',
+				'area'          => '',
+				'phone'         => '',
+				'contact_email' => '',
+				'keywords'      => '',
+			),
+			$location
+		);
+
+		$existing = Clinic_Locations::find_duplicate( $location );
+
+		if ( $existing ) {
+			return (int) $existing['id'];
+		}
+
+		$created = Clinic_Locations::create( $location );
+
+		return $created ? (int) $created : new \WP_Error( 'doctor_ak_change_apply_failed', __( 'The new clinic could not be added to the clinic list. Please try again.', 'doctor-ak-portal' ) );
 	}
 
 	/**
@@ -595,6 +644,12 @@ class Doctor_Change_Requests {
 
 				if ( self::ACTION_DELETE !== $request['action'] && ! empty( $request['payload']['fields'] ) ) {
 					$after = self::clinic_values( (array) $request['payload']['fields'], isset( $request['payload']['sessions'] ) ? (array) $request['payload']['sessions'] : array() );
+
+					if ( ! empty( $request['payload']['new_location'] ) ) {
+						$after[ __( 'Clinic list', 'doctor-ak-portal' ) ] = self::STATUS_PENDING === $request['status']
+							? __( 'New clinic, not on the list yet — approving adds it', 'doctor-ak-portal' )
+							: __( 'New clinic, added to the list', 'doctor-ak-portal' );
+					}
 				}
 				break;
 

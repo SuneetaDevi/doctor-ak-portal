@@ -93,7 +93,7 @@ $dak_sessions   = $dak_is_editing ? $editing_clinic['sessions'] : \DoctorAKPorta
 
 		<div class="dak-field dak-admin-session-address-field<?php echo $dak_is_editing && 'video' === $dak_type ? ' dak-hidden' : ''; ?>">
 			<label for="dak-admin-session-clinic-location"><?php esc_html_e( 'Clinic', 'doctor-ak-portal' ); ?></label>
-			<select id="dak-admin-session-clinic-location" name="clinic_location_id" data-current="<?php echo esc_attr( $dak_is_editing ? $editing_clinic['clinic_location_id'] : '' ); ?>"></select>
+			<select id="dak-admin-session-clinic-location" name="clinic_location_id" class="dak-select-searchable" data-placeholder="<?php esc_attr_e( 'Search clinics…', 'doctor-ak-portal' ); ?>" data-current="<?php echo esc_attr( $dak_is_editing ? $editing_clinic['clinic_location_id'] : '' ); ?>"></select>
 			<span class="dak-field-error" data-field="clinic_location_id"></span>
 			<p class="dak-field-hint"><?php esc_html_e( 'No clinic for this area yet? Add it first from the admin "Clinic" section, then come back here to align this doctor to it.', 'doctor-ak-portal' ); ?></p>
 		</div>

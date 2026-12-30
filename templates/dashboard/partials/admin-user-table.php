@@ -65,7 +65,7 @@ $dak_noun        = $dak_is_patients ? __( 'Patients', 'doctor-ak-portal' ) : __(
 		<?php if ( $dak_is_patients ) : ?>
 			<div class="dak-field">
 				<label for="dak-admin-users-filter-clinic"><?php esc_html_e( 'Clinic', 'doctor-ak-portal' ); ?></label>
-				<select id="dak-admin-users-filter-clinic" name="clinic_location_id">
+				<select id="dak-admin-users-filter-clinic" name="clinic_location_id" class="dak-select-searchable" data-placeholder="<?php esc_attr_e( 'Search clinics…', 'doctor-ak-portal' ); ?>">
 					<option value=""><?php esc_html_e( 'All clinics', 'doctor-ak-portal' ); ?></option>
 					<?php foreach ( $clinic_locations as $clinic_location ) : ?>
 						<option value="<?php echo esc_attr( $clinic_location['id'] ); ?>" <?php selected( (int) $filters['clinic_location_id'], $clinic_location['id'] ); ?>>

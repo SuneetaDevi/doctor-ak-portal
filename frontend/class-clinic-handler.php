@@ -91,7 +91,7 @@ class Clinic_Handler {
 		wp_enqueue_script(
 			'doctor-ak-portal-clinics',
 			DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-clinics.js',
-			array( 'doctor-ak-portal-registration', 'doctor-ak-portal-city-area-select' ),
+			array( 'doctor-ak-portal-registration', 'doctor-ak-portal-city-area-select', 'doctor-ak-portal-searchable-select' ),
 			Assets::version( 'assets/js/doctor-ak-clinics.js' ),
 			true
 		);
@@ -225,6 +225,24 @@ class Clinic_Handler {
 		// rather than typed in — see Clinics::sanitize_clinic_fields_from_request().
 		$trusted_location = false;
 
+		// A doctor whose clinic isn't on the master list yet can add it from
+		// their own Clinics tab. It isn't created now: it travels with the
+		// change request and joins the list only when an administrator
+		// approves (Doctor_Change_Requests::apply()). If it turns out to be
+		// one already on the list, that one is simply used.
+		$new_location = null;
+
+		if ( ! $is_admin && Clinics::TYPE_PHYSICAL === $type && 0 === $clinic_location_id && ! empty( $_POST['new_location'] ) ) {
+			$new_location      = $this->sanitize_new_location();
+			$existing_location = Clinic_Locations::find_duplicate( $new_location );
+
+			if ( $existing_location ) {
+				$clinic_location_id          = (int) $existing_location['id'];
+				$_POST['clinic_location_id'] = $clinic_location_id;
+				$new_location                = null;
+			}
+		}
+
 		if ( Clinics::TYPE_PHYSICAL === $type && $clinic_location_id > 0 ) {
 			$clinic_location = Clinic_Locations::find( $clinic_location_id );
 
@@ -237,6 +255,21 @@ class Clinic_Handler {
 			$_POST['city']    = $clinic_location['city'];
 			$_POST['area']    = $clinic_location['area'];
 			$trusted_location = true;
+
+			if ( '' === trim( isset( $_POST['name'] ) ? (string) $_POST['name'] : '' ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- only checked for emptiness; sanitized below.
+				$_POST['name'] = $clinic_location['name'];
+			}
+		} elseif ( Clinics::TYPE_PHYSICAL === $type && $new_location ) {
+			$_POST['address']            = $new_location['address'];
+			$_POST['country']            = $new_location['country'];
+			$_POST['city']               = $new_location['city'];
+			$_POST['area']               = $new_location['area'];
+			$_POST['clinic_location_id'] = 0;
+			$trusted_location            = true;
+
+			if ( '' === trim( isset( $_POST['name'] ) ? (string) $_POST['name'] : '' ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- only checked for emptiness; sanitized below.
+				$_POST['name'] = $new_location['name'];
+			}
 		} elseif ( Clinics::TYPE_PHYSICAL === $type && $requires_clinic_location ) {
 			if ( $clinic_id > 0 && isset( $existing ) && $existing ) {
 				// Editing a clinic that predates this feature (never aligned
@@ -286,9 +319,15 @@ class Clinic_Handler {
 				Doctor_Change_Requests::KIND_CLINIC,
 				$clinic_id > 0 ? Doctor_Change_Requests::ACTION_UPDATE : Doctor_Change_Requests::ACTION_CREATE,
 				$clinic_id,
-				array(
-					'fields'   => $fields,
-					'sessions' => $sessions,
+				array_filter(
+					array(
+						'fields'       => $fields,
+						'sessions'     => $sessions,
+						'new_location' => $new_location,
+					),
+					function ( $part ) {
+						return null !== $part;
+					}
 				),
 				$fields['name']
 			);
@@ -322,6 +361,50 @@ class Clinic_Handler {
 				'clinic_id' => $clinic_id > 0 ? $clinic_id : $saved,
 			)
 		);
+	}
+
+	/**
+	 * Validates the "my clinic isn't in the list" fields a doctor sent with
+	 * their clinic: a name and street address, in the Country/City/Area
+	 * chosen on the same card. Sends a field error and stops on bad input.
+	 *
+	 * @return array Clinic_Locations fields, see Clinic_Locations::sanitize_from_request().
+	 */
+	private function sanitize_new_location() {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput -- nonce checked by the caller; Clinic_Locations::sanitize_from_request() unslashes/sanitizes each field.
+		$posted = array(
+			'name'    => isset( $_POST['new_location_name'] ) ? (string) $_POST['new_location_name'] : '',
+			'address' => isset( $_POST['new_location_address'] ) ? (string) $_POST['new_location_address'] : '',
+			'country' => isset( $_POST['country'] ) ? (string) $_POST['country'] : '',
+			'city'    => isset( $_POST['city'] ) ? (string) $_POST['city'] : '',
+			'area'    => isset( $_POST['area'] ) ? (string) $_POST['area'] : '',
+		);
+		// phpcs:enable
+
+		$location = Clinic_Locations::sanitize_from_request( $posted );
+
+		if ( is_wp_error( $location ) ) {
+			$field_by_error_code = array(
+				'doctor_ak_clinic_location_name_required'    => 'new_location_name',
+				'doctor_ak_clinic_location_country_required' => 'country',
+				'doctor_ak_clinic_location_city_required'    => 'city',
+				'doctor_ak_clinic_location_area_required'    => 'area',
+			);
+			$code  = $location->get_error_code();
+			$field = isset( $field_by_error_code[ $code ] ) ? $field_by_error_code[ $code ] : 'new_location_name';
+
+			wp_send_json_error( array( 'errors' => array( $field => $location->get_error_message() ) ) );
+		}
+
+		if ( '' === $location['address'] ) {
+			wp_send_json_error( array( 'errors' => array( 'new_location_address' => __( 'Please add the clinic’s street address, so patients can find it.', 'doctor-ak-portal' ) ) ) );
+		}
+
+		$location['name']     = mb_substr( $location['name'], 0, 191 );
+		$location['address']  = mb_substr( $location['address'], 0, 255 );
+		$location['keywords'] = '';
+
+		return $location;
 	}
 
 	/**

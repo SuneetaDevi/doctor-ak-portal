@@ -35,7 +35,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 		<div class="dak-field">
 			<label for="dak-admin-add-encounter-clinic"><?php esc_html_e( '1. Clinic', 'doctor-ak-portal' ); ?></label>
-			<select id="dak-admin-add-encounter-clinic">
+			<select id="dak-admin-add-encounter-clinic" class="dak-select-searchable" data-placeholder="<?php esc_attr_e( 'Search clinics…', 'doctor-ak-portal' ); ?>">
 				<option value="0"><?php esc_html_e( 'Select a clinic…', 'doctor-ak-portal' ); ?></option>
 				<?php foreach ( $clinic_locations as $dak_clinic_location ) : ?>
 					<?php

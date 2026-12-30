@@ -522,7 +522,7 @@ $dak_password_field = function () use ( $dak_is_editing ) {
 			<?php if ( 'patients' === $section ) : ?>
 				<div class="dak-field">
 					<label for="dak-admin-user-clinic-location"><?php esc_html_e( 'Home Clinic', 'doctor-ak-portal' ); ?></label>
-					<select id="dak-admin-user-clinic-location" name="clinic_location_id" required>
+					<select id="dak-admin-user-clinic-location" name="clinic_location_id" class="dak-select-searchable" data-placeholder="<?php esc_attr_e( 'Search clinics…', 'doctor-ak-portal' ); ?>" required>
 						<option value=""><?php esc_html_e( 'Select a clinic…', 'doctor-ak-portal' ); ?></option>
 						<?php foreach ( $clinic_locations as $clinic_location ) : ?>
 							<option value="<?php echo esc_attr( $clinic_location['id'] ); ?>" <?php selected( $dak_is_editing ? (int) $editing_user['clinic_location_id'] : 0, $clinic_location['id'] ); ?>>

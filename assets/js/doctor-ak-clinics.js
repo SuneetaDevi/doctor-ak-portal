@@ -24,6 +24,7 @@
 		wireCancel();
 		wireSave();
 		wireDelete();
+		wireNewLocation();
 
 		wireCityAreaSelectsIn( list );
 	} );
@@ -65,6 +66,12 @@
 
 			if ( clinicLocationSelect ) {
 				var preselectClinicLocationId = clinicLocationSelect.getAttribute( 'data-clinic-location' ) || '';
+
+				// Type-to-search (the page-load pass skips cards cloned
+				// from the <template> later, so do it here for every card).
+				if ( window.DAKSearchableSelect ) {
+					window.DAKSearchableSelect.enhance( clinicLocationSelect );
+				}
 
 				renderClinicLocationOptions( clinicLocationSelect, countrySelect, citySelect, areaSelect, preselectClinicLocationId );
 
@@ -110,7 +117,7 @@
 
 		var placeholderOption = document.createElement( 'option' );
 		placeholderOption.value = '';
-		placeholderOption.textContent = filtered.length ? 'Select a clinic…' : 'No clinics for this area yet';
+		placeholderOption.textContent = filtered.length ? 'Select a clinic…' : 'No clinics here yet — add yours below';
 		clinicLocationSelect.appendChild( placeholderOption );
 
 		filtered.forEach( function ( clinicLocation ) {
@@ -126,6 +133,74 @@
 
 			clinicLocationSelect.appendChild( option );
 		} );
+	}
+
+	/**
+	 * "+ My clinic isn't in the list — add it" swaps the Clinic picker for
+	 * a name + street address pair (the card's Country/City/Area above are
+	 * used for its location); "Choose from the list instead" swaps back.
+	 * The new clinic is sent with the doctor's save and only joins the
+	 * clinic list once an administrator approves that change.
+	 */
+	function wireNewLocation() {
+		document.addEventListener( 'click', function ( event ) {
+			var open = event.target.closest( '[data-clinic-new-toggle]' );
+			var close = event.target.closest( '[data-clinic-new-cancel]' );
+
+			if ( ! open && ! close ) {
+				return;
+			}
+
+			var card = ( open || close ).closest( '.dak-clinic-card' );
+
+			if ( card ) {
+				setNewLocationMode( card, !! open );
+			}
+		} );
+	}
+
+	/**
+	 * Shows/hides a card's "new clinic" fields.
+	 *
+	 * @param {HTMLElement} card Clinic card.
+	 * @param {boolean}     on   True to add a new clinic, false to pick from the list.
+	 */
+	function setNewLocationMode( card, on ) {
+		var pick = card.querySelector( '[data-clinic-pick]' );
+		var panel = card.querySelector( '[data-clinic-new]' );
+
+		if ( ! pick || ! panel ) {
+			return;
+		}
+
+		pick.classList.toggle( 'dak-hidden', on );
+		panel.classList.toggle( 'dak-hidden', ! on );
+
+		if ( on ) {
+			var select = card.querySelector( '.dak-clinic-location-select' );
+
+			if ( select ) {
+				select.value = '';
+			}
+
+			var nameInput = panel.querySelector( '.dak-clinic-new-name' );
+
+			if ( nameInput ) {
+				nameInput.focus();
+			}
+		}
+	}
+
+	/**
+	 * Whether a card is adding a new clinic rather than picking one.
+	 *
+	 * @param {HTMLElement} card Clinic card.
+	 * @return {boolean}
+	 */
+	function isNewLocationMode( card ) {
+		var panel = card.querySelector( '[data-clinic-new]' );
+
+		return !! panel && ! panel.classList.contains( 'dak-hidden' );
 	}
 
 	/**
@@ -295,12 +370,27 @@
 		} );
 
 		var clinicLocationSelect = card.querySelector( '.dak-clinic-location-select' );
+		var addingNew = isNewLocationMode( card );
+		var newName = card.querySelector( '.dak-clinic-new-name' );
+		var newAddress = card.querySelector( '.dak-clinic-new-address' );
+		var valueOf = function ( selector ) {
+			var el = card.querySelector( selector );
+
+			return el ? el.value : '';
+		};
 
 		return {
 			clinic_id: card.getAttribute( 'data-clinic-id' ) || '0',
 			type: card.querySelector( '.dak-clinic-type-select' ).value,
 			name: card.querySelector( '.dak-clinic-name-input' ).value,
-			clinic_location_id: clinicLocationSelect ? clinicLocationSelect.value : '',
+			clinic_location_id: clinicLocationSelect && ! addingNew ? clinicLocationSelect.value : '',
+			new_location: addingNew ? {
+				name: newName ? newName.value : '',
+				address: newAddress ? newAddress.value : '',
+				country: valueOf( '.dak-clinic-country-select' ),
+				city: valueOf( '.dak-clinic-city-select' ),
+				area: valueOf( '.dak-clinic-area-select' ),
+			} : null,
 			phone: card.querySelector( '.dak-clinic-phone-input' ).value,
 			contact_email: card.querySelector( '.dak-clinic-email-input' ).value,
 			sessions: sessions,
@@ -337,6 +427,15 @@
 			formData.append( 'clinic_location_id', payload.clinic_location_id );
 			formData.append( 'phone', payload.phone );
 			formData.append( 'contact_email', payload.contact_email );
+
+			if ( payload.new_location ) {
+				formData.append( 'new_location', '1' );
+				formData.append( 'new_location_name', payload.new_location.name );
+				formData.append( 'new_location_address', payload.new_location.address );
+				formData.append( 'country', payload.new_location.country );
+				formData.append( 'city', payload.new_location.city );
+				formData.append( 'area', payload.new_location.area );
+			}
 
 			Object.keys( payload.sessions ).forEach( function ( day ) {
 				Object.keys( payload.sessions[ day ] ).forEach( function ( period ) {

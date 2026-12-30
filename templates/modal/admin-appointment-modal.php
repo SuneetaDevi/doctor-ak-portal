@@ -132,7 +132,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<?php // Clinic visits only: which of the chosen doctor's clinics (filled by doctor-ak-admin-appointments.js). ?>
 				<div class="dak-field dak-hidden" id="dak-admin-appointment-clinic-field">
 					<label for="dak-admin-appointment-clinic"><?php esc_html_e( 'Clinic', 'doctor-ak-portal' ); ?> <span class="dak-required">*</span></label>
-					<select id="dak-admin-appointment-clinic" aria-describedby="dak-admin-appointment-clinic-hint" required aria-required="true">
+					<select id="dak-admin-appointment-clinic" class="dak-select-searchable" data-placeholder="<?php esc_attr_e( 'Search clinics…', 'doctor-ak-portal' ); ?>" aria-describedby="dak-admin-appointment-clinic-hint" required aria-required="true">
 						<option value=""><?php esc_html_e( 'Select a clinic…', 'doctor-ak-portal' ); ?></option>
 					</select>
 					<span class="dak-field-error" data-field="clinic_id"></span>

@@ -114,6 +114,24 @@ class Doctor_Dashboard {
 			Assets::version( 'assets/css/doctor-ak-booking-modal.css' )
 		);
 
+		// Type-to-search clinic dropdowns (see doctor-ak-searchable-select.js):
+		// the Add Patient modal's two clinic pickers and the Clinics tab's
+		// clinic picker.
+		wp_enqueue_style(
+			'doctor-ak-portal-searchable-select',
+			DOCTOR_AK_PORTAL_URL . 'assets/css/doctor-ak-searchable-select.css',
+			array( 'doctor-ak-portal-auth' ),
+			Assets::version( 'assets/css/doctor-ak-searchable-select.css' )
+		);
+
+		wp_enqueue_script(
+			'doctor-ak-portal-searchable-select',
+			DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-searchable-select.js',
+			array(),
+			Assets::version( 'assets/js/doctor-ak-searchable-select.js' ),
+			true
+		);
+
 		wp_enqueue_script(
 			'doctor-ak-portal-dashboard',
 			DOCTOR_AK_PORTAL_URL . 'assets/js/doctor-ak-dashboard.js',

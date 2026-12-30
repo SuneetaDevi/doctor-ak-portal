@@ -130,9 +130,27 @@ function dak_render_clinic_card( $clinic, array $session_days, array $icons, $pe
 
 			<div class="dak-field dak-clinic-address-field<?php echo ! $is_blank && 'video' === $clinic['type'] ? ' dak-hidden' : ''; ?>">
 				<label><?php esc_html_e( 'Clinic', 'doctor-ak-portal' ); ?></label>
-				<select class="dak-clinic-location-select" data-clinic-location="<?php echo esc_attr( $is_blank ? '' : $clinic['clinic_location_id'] ); ?>"></select>
-				<span class="dak-field-error" data-field="clinic_location_id"></span>
-				<p class="dak-field-hint"><?php esc_html_e( 'No clinic for this area yet? Ask an admin to add it first from the "Clinic" section, then come back here to align yourself to it.', 'doctor-ak-portal' ); ?></p>
+				<div class="dak-clinic-location-pick" data-clinic-pick>
+					<select class="dak-clinic-location-select dak-select-searchable" data-placeholder="<?php esc_attr_e( 'Search clinics…', 'doctor-ak-portal' ); ?>" aria-label="<?php esc_attr_e( 'Clinic', 'doctor-ak-portal' ); ?>" data-clinic-location="<?php echo esc_attr( $is_blank ? '' : $clinic['clinic_location_id'] ); ?>"></select>
+					<span class="dak-field-error" data-field="clinic_location_id"></span>
+					<button type="button" class="dak-text-action dak-clinic-new-toggle" data-clinic-new-toggle><?php esc_html_e( '+ My clinic isn’t in the list — add it', 'doctor-ak-portal' ); ?></button>
+				</div>
+				<div class="dak-clinic-new-location dak-hidden" data-clinic-new>
+					<p class="dak-field-hint"><?php esc_html_e( 'Add your clinic in the country, city and area chosen above. An administrator checks it before it shows on the website.', 'doctor-ak-portal' ); ?></p>
+					<div class="dak-field-row">
+						<div class="dak-field">
+							<label><?php esc_html_e( 'New clinic’s name', 'doctor-ak-portal' ); ?></label>
+							<input type="text" class="dak-clinic-new-name" maxlength="190" placeholder="<?php esc_attr_e( 'e.g. City Care Clinic', 'doctor-ak-portal' ); ?>">
+							<span class="dak-field-error" data-field="new_location_name"></span>
+						</div>
+						<div class="dak-field">
+							<label><?php esc_html_e( 'Street address', 'doctor-ak-portal' ); ?></label>
+							<input type="text" class="dak-clinic-new-address" maxlength="255" placeholder="<?php esc_attr_e( 'e.g. Plot 12, Main Boulevard', 'doctor-ak-portal' ); ?>">
+							<span class="dak-field-error" data-field="new_location_address"></span>
+						</div>
+					</div>
+					<button type="button" class="dak-text-action" data-clinic-new-cancel><?php esc_html_e( 'Choose from the list instead', 'doctor-ak-portal' ); ?></button>
+				</div>
 			</div>
 
 			<?php $dak_website_contact = \DoctorAKPortal\Includes\Clinic_Locations::website_contact(); ?>

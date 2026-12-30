@@ -205,3 +205,35 @@
 		font-size: 1rem !important;
 	}
 }
+
+/* "My clinic isn't in the list — add it": a link under the Clinic picker
+   that swaps it for a new clinic's name + street address (sent to an
+   administrator for approval with the doctor's save). */
+.dak-clinic-location-pick {
+	display: flex !important;
+	flex-direction: column !important;
+	align-items: stretch !important;
+}
+
+.dak-clinic-new-toggle,
+body.dak-app-page .dak-portal .dak-clinic-card .dak-clinic-new-toggle {
+	align-self: flex-start !important;
+	margin-top: 0.35rem !important;
+	padding-left: 0 !important;
+}
+
+.dak-clinic-new-location {
+	border: 1px dashed var( --dak-border ) !important;
+	border-radius: var( --dak-radius-sm ) !important;
+	padding: 0.85rem 1rem 0.5rem !important;
+	background: var( --dak-primary-tint ) !important;
+}
+
+.dak-clinic-new-location > .dak-field-hint {
+	margin: 0 0 0.6rem !important;
+}
+
+.dak-clinic-new-location .dak-text-action,
+body.dak-app-page .dak-portal .dak-clinic-card .dak-clinic-new-location .dak-text-action {
+	padding-left: 0 !important;
+}
